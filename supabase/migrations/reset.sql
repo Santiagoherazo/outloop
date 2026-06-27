@@ -1,47 +1,47 @@
 -- ══════════════════════════════════════════════════════════════════
--- OUTLOOP — Reset completo + reinstalación
+-- OUTLOOP — Reset completo + reinstalación (incluye friends features)
 -- ⚠️  DESTRUYE todos los datos. Usar solo en desarrollo.
 -- Ejecutar en Supabase SQL Editor completo de una vez.
 -- ══════════════════════════════════════════════════════════════════
 
--- ─── 1. CRON — cancelar job antes de tocar tablas ─────────────────
-select cron.unschedule('expire-pins');
+-- ─── 1. CRON — cancelar jobs antes de tocar tablas ────────────────
+do $$ begin perform cron.unschedule('expire-pins'); exception when others then null; end $$;
+do $$ begin perform cron.unschedule('expire-ephemeral-content'); exception when others then null; end $$;
 
 -- ─── 2. REALTIME — sacar tablas de la publicación ─────────────────
 -- alter publication no soporta IF EXISTS, usamos DO para evitar errores
-do $$ begin
-  alter publication supabase_realtime drop table public.pin_invites;
-exception when others then null; end $$;
-do $$ begin
-  alter publication supabase_realtime drop table public.friendships;
-exception when others then null; end $$;
-do $$ begin
-  alter publication supabase_realtime drop table public.pin_members;
-exception when others then null; end $$;
-do $$ begin
-  alter publication supabase_realtime drop table public.pins;
-exception when others then null; end $$;
-do $$ begin
-  alter publication supabase_realtime drop table public.pin_messages;
-exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.pin_invites;       exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.friendships;       exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.pin_members;       exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.pins;              exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.pin_messages;      exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.direct_messages;   exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.friend_locations;  exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.stories;           exception when others then null; end $$;
 
 -- ─── 3. TRIGGERS ──────────────────────────────────────────────────
-drop trigger if exists on_auth_user_created   on auth.users;
-drop trigger if exists after_member_join       on public.pin_members;
+drop trigger if exists on_auth_user_created on auth.users;
+drop trigger if exists after_member_join    on public.pin_members;
+drop trigger if exists on_story_view        on public.story_views;
 
 -- ─── 4. FUNCIONES ─────────────────────────────────────────────────
-drop function if exists public.handle_new_user()   cascade;
-drop function if exists public.check_pin_capacity() cascade;
+drop function if exists public.handle_new_user()     cascade;
+drop function if exists public.check_pin_capacity()  cascade;
+drop function if exists public.handle_story_view()   cascade;
 
 -- ─── 5. TABLAS (orden inverso de dependencias) ────────────────────
-drop table if exists public.pin_invites   cascade;
-drop table if exists public.friendships   cascade;
-drop table if exists public.icebreakers   cascade;
-drop table if exists public.pin_messages  cascade;
-drop table if exists public.pin_members   cascade;
-drop table if exists public.pins          cascade;
-drop table if exists public.venues        cascade;
-drop table if exists public.profiles      cascade;
+drop table if exists public.story_views      cascade;
+drop table if exists public.stories          cascade;
+drop table if exists public.friend_locations cascade;
+drop table if exists public.direct_messages  cascade;
+drop table if exists public.pin_invites      cascade;
+drop table if exists public.friendships      cascade;
+drop table if exists public.icebreakers      cascade;
+drop table if exists public.pin_messages     cascade;
+drop table if exists public.pin_members      cascade;
+drop table if exists public.pins             cascade;
+drop table if exists public.venues           cascade;
+drop table if exists public.profiles         cascade;
 
 -- ══════════════════════════════════════════════════════════════════
 -- REINSTALACIÓN COMPLETA
@@ -215,7 +215,7 @@ create table if not exists public.pin_invites (
 create index if not exists pin_invites_invitee on public.pin_invites(invitee_id, status);
 create index if not exists pin_invites_pin     on public.pin_invites(pin_id);
 
--- ─── ROW LEVEL SECURITY ───────────────────────────────────────────
+-- ─── ROW LEVEL SECURITY (schema base) ─────────────────────────────
 alter table public.profiles     enable row level security;
 alter table public.pins         enable row level security;
 alter table public.pin_members  enable row level security;
@@ -317,14 +317,14 @@ create policy "Members can send pin invites"
 create policy "Invitee can update invite status"
   on public.pin_invites for update using (auth.uid() = invitee_id);
 
--- ─── REALTIME ─────────────────────────────────────────────────────
+-- ─── REALTIME (schema base) ───────────────────────────────────────
 alter publication supabase_realtime add table public.pin_messages;
 alter publication supabase_realtime add table public.pins;
 alter publication supabase_realtime add table public.pin_members;
 alter publication supabase_realtime add table public.friendships;
 alter publication supabase_realtime add table public.pin_invites;
 
--- ─── CRON ─────────────────────────────────────────────────────────
+-- ─── CRON — expirar pines cada minuto ─────────────────────────────
 select cron.schedule(
   'expire-pins',
   '* * * * *',
@@ -347,17 +347,149 @@ values
 on conflict do nothing;
 
 -- ══════════════════════════════════════════════════════════════════
--- ✅ Reset completo. Verifica con diagnostico.sql
+-- FRIENDS FEATURES: DMs, ubicación compartida, historias
 -- ══════════════════════════════════════════════════════════════════
 
--- ─── Tablas de friends features ───────────────────────────────────
-select cron.unschedule('expire-ephemeral-content');
-do $$ begin alter publication supabase_realtime drop table public.direct_messages; exception when others then null; end $$;
-do $$ begin alter publication supabase_realtime drop table public.friend_locations; exception when others then null; end $$;
-do $$ begin alter publication supabase_realtime drop table public.stories; exception when others then null; end $$;
+-- ─── DIRECT MESSAGES ──────────────────────────────────────────────
+create table if not exists public.direct_messages (
+  id            uuid primary key default uuid_generate_v4(),
+  sender_id     uuid references public.profiles(id) on delete cascade not null,
+  receiver_id   uuid references public.profiles(id) on delete cascade not null,
+  content       text,
+  media_url     text,
+  media_type    text check (media_type in ('image','video','audio')),
+  expires_at    timestamptz,           -- null = permanente
+  seen_at       timestamptz,
+  created_at    timestamptz default now(),
+  constraint dm_has_content check (content is not null or media_url is not null),
+  constraint no_self_dm check (sender_id != receiver_id)
+);
+
+create index if not exists dm_receiver on public.direct_messages(receiver_id, created_at desc);
+create index if not exists dm_sender   on public.direct_messages(sender_id, created_at desc);
+create index if not exists dm_expires  on public.direct_messages(expires_at) where expires_at is not null;
+
+-- ─── FRIEND LOCATIONS (ubicación compartida en tiempo real) ───────
+create table if not exists public.friend_locations (
+  user_id       uuid references public.profiles(id) on delete cascade primary key,
+  lat           double precision not null,
+  lng           double precision not null,
+  sharing_with  uuid[] default '{}',   -- array de amigo IDs que pueden ver
+  updated_at    timestamptz default now()
+);
+
+-- ─── STORIES ──────────────────────────────────────────────────────
+create table if not exists public.stories (
+  id            uuid primary key default uuid_generate_v4(),
+  author_id     uuid references public.profiles(id) on delete cascade not null,
+  media_url     text not null,
+  media_type    text not null check (media_type in ('image','video')),
+  caption       text,
+  expires_at    timestamptz not null default (now() + interval '24 hours'),
+  view_count    integer default 0,
+  created_at    timestamptz default now()
+);
+
+create index if not exists stories_author   on public.stories(author_id);
+create index if not exists stories_expires  on public.stories(expires_at);
+
+create table if not exists public.story_views (
+  story_id    uuid references public.stories(id) on delete cascade,
+  viewer_id   uuid references public.profiles(id) on delete cascade,
+  viewed_at   timestamptz default now(),
+  primary key (story_id, viewer_id)
+);
+
+-- Auto-incrementar view_count
+create or replace function public.handle_story_view()
+returns trigger as $$
+begin
+  update public.stories set view_count = view_count + 1 where id = new.story_id;
+  return new;
+end;
+$$ language plpgsql security definer;
+
 drop trigger if exists on_story_view on public.story_views;
-drop function if exists public.handle_story_view() cascade;
-drop table if exists public.story_views     cascade;
-drop table if exists public.stories         cascade;
-drop table if exists public.friend_locations cascade;
-drop table if exists public.direct_messages cascade;
+create trigger on_story_view
+  after insert on public.story_views
+  for each row execute procedure public.handle_story_view();
+
+-- ─── RLS (friends features) ───────────────────────────────────────
+alter table public.direct_messages  enable row level security;
+alter table public.friend_locations enable row level security;
+alter table public.stories          enable row level security;
+alter table public.story_views      enable row level security;
+
+-- Direct messages: solo sender y receiver
+create policy "DM participants can read"
+  on public.direct_messages for select using (
+    auth.uid() = sender_id or auth.uid() = receiver_id
+  );
+create policy "Authenticated can send DMs to friends"
+  on public.direct_messages for insert with check (
+    auth.uid() = sender_id and
+    exists (
+      select 1 from public.friendships
+      where status = 'accepted'
+        and ((requester_id = auth.uid() and addressee_id = receiver_id)
+          or (addressee_id = auth.uid() and requester_id = receiver_id))
+    )
+  );
+create policy "Sender can delete own DMs"
+  on public.direct_messages for delete using (auth.uid() = sender_id);
+create policy "Receiver can mark seen"
+  on public.direct_messages for update using (auth.uid() = receiver_id);
+
+-- Friend locations: solo el propio usuario puede escribir
+create policy "Users can upsert own location"
+  on public.friend_locations for all using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+create policy "Friends can see shared locations"
+  on public.friend_locations for select using (
+    auth.uid() = user_id or
+    auth.uid() = any(sharing_with)
+  );
+
+-- Stories: amigos pueden ver
+create policy "Author can manage own stories"
+  on public.stories for all using (auth.uid() = author_id);
+create policy "Friends can see stories"
+  on public.stories for select using (
+    auth.uid() = author_id or
+    exists (
+      select 1 from public.friendships
+      where status = 'accepted'
+        and ((requester_id = auth.uid() and addressee_id = author_id)
+          or (addressee_id = auth.uid() and requester_id = author_id))
+    )
+  );
+
+-- Story views
+create policy "Anyone can record own view"
+  on public.story_views for insert with check (auth.uid() = viewer_id);
+create policy "Author can see views"
+  on public.story_views for select using (
+    auth.uid() = viewer_id or
+    exists (select 1 from public.stories where id = story_id and author_id = auth.uid())
+  );
+
+-- ─── REALTIME (friends features) ──────────────────────────────────
+alter publication supabase_realtime add table public.direct_messages;
+alter publication supabase_realtime add table public.friend_locations;
+alter publication supabase_realtime add table public.stories;
+
+-- ─── CRON — limpiar DMs temporales y stories expiradas cada hora ──
+select cron.schedule(
+  'expire-ephemeral-content',
+  '0 * * * *',
+  $$
+    delete from public.direct_messages
+      where expires_at is not null and expires_at < now();
+    delete from public.stories
+      where expires_at < now();
+  $$
+);
+
+-- ══════════════════════════════════════════════════════════════════
+-- ✅ Reset completo. Verifica con diagnostico.sql
+-- ══════════════════════════════════════════════════════════════════
