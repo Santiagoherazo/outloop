@@ -14,7 +14,7 @@ interface StoriesBarProps {
 }
 
 export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
-  const { data: storiesMap = new Map<string, Story[]>() } = useFriendStories(myUserId)
+  const { data: storiesMap = new Map() } = useFriendStories(myUserId)
   const postStory = usePostStory()
   const fileRef = useRef<HTMLInputElement>(null)
   const [viewingAuthorId, setViewingAuthorId] = useState<string | null>(null)

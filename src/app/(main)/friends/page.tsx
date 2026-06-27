@@ -9,7 +9,6 @@ import {
 } from '@/lib/hooks/useFriends'
 import { useConversations } from '@/lib/hooks/useDirectMessages'
 import { useFriendStories } from '@/lib/hooks/useStories'
-import type { Story } from '@/types'
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
 import { CategoryBadge } from '@/components/ui/CategoryBadge'
@@ -33,7 +32,7 @@ export default function FriendsPage() {
   const { data: requests = [], isLoading: lR } = useFriendRequests(userId ?? undefined)
   const { data: invites = [], isLoading: lI } = usePinInvites(userId ?? undefined)
   const { data: conversations = [], isLoading: lC } = useConversations(userId ?? undefined)
-  const { data: storiesMap = new Map<string, Story[]>() } = useFriendStories(userId ?? undefined)
+  const { data: storiesMap = new Map() } = useFriendStories(userId ?? undefined)
 
   const acceptFriend = useAcceptFriendRequest()
   const removeFriend = useRemoveFriend()
