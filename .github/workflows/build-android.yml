@@ -76,32 +76,30 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          # Eliminar versión anterior (ignorar error si no existe)
-          curl -X DELETE \
-            "${SUPABASE_URL}/storage/v1/object/apk-releases/outloop-latest.apk" \
-            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
-            2>/dev/null || true
-
-          # Subir latest (siempre sobreescribe)
-          curl -X POST \
+          # x-upsert: true → crea o sobreescribe sin necesidad de DELETE previo
+          echo "📤 Subiendo outloop-latest.apk..."
+          HTTP=$(curl -s -o /tmp/res_latest.json -w "%{http_code}" \
+            -X POST \
             "${SUPABASE_URL}/storage/v1/object/apk-releases/outloop-latest.apk" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Content-Type: application/vnd.android.package-archive" \
-            --data-binary @outloop.apk \
-            --fail \
-            -o /dev/null \
-            -w "Supabase latest → HTTP %{http_code}\n"
+            -H "x-upsert: true" \
+            --data-binary @outloop.apk)
+          echo "Supabase latest → HTTP ${HTTP}"
+          cat /tmp/res_latest.json && echo
+          [ "$HTTP" -ge 200 ] && [ "$HTTP" -lt 300 ] || { echo "❌ Falló latest"; exit 1; }
 
-          # Subir versión numerada (para historial)
-          curl -X POST \
+          echo "📤 Subiendo outloop-build-${{ github.run_number }}.apk..."
+          HTTP=$(curl -s -o /tmp/res_build.json -w "%{http_code}" \
+            -X POST \
             "${SUPABASE_URL}/storage/v1/object/apk-releases/outloop-build-${{ github.run_number }}.apk" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Content-Type: application/vnd.android.package-archive" \
             -H "x-upsert: true" \
-            --data-binary @outloop.apk \
-            --fail \
-            -o /dev/null \
-            -w "Supabase build #${{ github.run_number }} → HTTP %{http_code}\n"
+            --data-binary @outloop.apk)
+          echo "Supabase build #${{ github.run_number }} → HTTP ${HTTP}"
+          cat /tmp/res_build.json && echo
+          [ "$HTTP" -ge 200 ] && [ "$HTTP" -lt 300 ] || { echo "❌ Falló versión numerada"; exit 1; }
 
           echo "✅ APK disponible en:"
           echo "   ${SUPABASE_URL}/storage/v1/object/public/apk-releases/outloop-latest.apk"

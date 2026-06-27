@@ -349,3 +349,15 @@ on conflict do nothing;
 -- ══════════════════════════════════════════════════════════════════
 -- ✅ Reset completo. Verifica con diagnostico.sql
 -- ══════════════════════════════════════════════════════════════════
+
+-- ─── Tablas de friends features ───────────────────────────────────
+select cron.unschedule('expire-ephemeral-content');
+do $$ begin alter publication supabase_realtime drop table public.direct_messages; exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.friend_locations; exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime drop table public.stories; exception when others then null; end $$;
+drop trigger if exists on_story_view on public.story_views;
+drop function if exists public.handle_story_view() cascade;
+drop table if exists public.story_views     cascade;
+drop table if exists public.stories         cascade;
+drop table if exists public.friend_locations cascade;
+drop table if exists public.direct_messages cascade;

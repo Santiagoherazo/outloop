@@ -95,6 +95,42 @@ export interface PinInvite {
   inviter?: Profile
 }
 
+export interface DirectMessage {
+  id: string
+  sender_id: string
+  receiver_id: string
+  content: string | null
+  media_url: string | null
+  media_type: 'image' | 'video' | 'audio' | null
+  expires_at: string | null
+  seen_at: string | null
+  created_at: string
+  sender?: Profile
+  receiver?: Profile
+}
+
+export interface FriendLocation {
+  user_id: string
+  lat: number
+  lng: number
+  sharing_with: string[]
+  updated_at: string
+  profile?: Profile
+}
+
+export interface Story {
+  id: string
+  author_id: string
+  media_url: string
+  media_type: 'image' | 'video'
+  caption: string | null
+  expires_at: string
+  view_count: number
+  created_at: string
+  author?: Profile
+  viewed?: boolean
+}
+
 export interface Venue {
   id: string
   name: string
