@@ -14,7 +14,7 @@ out/
 # ── Vercel ────────────────────────────────────────────────────────
 .vercel/
 
-# ── Android — builds, gradle cache, keystores ─────────────────────
+# ── Android — builds y gradle cache ───────────────────────────────
 android/app/build/
 android/app/.cxx/
 android/.gradle/
@@ -24,13 +24,12 @@ android/app/release.keystore
 *.keystore
 *.jks
 
-# ── Capacitor — auto-generados por `cap sync`, NO commitear ───────
-# (se regeneran en cada cap sync / CI)
-android/capacitor.settings.gradle
-android/app/capacitor.build.gradle
-android/capacitor-cordova-android-plugins/
+# ── Capacitor — assets generados por cap sync (se regeneran en CI) ─
 android/app/src/main/assets/capacitor.config.json
 android/app/src/main/assets/capacitor.plugins.json
+
+# NOTA: capacitor.settings.gradle y capacitor.build.gradle
+# NO se ignoran — son necesarios para que Gradle compile en CI
 
 # ── iOS (no usado aún) ────────────────────────────────────────────
 ios/
