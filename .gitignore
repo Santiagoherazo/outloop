@@ -1,0 +1,44 @@
+# ── Dependencies ──────────────────────────────────────────────────
+node_modules/
+
+# ── Next.js ───────────────────────────────────────────────────────
+.next/
+out/
+
+# ── Variables de entorno — NUNCA subir ────────────────────────────
+.env
+.env.local
+.env.*.local
+.env.production
+
+# ── Vercel ────────────────────────────────────────────────────────
+.vercel/
+
+# ── Android — builds, gradle cache, keystores ─────────────────────
+android/app/build/
+android/app/.cxx/
+android/.gradle/
+android/captures/
+android/local.properties
+android/app/release.keystore
+*.keystore
+*.jks
+
+# ── Capacitor — auto-generados por `cap sync`, NO commitear ───────
+# (se regeneran en cada cap sync / CI)
+android/capacitor.settings.gradle
+android/app/capacitor.build.gradle
+android/capacitor-cordova-android-plugins/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+
+# ── iOS (no usado aún) ────────────────────────────────────────────
+ios/
+
+# ── Misc ──────────────────────────────────────────────────────────
+.DS_Store
+*.pem
+npm-debug.log*
+yarn-error.log*
+*.tsbuildinfo
+next-env.d.ts
