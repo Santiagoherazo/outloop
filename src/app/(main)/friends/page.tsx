@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import type { Story } from '@/types'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import {
   useFriends, useFriendRequests,
@@ -174,7 +175,7 @@ export default function FriendsPage() {
             )}
             {friends.map(f => {
               const hasStory = storiesMap.has(f.id)
-              const hasUnviewedStory = hasStory && (storiesMap.get(f.id) ?? []).some(s => !s.viewed)
+              const hasUnviewedStory = hasStory && (storiesMap.get(f.id) ?? []).some((s: Story) => !s.viewed)
               return (
                 <div key={f.id} className="bg-white rounded-2xl p-4 flex items-center gap-3">
                   <button onClick={() => router.push(`/profile/${f.id}`)}>
