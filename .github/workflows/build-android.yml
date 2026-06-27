@@ -3,16 +3,20 @@ name: Build Android APK
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  workflow_dispatch: {}
 
-# Permisos necesarios para crear GitHub Releases y subir artifacts
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
 jobs:
   build-apk:
-    name: Build Android APK
+    name: Compilar y publicar APK
     runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]' && github.event_name != 'pull_request'
 
     steps:
       - name: Checkout
@@ -33,18 +37,23 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Node dependencies
+      - name: Install dependencies
         run: npm ci
 
-      # Capacitor sync regenera los assets y los archivos de config
-      # que dependen de node_modules (capacitor.config.json, plugins.json)
+      # Capacitor sync necesita que exista webDir (out/) aunque esté vacío
+      # La app carga desde Vercel (server.url), no desde estos archivos estáticos
+      - name: Crear out/ placeholder para cap sync
+        run: |
+          mkdir -p out
+          echo "<!-- placeholder -->" > out/index.html
+
+      - name: Grant gradlew permission
+        run: chmod +x android/gradlew
+
       - name: Capacitor sync Android
         run: npx cap sync android
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
 
-      - name: Cache Gradle packages
+      - name: Cache Gradle
         uses: actions/cache@v4
         with:
           path: |
@@ -53,71 +62,73 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: ${{ runner.os }}-gradle-
 
-      - name: Grant gradlew permission
-        run: chmod +x android/gradlew
-
-      # ── Debug APK (siempre) ───────────────────────────────────────
       - name: Build Debug APK
-        run: cd android && ./gradlew assembleDebug --no-daemon
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
 
-      # ── Subir Debug APK a Supabase Storage ───────────────────────
-      - name: Upload Debug APK to Supabase Storage
+      - name: Preparar APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk outloop.apk
+
+      - name: Subir APK a Supabase Storage
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
-          FILE_NAME="outloop-debug-${{ github.run_number }}.apk"
-          LATEST_NAME="outloop-latest.apk"
+          # Eliminar versión anterior (ignorar error si no existe)
+          curl -X DELETE \
+            "${SUPABASE_URL}/storage/v1/object/apk-releases/outloop-latest.apk" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            2>/dev/null || true
 
-          echo "📤 Subiendo versión numerada..."
-          curl -sf -X POST \
-            "${SUPABASE_URL}/storage/v1/object/apk-releases/${FILE_NAME}" \
+          # Subir latest (siempre sobreescribe)
+          curl -X POST \
+            "${SUPABASE_URL}/storage/v1/object/apk-releases/outloop-latest.apk" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary @outloop.apk \
+            --fail \
+            -o /dev/null \
+            -w "Supabase latest → HTTP %{http_code}\n"
+
+          # Subir versión numerada (para historial)
+          curl -X POST \
+            "${SUPABASE_URL}/storage/v1/object/apk-releases/outloop-build-${{ github.run_number }}.apk" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Content-Type: application/vnd.android.package-archive" \
             -H "x-upsert: true" \
-            --data-binary "@${APK_PATH}"
+            --data-binary @outloop.apk \
+            --fail \
+            -o /dev/null \
+            -w "Supabase build #${{ github.run_number }} → HTTP %{http_code}\n"
 
-          echo "📤 Subiendo como latest..."
-          curl -sf -X POST \
-            "${SUPABASE_URL}/storage/v1/object/apk-releases/${LATEST_NAME}" \
-            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
-            -H "Content-Type: application/vnd.android.package-archive" \
-            -H "x-upsert: true" \
-            --data-binary "@${APK_PATH}"
+          echo "✅ APK disponible en:"
+          echo "   ${SUPABASE_URL}/storage/v1/object/public/apk-releases/outloop-latest.apk"
 
-          echo "✅ APK subido a Supabase Storage"
-          echo "🔗 Latest: ${SUPABASE_URL}/storage/v1/object/public/apk-releases/${LATEST_NAME}"
-          echo "📦 Build:  ${SUPABASE_URL}/storage/v1/object/public/apk-releases/${FILE_NAME}"
-
-      # ── Artifact en GitHub (backup) ───────────────────────────────
-      - name: Upload Debug APK as GitHub artifact
+      - name: Artifact de respaldo en GitHub
         uses: actions/upload-artifact@v4
         with:
           name: outloop-debug-${{ github.run_number }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: outloop.apk
           retention-days: 14
 
-      # ── GitHub Release con link de descarga ───────────────────────
-      - name: Create GitHub Release
+      - name: GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: "Outloop build #${{ github.run_number }}"
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+          files: outloop.apk
           body: |
             ## Outloop — build #${{ github.run_number }}
-
             **Commit:** `${{ github.sha }}`
 
             ### Descargar APK
             - **Latest (siempre actualizado):** ${{ secrets.SUPABASE_URL }}/storage/v1/object/public/apk-releases/outloop-latest.apk
-            - **Esta versión:** ${{ secrets.SUPABASE_URL }}/storage/v1/object/public/apk-releases/outloop-debug-${{ github.run_number }}.apk
+            - **Esta versión:** ${{ secrets.SUPABASE_URL }}/storage/v1/object/public/apk-releases/outloop-build-${{ github.run_number }}.apk
 
             ### Instalar en Android
             1. Abre el link en tu Android
-            2. **Ajustes → Aplicaciones → Instalar apps desconocidas** → permitir para tu navegador
-            3. Abre el APK descargado y toca Instalar
+            2. **Ajustes → Aplicaciones → Instalar apps desconocidas** → permitir tu navegador
+            3. Toca el APK y presiona Instalar
           make_latest: true

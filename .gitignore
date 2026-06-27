@@ -3,9 +3,9 @@ node_modules/
 
 # ── Next.js ───────────────────────────────────────────────────────
 .next/
-out/
+# out/ NO se ignora — cap sync lo necesita como webDir placeholder en CI
 
-# ── Variables de entorno — NUNCA subir ────────────────────────────
+# ── Variables de entorno ──────────────────────────────────────────
 .env
 .env.local
 .env.*.local
@@ -24,14 +24,7 @@ android/app/release.keystore
 *.keystore
 *.jks
 
-# ── Capacitor — assets generados por cap sync (se regeneran en CI) ─
-android/app/src/main/assets/capacitor.config.json
-android/app/src/main/assets/capacitor.plugins.json
-
-# NOTA: capacitor.settings.gradle y capacitor.build.gradle
-# NO se ignoran — son necesarios para que Gradle compile en CI
-
-# ── iOS (no usado aún) ────────────────────────────────────────────
+# ── iOS ───────────────────────────────────────────────────────────
 ios/
 
 # ── Misc ──────────────────────────────────────────────────────────
