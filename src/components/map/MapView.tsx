@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useCallback, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { Pin, CATEGORY_META } from '@/types'
 import { useMapStore } from '@/lib/stores'
 import { MEDELLIN_CENTER } from '@/lib/utils'
+import { Crosshair } from 'lucide-react'
 
 const MAP_STYLE: maplibregl.StyleSpecification = {
   version: 8,
@@ -35,8 +36,11 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
   const map = useRef<maplibregl.Map | null>(null)
   const markers = useRef<Map<string, maplibregl.Marker>>(new Map())
   const userMarker = useRef<maplibregl.Marker | null>(null)
-  // Solo centramos automáticamente UNA vez — cuando llega la primera ubicación real
   const centeredOnUser = useRef(false)
+  // Ref para saber si el vuelo lo hizo el propio código (no el usuario)
+  const isProgrammaticFly = useRef(false)
+
+  const [isOffCenter, setIsOffCenter] = useState(false)
 
   const {
     userLocation,
@@ -46,6 +50,20 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
     setNewPinCoords,
   } = useMapStore()
 
+  // ── Fly to user ───────────────────────────────────────────────
+  const flyToUser = useCallback(() => {
+    if (!map.current || !userLocation) return
+    const [lng, lat] = userLocation
+    isProgrammaticFly.current = true
+    map.current.flyTo({
+      center: [lng, lat],
+      zoom: 15,
+      duration: 900,
+      essential: true,
+    })
+    setIsOffCenter(false)
+  }, [userLocation])
+
   // ── Init mapa ─────────────────────────────────────────────────
   useEffect(() => {
     if (map.current || !mapContainer.current) return
@@ -53,7 +71,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
     map.current = new maplibregl.Map({
       container: mapContainer.current,
       style: MAP_STYLE,
-      // Arranca en Medellín — se mueve al usuario en cuanto llega su GPS
       center: MEDELLIN_CENTER,
       zoom: 12,
       fadeDuration: 0,
@@ -64,6 +81,21 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
       new maplibregl.AttributionControl({ compact: true }),
       'bottom-left'
     )
+
+    // Cuando el usuario ARRASTRA o hace PINCH → mostrar botón de reubicación
+    map.current.on('dragstart', () => {
+      if (!isProgrammaticFly.current) setIsOffCenter(true)
+    })
+
+    map.current.on('zoomstart', () => {
+      // Solo si el zoom fue por gesto (no programático)
+      if (!isProgrammaticFly.current) setIsOffCenter(true)
+    })
+
+    // Al terminar cualquier movimiento programático, resetear la bandera
+    map.current.on('moveend', () => {
+      isProgrammaticFly.current = false
+    })
 
     // Click en mapa vacío → crear outloop
     map.current.on('click', (e) => {
@@ -78,18 +110,19 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
     if (!map.current || !userLocation) return
     const [lng, lat] = userLocation
 
-    // ── Centrado automático: solo la primera vez que llegue GPS real ──
+    // Centrado automático: siempre en el primer GPS real
     if (!centeredOnUser.current) {
       centeredOnUser.current = true
+      isProgrammaticFly.current = true
       map.current.flyTo({
         center: [lng, lat],
-        zoom: 15,          // zoom cercano para ver el barrio
+        zoom: 15,
         duration: 1200,
         essential: true,
       })
     }
 
-    // ── Punto azul del usuario (Google Maps style) ────────────────
+    // Actualizar / crear punto azul del usuario
     if (!userMarker.current) {
       const el = document.createElement('div')
       el.className = 'user-location-marker'
@@ -109,7 +142,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
         .setLngLat([lng, lat])
         .addTo(map.current!)
     } else {
-      // Actualizar posición silenciosamente en cada update del GPS
       userMarker.current.setLngLat([lng, lat])
     }
   }, [userLocation])
@@ -120,7 +152,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
 
     const currentIds = new Set(pins.map(p => p.id))
 
-    // Remover los que ya expiraron o no existen
     markers.current.forEach((marker, id) => {
       if (!currentIds.has(id)) {
         marker.remove()
@@ -128,7 +159,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
       }
     })
 
-    // Agregar nuevos (no recrear los existentes)
     pins.forEach((pin) => {
       if (markers.current.has(pin.id)) return
 
@@ -170,6 +200,7 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
     if (!selectedPinId || !map.current) return
     const pin = pins.find(p => p.id === selectedPinId)
     if (pin) {
+      isProgrammaticFly.current = true
       map.current.flyTo({
         center: [pin.lng, pin.lat],
         zoom: 15,
@@ -191,7 +222,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
           align-items: center;
           justify-content: center;
         }
-        /* Halo exterior pulsante */
         .user-dot__halo {
           position: absolute;
           width: 52px;
@@ -200,7 +230,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
           border-radius: 50%;
           animation: halo-pulse 2.5s ease-out infinite;
         }
-        /* Anillo medio */
         .user-dot__ring {
           position: absolute;
           width: 28px;
@@ -209,7 +238,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
           border-radius: 50%;
           animation: halo-pulse 2.5s ease-out infinite 0.4s;
         }
-        /* Punto central */
         .user-dot__core {
           width: 16px;
           height: 16px;
@@ -255,7 +283,26 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
         }
         .maplibregl-ctrl-attrib { font-size: 10px !important; }
       `}</style>
+
       <div ref={mapContainer} className="w-full h-full" />
+
+      {/* Botón reubicación — aparece solo cuando el mapa se aleja del usuario */}
+      {isOffCenter && userLocation && (
+        <button
+          onClick={flyToUser}
+          className="
+            absolute bottom-52 left-4 z-20
+            bg-white rounded-2xl p-3 shadow-lg
+            text-teal-600 hover:text-teal-700
+            hover:shadow-xl active:scale-95
+            transition-all duration-150
+            animate-slide-up
+          "
+          aria-label="Volver a mi ubicación"
+        >
+          <Crosshair className="w-5 h-5" />
+        </button>
+      )}
     </>
   )
 }

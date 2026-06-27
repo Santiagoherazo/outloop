@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { Providers } from './providers'
+import { ApkBanner } from '@/components/ui/ApkBanner'
 
 export const metadata: Metadata = {
   other: {
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="es">
       <body>
         <Providers>{children}</Providers>
+        <ApkBanner />
       </body>
     </html>
   )
