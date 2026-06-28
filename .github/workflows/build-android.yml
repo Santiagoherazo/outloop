@@ -103,7 +103,6 @@ jobs:
           }
 
           upload_apk "outloop-latest.apk"
-          upload_apk "outloop-build-${{ github.run_number }}.apk"
 
           echo ""
           echo "🔗 Descarga: ${SUPABASE_URL}/storage/v1/object/public/apk/outloop-latest.apk"
@@ -126,8 +125,7 @@ jobs:
             **Commit:** `${{ github.sha }}`
 
             ### Descargar APK
-            - **Latest (siempre actualizado):** ${{ secrets.SUPABASE_URL }}/storage/v1/object/public/apk/outloop-latest.apk
-            - **Esta versión:** ${{ secrets.SUPABASE_URL }}/storage/v1/object/public/apk/outloop-build-${{ github.run_number }}.apk
+            👉 ${{ secrets.SUPABASE_URL }}/storage/v1/object/public/apk/outloop-latest.apk
 
             ### Instalar en Android
             1. Abre el link en tu Android
