@@ -76,33 +76,37 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          # x-upsert: true → crea o sobreescribe sin necesidad de DELETE previo
-          echo "📤 Subiendo outloop-latest.apk..."
-          HTTP=$(curl -s -o /tmp/res_latest.json -w "%{http_code}" \
-            -X POST \
-            "${SUPABASE_URL}/storage/v1/object/apk-releases/outloop-latest.apk" \
-            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
-            -H "Content-Type: application/vnd.android.package-archive" \
-            -H "x-upsert: true" \
-            --data-binary @outloop.apk)
-          echo "Supabase latest → HTTP ${HTTP}"
-          cat /tmp/res_latest.json && echo
-          [ "$HTTP" -ge 200 ] && [ "$HTTP" -lt 300 ] || { echo "❌ Falló latest"; exit 1; }
+          APK_SIZE=$(stat -c%s outloop.apk)
+          echo "📦 APK size: ${APK_SIZE} bytes"
 
-          echo "📤 Subiendo outloop-build-${{ github.run_number }}.apk..."
-          HTTP=$(curl -s -o /tmp/res_build.json -w "%{http_code}" \
-            -X POST \
-            "${SUPABASE_URL}/storage/v1/object/apk-releases/outloop-build-${{ github.run_number }}.apk" \
-            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
-            -H "Content-Type: application/vnd.android.package-archive" \
-            -H "x-upsert: true" \
-            --data-binary @outloop.apk)
-          echo "Supabase build #${{ github.run_number }} → HTTP ${HTTP}"
-          cat /tmp/res_build.json && echo
-          [ "$HTTP" -ge 200 ] && [ "$HTTP" -lt 300 ] || { echo "❌ Falló versión numerada"; exit 1; }
+          upload_apk() {
+            local DEST="$1"
+            echo "📤 Subiendo ${DEST}..."
+            HTTP=$(curl -s \
+              -o /tmp/res_upload.json \
+              -w "%{http_code}" \
+              --max-time 120 \
+              -X POST \
+              "${SUPABASE_URL}/storage/v1/object/apk-releases/${DEST}" \
+              -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Content-Type: application/vnd.android.package-archive" \
+              -H "Content-Length: ${APK_SIZE}" \
+              -H "x-upsert: true" \
+              --data-binary @outloop.apk)
+            echo "${DEST} → HTTP ${HTTP}"
+            cat /tmp/res_upload.json && echo
+            if [ "$HTTP" -lt 200 ] || [ "$HTTP" -ge 300 ]; then
+              echo "❌ Error subiendo ${DEST} (HTTP ${HTTP})"
+              return 1
+            fi
+            echo "✅ ${DEST} subido correctamente"
+          }
 
-          echo "✅ APK disponible en:"
-          echo "   ${SUPABASE_URL}/storage/v1/object/public/apk-releases/outloop-latest.apk"
+          upload_apk "outloop-latest.apk"
+          upload_apk "outloop-build-${{ github.run_number }}.apk"
+
+          echo ""
+          echo "🔗 Descarga: ${SUPABASE_URL}/storage/v1/object/public/apk-releases/outloop-latest.apk"
 
       - name: Artifact de respaldo en GitHub
         uses: actions/upload-artifact@v4
