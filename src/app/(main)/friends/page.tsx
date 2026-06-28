@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { Story } from '@/types'
+import type { Story, PinCategory } from '@/types'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import {
   useFriends, useFriendRequests,
@@ -261,7 +261,7 @@ export default function FriendsPage() {
                 {inv.pin && (
                   <div className="bg-zinc-50 rounded-xl p-3 mb-3">
                     <div className="flex items-center gap-2 mb-1">
-                      <CategoryBadge category={inv.pin.category as any} size="sm" />
+                      <CategoryBadge category={inv.pin.category as PinCategory} size="sm" />
                       <Countdown expiresAt={inv.pin.expires_at} />
                     </div>
                     <p className="text-sm font-semibold text-zinc-900">{inv.pin.title}</p>

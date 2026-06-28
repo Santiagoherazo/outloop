@@ -27,7 +27,7 @@ export function useCurrentUser() {
           .eq('id', uid)
           .single()
           .then(({ data: p }) => {
-            if (p) setProfile(p as any)
+            if (p) setProfile(p as unknown as import('@/types').Profile)
           })
       }
     })

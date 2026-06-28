@@ -34,8 +34,8 @@ export function useConversations(userId?: string) {
 
       for (const msg of (data ?? []) as unknown as DirectMessage[]) {
         const isOwn = msg.sender_id === userId
-        const friend = isOwn ? msg.receiver! : msg.sender!
-        if (!friend) continue
+        const friend = isOwn ? msg.receiver : msg.sender
+        if (!friend) continue  // defensivo: descarta mensajes sin perfil adjunto
 
         if (!convMap.has(friend.id)) {
           convMap.set(friend.id, {
@@ -44,8 +44,8 @@ export function useConversations(userId?: string) {
             unread: (!isOwn && !msg.seen_at) ? 1 : 0,
           })
         } else {
-          const conv = convMap.get(friend.id)!
-          if (!isOwn && !msg.seen_at) conv.unread++
+          const conv = convMap.get(friend.id)
+          if (conv && !isOwn && !msg.seen_at) conv.unread++
         }
       }
 
@@ -82,10 +82,12 @@ export function useDirectMessages(myUserId?: string, friendId?: string) {
 
       if (error) throw error
 
+      const typed = (data ?? []) as unknown as DirectMessage[]
+
       // Marcar como vistos los no leídos
-      const unread = (data ?? []).filter(
-        (m: any) => m.receiver_id === myUserId && !m.seen_at
-      ).map((m: any) => m.id)
+      const unread = typed
+        .filter((m) => m.receiver_id === myUserId && !m.seen_at)
+        .map((m) => m.id)
 
       if (unread.length > 0) {
         supabase
@@ -95,7 +97,7 @@ export function useDirectMessages(myUserId?: string, friendId?: string) {
           .then(() => qc.invalidateQueries({ queryKey: ['conversations', myUserId] }))
       }
 
-      return (data ?? []) as unknown as DirectMessage[]
+      return typed
     },
   })
 

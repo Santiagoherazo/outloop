@@ -21,11 +21,11 @@ export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
   const [uploading, setUploading] = useState(false)
 
   // Ordenar: los no vistos primero, luego propios
-  const authors = Array.from(storiesMap.entries()).sort(([idA, storiesA], [idB, storiesB]) => {
+  const authors = Array.from(storiesMap.entries()).sort(([idA, storiesA]: [string, Story[]], [idB, storiesB]: [string, Story[]]) => {
     if (idA === myUserId) return -1
     if (idB === myUserId) return 1
-    const hasUnviewedA = storiesA.some(s => !s.viewed)
-    const hasUnviewedB = storiesB.some(s => !s.viewed)
+    const hasUnviewedA = storiesA.some((s: Story) => !s.viewed)
+    const hasUnviewedB = storiesB.some((s: Story) => !s.viewed)
     return Number(hasUnviewedB) - Number(hasUnviewedA)
   })
 
@@ -80,7 +80,7 @@ export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
         {/* Amigos */}
         {authors.filter(([id]) => id !== myUserId).map(([authorId, stories]) => {
           const author = stories[0]?.author
-          const hasUnviewed = stories.some(s => !s.viewed)
+          const hasUnviewed = stories.some((s: Story) => !s.viewed)
           if (!author) return null
           return (
             <div key={authorId} className="flex flex-col items-center gap-1 shrink-0">

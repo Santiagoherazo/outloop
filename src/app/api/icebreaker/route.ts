@@ -57,15 +57,17 @@ export async function POST(req: NextRequest) {
 
     if (!pin) return NextResponse.json({ error: 'Pin no encontrado' }, { status: 404 })
 
-    const members = (pin.members as any[])
-      .filter((m: any) => m.profile)
-      .map((m: any) => ({
-        name: m.profile.display_name,
-        interests: (m.profile.interests ?? []).join(', ') || 'variados',
-        origin: m.profile.is_local ? 'local de Medellín' : `visitante de ${m.profile.home_country ?? 'otro país'}`,
+    const members = (pin.members as unknown as { profile: { display_name: string; interests: string[]; is_local: boolean; home_country?: string } | null }[])
+      .filter((m) => m.profile)
+      .map((m) => ({
+        name: m.profile!.display_name,
+        interests: (m.profile!.interests ?? []).join(', ') || 'variados',
+        origin: m.profile!.is_local ? 'local de Medellín' : `visitante de ${m.profile!.home_country ?? 'otro país'}`,
       }))
 
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
+    const geminiKey = process.env.GEMINI_API_KEY
+    if (!geminiKey) throw new Error('GEMINI_API_KEY no configurada')
+    const genAI = new GoogleGenerativeAI(geminiKey)
     const model = genAI.getGenerativeModel({
       model: 'gemini-1.5-flash',
       generationConfig: { maxOutputTokens: 200, temperature: 0.85 },

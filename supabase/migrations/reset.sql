@@ -18,9 +18,9 @@ do $$ begin alter publication supabase_realtime drop table public.pins;         
 do $$ begin alter publication supabase_realtime drop table public.pin_messages;     exception when others then null; end $$;
 
 -- ─── 3. Triggers ──────────────────────────────────────────────────
-drop trigger if exists on_auth_user_created on auth.users;
-drop trigger if exists after_member_join    on public.pin_members;
-drop trigger if exists on_story_view        on public.story_views;
+do $$ begin drop trigger if exists on_auth_user_created on auth.users;       exception when others then null; end $$;
+do $$ begin drop trigger if exists after_member_join    on public.pin_members;  exception when others then null; end $$;
+do $$ begin drop trigger if exists on_story_view        on public.story_views;  exception when others then null; end $$;
 
 -- ─── 4. Funciones ─────────────────────────────────────────────────
 drop function if exists public.handle_new_user()    cascade;

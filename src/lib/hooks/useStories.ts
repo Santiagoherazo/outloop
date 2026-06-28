@@ -27,13 +27,17 @@ export function useFriendStories(myUserId?: string) {
 
       if (error) throw error
 
+      type StoryRow = Omit<Story, 'viewed'> & {
+        story_views: { viewer_id: string }[] | null
+      }
+
       const grouped = new Map<string, Story[]>()
 
-      for (const s of (data ?? []) as any[]) {
+      for (const s of (data ?? []) as unknown as StoryRow[]) {
+        const { story_views, ...rest } = s
         const story: Story = {
-          ...s,
-          viewed: s.story_views?.some((v: any) => v.viewer_id === myUserId) ?? false,
-          story_views: undefined,
+          ...rest,
+          viewed: story_views?.some((v) => v.viewer_id === myUserId) ?? false,
         }
         const arr = grouped.get(s.author_id) ?? []
         arr.push(story)
