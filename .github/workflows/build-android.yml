@@ -87,7 +87,7 @@ jobs:
               -w "%{http_code}" \
               --max-time 120 \
               -X POST \
-              "${SUPABASE_URL}/storage/v1/object/apk-releases/${DEST}" \
+              "${SUPABASE_URL}/storage/v1/object/apk/${DEST}" \
               -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
               -H "Content-Type: application/vnd.android.package-archive" \
               -H "Content-Length: ${APK_SIZE}" \
@@ -106,7 +106,7 @@ jobs:
           upload_apk "outloop-build-${{ github.run_number }}.apk"
 
           echo ""
-          echo "🔗 Descarga: ${SUPABASE_URL}/storage/v1/object/public/apk-releases/outloop-latest.apk"
+          echo "🔗 Descarga: ${SUPABASE_URL}/storage/v1/object/public/apk/outloop-latest.apk"
 
       - name: Artifact de respaldo en GitHub
         uses: actions/upload-artifact@v4
@@ -126,8 +126,8 @@ jobs:
             **Commit:** `${{ github.sha }}`
 
             ### Descargar APK
-            - **Latest (siempre actualizado):** ${{ secrets.SUPABASE_URL }}/storage/v1/object/public/apk-releases/outloop-latest.apk
-            - **Esta versión:** ${{ secrets.SUPABASE_URL }}/storage/v1/object/public/apk-releases/outloop-build-${{ github.run_number }}.apk
+            - **Latest (siempre actualizado):** ${{ secrets.SUPABASE_URL }}/storage/v1/object/public/apk/outloop-latest.apk
+            - **Esta versión:** ${{ secrets.SUPABASE_URL }}/storage/v1/object/public/apk/outloop-build-${{ github.run_number }}.apk
 
             ### Instalar en Android
             1. Abre el link en tu Android

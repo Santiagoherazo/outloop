@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { X, Download, Smartphone } from 'lucide-react'
 
-const APK_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''}/storage/v1/object/public/apk-releases/outloop-latest.apk`
+const APK_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''}/storage/v1/object/public/apk/outloop-latest.apk`
 const DISMISS_KEY = 'outloop_apk_banner_dismissed'
 
 function isAndroidBrowser(): boolean {
