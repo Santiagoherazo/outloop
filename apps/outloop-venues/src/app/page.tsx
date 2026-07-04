@@ -30,7 +30,9 @@ export default function VenuesLandingPage() {
   const [submitted, setSubmitted] = useState(false)
   const [apiError, setApiError] = useState('')
 
-  const { register, handleSubmit, watch, formState: { errors } } = useForm<RegisterVenueInput & { lat: string; lng: string }>()
+  const { register, handleSubmit, watch, formState: { errors } } = useForm<
+    Omit<RegisterVenueInput, 'lat' | 'lng'> & { lat: string; lng: string }
+  >()
 
   const mutation = useMutation({
     mutationFn: async (data: RegisterVenueInput) => {
