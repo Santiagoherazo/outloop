@@ -68,6 +68,7 @@ export default function UsersPage() {
   }
 
   return (
+    <>
     <div className="space-y-6">
           {/* Header */}
           <div className="flex items-center justify-between">
@@ -205,7 +206,6 @@ export default function UsersPage() {
             </div>
           )}
         </div>
-      </main>
 
       {/* Ban modal */}
       <Modal open={!!banModal} onClose={() => setBanModal(null)} title="Banear usuario">
@@ -279,6 +279,6 @@ export default function UsersPage() {
           </div>
         )}
       </Modal>
-    </div>
+    </>
   )
 }

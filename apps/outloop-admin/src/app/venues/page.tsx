@@ -59,6 +59,7 @@ export default function VenuesPage() {
   })
 
   return (
+    <>
     <div className="space-y-6">
           <div className="flex items-center justify-between">
             <div>
@@ -198,7 +199,6 @@ export default function VenuesPage() {
             </div>
           )}
         </div>
-      </main>
 
       <Modal open={!!deleteModal} onClose={() => setDeleteModal(null)} title="Eliminar venue">
         {deleteModal && (
@@ -217,6 +217,6 @@ export default function VenuesPage() {
           </div>
         )}
       </Modal>
-    </div>
+    </>
   )
 }
