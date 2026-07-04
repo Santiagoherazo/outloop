@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────────
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { IUserRepository, PaginatedResult } from '@outloop/domain'
+import type { IUserRepository, PaginatedResult, UserGoalValue } from '@outloop/domain'
 import { User } from '@outloop/domain'
 
 function toUser(row: Record<string, unknown>): User {
@@ -21,7 +21,7 @@ function toUser(row: Record<string, unknown>): User {
     homeCountry: (row.home_country as string) ?? null,
     verified: (row.verified as boolean) ?? false,
     proUntil: row.pro_until ? new Date(row.pro_until as string) : null,
-    goals: (row.goals as string[]) ?? [],
+    goals: (row.goals as UserGoalValue[]) ?? [],
     onboardingCompleted: (row.onboarding_completed as boolean) ?? false,
     createdAt: new Date(row.created_at as string),
   })
