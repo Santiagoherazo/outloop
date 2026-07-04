@@ -35,7 +35,7 @@ export interface IUserRepository {
     interests: string[]
     moodTags: string[]
     isLocal: boolean
-    homeCountry: string
+    homeCountry: string | null
     goals: UserGoalValue[]
     onboardingCompleted: boolean
   }>): Promise<User>

@@ -5,10 +5,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
   size?: 'sm' | 'md' | 'lg'
   loading?: boolean
+  fullWidth?: boolean
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'primary', size = 'md', loading, children, disabled, ...props }, ref) => {
+  ({ className, variant = 'primary', size = 'md', loading, fullWidth = false, children, disabled, ...props }, ref) => {
     return (
       <button
         ref={ref}
@@ -26,6 +27,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
             'text-sm px-4 py-2 gap-2': size === 'md',
             'text-base px-6 py-3 gap-2.5': size === 'lg',
           },
+          fullWidth && 'w-full',
           className
         )}
         {...props}
