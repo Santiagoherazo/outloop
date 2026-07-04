@@ -1,20 +1,27 @@
-# ── Dependencies ──────────────────────────────────────────────────
-node_modules/
+# Dependencies
+node_modules
+.pnp
+.pnp.js
 
-# ── Next.js ───────────────────────────────────────────────────────
+# Turbo
+.turbo
+
+# Build outputs
 .next/
-# out/ NO se ignora — cap sync lo necesita como webDir placeholder en CI
+out/
+dist/
+build/
 
-# ── Variables de entorno ──────────────────────────────────────────
+# Environment
 .env
 .env.local
 .env.*.local
 .env.production
 
-# ── Vercel ────────────────────────────────────────────────────────
+# Vercel
 .vercel/
 
-# ── Android — builds y gradle cache ───────────────────────────────
+# Android
 android/app/build/
 android/app/.cxx/
 android/.gradle/
@@ -24,10 +31,13 @@ android/app/release.keystore
 *.keystore
 *.jks
 
-# ── iOS ───────────────────────────────────────────────────────────
+# iOS
 ios/
 
-# ── Misc ──────────────────────────────────────────────────────────
+# Testing
+coverage/
+
+# Misc
 .DS_Store
 *.pem
 npm-debug.log*

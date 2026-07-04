@@ -1,0 +1,28 @@
+{
+  "appId": "com.outloop.app",
+  "appName": "Outloop",
+  "webDir": "out",
+  "server": {
+    "url": "https://outloop-cyan.vercel.app",
+    "cleartext": false
+  },
+  "plugins": {
+    "Geolocation": {},
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    },
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "backgroundColor": "#1D9E75",
+      "showSpinner": false
+    }
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#FFFFFF"
+  },
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#FFFFFF"
+  }
+}

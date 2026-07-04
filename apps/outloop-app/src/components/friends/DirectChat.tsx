@@ -1,0 +1,241 @@
+'use client'
+
+import { useState, useRef, useEffect } from 'react'
+import { ArrowLeft, Send, Image, Video, Clock, Check, CheckCheck, X, Play } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { Avatar } from '@/components/ui/Avatar'
+import { Button } from '@/components/ui/Button'
+import { cn, timeAgo } from '@/lib/utils'
+import { useDirectMessages, useSendDirectMessage, useUploadDmMedia } from '@/lib/hooks/useDirectMessages'
+import { DirectMessage, Profile } from '@/types'
+
+interface DirectChatProps {
+  myUserId: string
+  friend: Profile
+}
+
+export function DirectChat({ myUserId, friend }: DirectChatProps) {
+  const router = useRouter()
+  const [text, setText] = useState('')
+  const [ephemeral, setEphemeral] = useState(false)
+  const [preview, setPreview] = useState<{ url: string; type: 'image' | 'video' } | null>(null)
+  const [sending, setSending] = useState(false)
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const { messages, isLoading } = useDirectMessages(myUserId, friend.id)
+  const sendMsg = useSendDirectMessage()
+  const { upload, uploading } = useUploadDmMedia()
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  const handleSend = async () => {
+    if ((!text.trim() && !preview) || sending) return
+    setSending(true)
+    try {
+      if (preview) {
+        await sendMsg.mutateAsync({
+          receiverId: friend.id,
+          mediaUrl: preview.url,
+          mediaType: preview.type,
+          ephemeral,
+        })
+        setPreview(null)
+      } else {
+        await sendMsg.mutateAsync({ receiverId: friend.id, content: text.trim(), ephemeral })
+      }
+      setText('')
+      setEphemeral(false)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const { url, type } = await upload(file)
+    setPreview({ url, type: type as 'image' | 'video' })
+    e.target.value = ''
+  }
+
+  return (
+    <div className="flex flex-col h-full bg-white">
+      {/* Header */}
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-zinc-100 bg-white sticky top-0 z-10">
+        <button onClick={() => router.back()} className="p-1.5 rounded-xl hover:bg-zinc-100">
+          <ArrowLeft className="w-5 h-5 text-zinc-600" />
+        </button>
+        <Avatar profile={friend} size="sm" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-zinc-900 truncate">{friend.display_name}</p>
+          <p className="text-[10px] text-zinc-400">{friend.is_local ? '🏠 Local' : '✈️ Visitante'}</p>
+        </div>
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
+        {isLoading && (
+          <div className="flex justify-center py-10">
+            <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        )}
+        {!isLoading && messages.length === 0 && (
+          <div className="text-center py-12">
+            <p className="text-3xl mb-2">👋</p>
+            <p className="text-sm text-zinc-500">¡Empieza la conversación con {friend.display_name}!</p>
+          </div>
+        )}
+        {messages.map(msg => (
+          <DmBubble key={msg.id} msg={msg} isOwn={msg.sender_id === myUserId} />
+        ))}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Media preview */}
+      {preview && (
+        <div className="relative mx-4 mb-2 rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-50">
+          {preview.type === 'image'
+            ? <img src={preview.url} className="w-full max-h-48 object-cover" alt="preview" />
+            : <video src={preview.url} className="w-full max-h-48 object-cover" muted />}
+          <button
+            onClick={() => setPreview(null)}
+            className="absolute top-2 right-2 bg-black/50 rounded-full p-1"
+          >
+            <X className="w-3.5 h-3.5 text-white" />
+          </button>
+          {uploading && (
+            <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+              <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Input */}
+      <div className="border-t border-zinc-100 p-3 bg-white">
+        {/* Ephemeral toggle */}
+        <div className="flex items-center gap-2 mb-2">
+          <button
+            onClick={() => setEphemeral(!ephemeral)}
+            className={cn(
+              'flex items-center gap-1 text-[10px] font-medium rounded-full px-2 py-1 transition-colors',
+              ephemeral ? 'bg-amber-100 text-amber-700' : 'bg-zinc-100 text-zinc-500'
+            )}
+          >
+            <Clock className="w-3 h-3" />
+            {ephemeral ? 'Efímero (24h)' : 'Permanente'}
+          </button>
+          <span className="text-[10px] text-zinc-400">
+            {ephemeral ? 'Se borrará automáticamente' : 'Toca para mensaje efímero'}
+          </span>
+        </div>
+
+        <div className="flex gap-2 items-end">
+          {/* Media buttons */}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*,video/*"
+            className="hidden"
+            onChange={handleFile}
+          />
+          <button
+            onClick={() => fileRef.current?.click()}
+            className="p-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 transition-colors flex-shrink-0"
+            disabled={uploading}
+          >
+            <Image className="w-4 h-4 text-zinc-600" />
+          </button>
+
+          <textarea
+            value={text}
+            onChange={e => setText(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() } }}
+            placeholder="Mensaje..."
+            rows={1}
+            disabled={!!preview}
+            className="flex-1 resize-none rounded-2xl border border-zinc-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 max-h-24 disabled:bg-zinc-50"
+          />
+
+          <Button
+            onClick={handleSend}
+            disabled={(!text.trim() && !preview) || sending || uploading}
+            size="sm"
+            className="rounded-xl h-10 w-10 p-0 flex-shrink-0"
+          >
+            <Send className="w-4 h-4" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ─── Burbuja de mensaje ────────────────────────────────────────────
+function DmBubble({ msg, isOwn }: { msg: DirectMessage; isOwn: boolean }) {
+  const [showVideo, setShowVideo] = useState(false)
+  const isEphemeral = !!msg.expires_at
+
+  return (
+    <div className={cn('flex', isOwn ? 'justify-end' : 'justify-start')}>
+      <div className={cn('max-w-[78%] space-y-1', isOwn ? 'items-end flex flex-col' : '')}>
+        {/* Media */}
+        {msg.media_url && (
+          <div className={cn(
+            'rounded-2xl overflow-hidden',
+            isOwn ? 'rounded-tr-sm' : 'rounded-tl-sm',
+            isEphemeral && 'ring-2 ring-amber-400'
+          )}>
+            {msg.media_type === 'image' && (
+              <img src={msg.media_url} className="max-w-[220px] max-h-[280px] object-cover" alt="" />
+            )}
+            {msg.media_type === 'video' && (
+              <div className="relative max-w-[220px]">
+                <video
+                  src={msg.media_url}
+                  className="max-h-[280px] w-full object-cover"
+                  controls={showVideo}
+                  muted
+                />
+                {!showVideo && (
+                  <button
+                    onClick={() => setShowVideo(true)}
+                    className="absolute inset-0 flex items-center justify-center bg-black/30"
+                  >
+                    <Play className="w-10 h-10 text-white" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Text */}
+        {msg.content && (
+          <div className={cn(
+            'rounded-2xl px-3.5 py-2 text-sm',
+            isOwn ? 'bg-teal-600 text-white rounded-tr-sm' : 'bg-zinc-100 text-zinc-900 rounded-tl-sm',
+            isEphemeral && isOwn && 'bg-amber-500',
+            isEphemeral && !isOwn && 'bg-amber-50 border border-amber-200 text-amber-900'
+          )}>
+            {isEphemeral && <span className="text-[10px] opacity-70 block mb-0.5">⏳ Efímero</span>}
+            {msg.content}
+          </div>
+        )}
+
+        {/* Meta */}
+        <div className={cn('flex items-center gap-1', isOwn ? 'justify-end' : '')}>
+          <span className="text-[10px] text-zinc-400">{timeAgo(msg.created_at)}</span>
+          {isOwn && (
+            msg.seen_at
+              ? <CheckCheck className="w-3 h-3 text-teal-500" />
+              : <Check className="w-3 h-3 text-zinc-400" />
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
