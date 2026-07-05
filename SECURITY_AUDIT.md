@@ -75,6 +75,22 @@ De paso encontré y eliminé una ruta de callback duplicada byte-por-byte (`(aut
 
 **Fix:** `apps/outloop-app/src/app/(main)/friends/page.tsx` ahora invoca `useAutoShareLocation(userId, sharingLocation ? friendIds : undefined)`, que mantiene `friend_locations` actualizado en vivo mientras el toggle esté activo.
 
+### ✅ Corregido — Subida del APK a Supabase Storage fallaba intermitentemente
+
+**Síntoma reportado:** "a veces no sube" el APK nuevo a Supabase Storage.
+
+**Causas reales encontradas en `.github/workflows/ci.yml` (job `android`, paso "Upload to Supabase Storage"):**
+1. Se enviaba un header `Content-Length` calculado a mano junto con `--data-binary` — curl ya calcula ese header solo; forzarlo puede desincronizarse del tamaño real del archivo y hacer que el servidor corte o rechace la subida. Clásica causa de fallos intermitentes con archivos grandes como un APK.
+2. Un solo intento, sin reintentos (`--max-time 120` sin `--retry`) — cualquier hipo de red momentáneo en el runner de GitHub tumbaba la subida completa.
+3. No se borraba explícitamente la versión anterior — dependía únicamente del header `x-upsert: true`.
+4. No había ninguna verificación de que lo subido coincidiera con el archivo local — un `HTTP 200` con contenido incompleto se reportaba como éxito.
+
+**Fix (probado con un servidor HTTP local que simula la API de Storage, 3 escenarios: subida normal, primera subida sin versión previa, y subida corrupta detectada correctamente):**
+- Quita el header `Content-Length` manual.
+- Agrega `--retry 3 --retry-delay 5 --retry-all-errors` a curl.
+- Borra explícitamente `outloop-latest.apk` antes de subir el nuevo (tolera 404 si no había nada que borrar).
+- Verifica después de subir que el tamaño remoto coincide exactamente con el tamaño local; si no coincide, falla el job en vez de reportar éxito falso.
+
 ### 🟡 MEDIO — CORS abierto a cualquier origen en `/api/*` de `outloop-app`
 
 `apps/outloop-app/vercel.json` agrega `Access-Control-Allow-Origin: *` (sin `Access-Control-Allow-Credentials`) a todas las rutas `/api/*`, incluyendo `/api/icebreaker`. Probablemente se agregó para que el build empaquetado de Capacitor (la app Android, que corre desde un origen distinto al del dominio web) pueda llamar al endpoint. Como no incluye `Allow-Credentials: true`, el navegador debería seguir bloqueando que un sitio malicioso lea la respuesta en una llamada con cookies incluidas (la spec de CORS no permite combinar wildcard con credenciales) — el impacto práctico es bajo, pero es una superficie de ataque innecesaria si el endpoint no necesita ser público. **No lo modifiqué** porque no tengo visibilidad de cómo autentica exactamente el build de Android (si depende de esta configuración para funcionar, restringirla podría romper la app empaquetada). Si el build de Capacitor no depende de esto, lo ideal es reemplazar `*` por el o los orígenes reales desde donde se llama (dominio web + esquema de Capacitor, ej. `capacitor://localhost`).

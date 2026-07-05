@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mismo verde-teal usado en capacitor.config.ts (SplashScreen.backgroundColor)
+         y en los botones primarios de la web app (teal-600/700 de Tailwind). -->
+    <color name="colorPrimary">#1D9E75</color>
+    <color name="colorPrimaryDark">#15795A</color>
+    <color name="colorAccent">#14B8A6</color>
+</resources>

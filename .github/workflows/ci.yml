@@ -104,17 +104,53 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
+          set -e
           APK_SIZE=$(stat -c%s outloop.apk)
-          echo "APK size: ${APK_SIZE} bytes"
-          HTTP=$(curl -s -o /tmp/res.json -w "%{http_code}" --max-time 120 \
+          echo "📦 APK local: ${APK_SIZE} bytes"
+
+          echo "🗑️  Borrando versión anterior (si existe)..."
+          DEL_HTTP=$(curl -s -o /tmp/del.json -w "%{http_code}" --max-time 30 \
+            -X DELETE "${SUPABASE_URL}/storage/v1/object/apk/outloop-latest.apk" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}")
+          echo "DELETE → HTTP ${DEL_HTTP}"; cat /tmp/del.json; echo
+          # 200 = borrado, 404 = no había nada que borrar. Ambos están bien.
+          if [ "$DEL_HTTP" != "200" ] && [ "$DEL_HTTP" != "404" ]; then
+            echo "⚠️  DELETE devolvió un código inesperado, continúo igual (el upsert de abajo debería sobrescribir)."
+          fi
+
+          echo "📤 Subiendo APK nuevo..."
+          HTTP=$(curl -s -o /tmp/res.json -w "%{http_code}" \
+            --connect-timeout 15 \
+            --max-time 180 \
+            --retry 3 \
+            --retry-delay 5 \
+            --retry-all-errors \
             -X POST "${SUPABASE_URL}/storage/v1/object/apk/outloop-latest.apk" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Content-Type: application/vnd.android.package-archive" \
-            -H "Content-Length: ${APK_SIZE}" \
             -H "x-upsert: true" \
             --data-binary @outloop.apk)
-          echo "HTTP ${HTTP}"; cat /tmp/res.json
-          [ "$HTTP" -ge 200 ] && [ "$HTTP" -lt 300 ] || exit 1
+          echo "POST → HTTP ${HTTP}"; cat /tmp/res.json; echo
+
+          if [ "$HTTP" -lt 200 ] || [ "$HTTP" -ge 300 ]; then
+            echo "❌ La subida falló con HTTP ${HTTP}"
+            exit 1
+          fi
+
+          echo "🔍 Verificando que lo subido coincide con el archivo local..."
+          REMOTE_SIZE=$(curl -s --max-time 30 \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            "${SUPABASE_URL}/storage/v1/object/info/apk/outloop-latest.apk" \
+            | tr -d ' ' | grep -o '"size":[0-9]*' | grep -o '[0-9]*$')
+
+          if [ -z "$REMOTE_SIZE" ]; then
+            echo "⚠️  No pude leer el tamaño remoto para verificar (el endpoint de info puede variar según versión de Supabase) — la subida reportó éxito, pero no quedó 100% verificada."
+          elif [ "$REMOTE_SIZE" != "$APK_SIZE" ]; then
+            echo "❌ El tamaño subido (${REMOTE_SIZE} bytes) no coincide con el local (${APK_SIZE} bytes) — la subida quedó incompleta o corrupta."
+            exit 1
+          else
+            echo "✅ Verificado: ${REMOTE_SIZE} bytes subidos correctamente."
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
