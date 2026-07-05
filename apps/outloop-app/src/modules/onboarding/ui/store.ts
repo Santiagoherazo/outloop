@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Onboarding — UI Layer
-// Zustand store managing wizard step state
-// ─────────────────────────────────────────────────────────────────
 
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
@@ -11,20 +7,15 @@ export type OnboardingStep = 1 | 2 | 3 | 4
 
 export interface OnboardingState {
   step: OnboardingStep
-  // Step 1: identity
   displayName: string
   username: string
   isLocal: boolean | null
   homeCountry: string
-  // Step 2: languages + goals
   languages: string[]
   goals: UserGoalValue[]
-  // Step 3: interests
   interests: string[]
-  // Step 4: avatar (optional)
   avatarUrl: string | null
 
-  // Actions
   setStep: (step: OnboardingStep) => void
   setIdentity: (data: { displayName: string; username: string; isLocal: boolean; homeCountry: string }) => void
   setLanguagesAndGoals: (data: { languages: string[]; goals: UserGoalValue[] }) => void

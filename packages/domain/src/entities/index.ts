@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// @outloop/domain — Entities
-// Rich domain entities with business logic
-// ─────────────────────────────────────────────────────────────────
 
 import { BusinessRuleError, UnauthorizedError } from '../errors'
 import {
@@ -12,7 +8,6 @@ import {
   UserGoalValue,
 } from '../value-objects'
 
-// ─── User Entity ──────────────────────────────────────────────────
 export interface UserProps {
   id: string
   username: string | null
@@ -79,7 +74,6 @@ export class User {
   }
 }
 
-// ─── Pin Entity ───────────────────────────────────────────────────
 export interface PinProps {
   id: string
   creatorId: string
@@ -149,7 +143,6 @@ export class Pin {
   }
 }
 
-// ─── Venue Entity ─────────────────────────────────────────────────
 export interface VenueProps {
   id: string
   name: string

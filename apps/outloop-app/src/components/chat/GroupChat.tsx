@@ -19,7 +19,6 @@ export function GroupChat({ pinId, currentUserId }: GroupChatProps) {
   const [sending, setSending] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
 
-  // Auto-scroll to bottom on new messages
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
@@ -99,7 +98,6 @@ export function GroupChat({ pinId, currentUserId }: GroupChatProps) {
 }
 
 function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean }) {
-  // System message
   if (message.type === 'system') {
     return (
       <div className="flex justify-center">
@@ -110,7 +108,6 @@ function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean })
     )
   }
 
-  // Icebreaker message
   if (message.type === 'icebreaker') {
     return (
       <div className="flex justify-center">

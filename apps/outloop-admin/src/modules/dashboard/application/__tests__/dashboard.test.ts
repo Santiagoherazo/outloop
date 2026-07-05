@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Admin / Dashboard — Application Tests
-// Uses in-memory mock — no Supabase, no network
-// ─────────────────────────────────────────────────────────────────
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { GetDashboardStats, GetUserGrowth, GetPinActivity } from '../index'
@@ -34,6 +30,10 @@ const mockMetricsRepo: IMetricsRepository = {
 }
 
 describe('GetDashboardStats', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
   it('returns stats with emoji-annotated categories', async () => {
     const useCase = new GetDashboardStats(mockMetricsRepo)
     const result = await useCase.execute()

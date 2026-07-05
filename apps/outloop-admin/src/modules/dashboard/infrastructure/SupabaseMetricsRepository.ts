@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Admin / Dashboard — Infrastructure Layer
-// Supabase adapter implementing IMetricsRepository port
-// ─────────────────────────────────────────────────────────────────
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { IMetricsRepository } from '@outloop/domain'
@@ -93,7 +89,6 @@ export class SupabaseMetricsRepository implements IMetricsRepository {
     return this.groupByDay(data ?? [], days)
   }
 
-  /** Groups raw created_at rows into daily buckets, filling gaps with 0 */
   private groupByDay(
     rows: { created_at: string }[],
     days: number

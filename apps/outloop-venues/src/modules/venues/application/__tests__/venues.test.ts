@@ -1,6 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Venues Portal — Application Tests
-// ─────────────────────────────────────────────────────────────────
 
 import { describe, it, expect, vi } from 'vitest'
 import { RegisterVenue, UpdateVenue, type RegisterVenueInput } from '../index'

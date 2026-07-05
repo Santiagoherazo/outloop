@@ -4,8 +4,6 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuthStore } from '@/lib/stores'
 
-// ─── Hook centralizado de auth ────────────────────────────────────
-// Evita que cada componente haga su propio getUser() → reduce llamadas a Supabase
 export function useCurrentUser() {
   const { profile, setProfile } = useAuthStore()
   const [userId, setUserId] = useState<string | null>(null)
@@ -14,7 +12,6 @@ export function useCurrentUser() {
   useEffect(() => {
     const supabase = createClient()
 
-    // Get initial session
     supabase.auth.getUser().then(({ data }) => {
       const uid = data.user?.id ?? null
       setUserId(uid)
@@ -32,7 +29,6 @@ export function useCurrentUser() {
       }
     })
 
-    // Listen to auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
       setUserId(session?.user?.id ?? null)
       if (!session) setProfile(null)

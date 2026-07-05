@@ -1,6 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// @outloop/domain — Tests: Entities
-// ─────────────────────────────────────────────────────────────────
 
 import { describe, it, expect } from 'vitest'
 import { User, Pin, Venue } from '../entities'

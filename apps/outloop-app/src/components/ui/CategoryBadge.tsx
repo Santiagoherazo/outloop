@@ -24,7 +24,6 @@ export function CategoryBadge({ category, size = 'md', className }: CategoryBadg
   )
 }
 
-// Filter pills row — used on map
 interface CategoryFilterProps {
   selected: PinCategory | null
   onChange: (cat: PinCategory | null) => void

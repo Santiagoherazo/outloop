@@ -1,6 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Admin / Users — Application Tests
-// ─────────────────────────────────────────────────────────────────
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ListUsers, BanUser, GrantPro, VerifyUser } from '../index'

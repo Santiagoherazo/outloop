@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Venues Portal — Infrastructure
-// Supabase adapter implementing IVenueRepository
-// ─────────────────────────────────────────────────────────────────
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { IVenueRepository, PaginatedResult } from '@outloop/domain'

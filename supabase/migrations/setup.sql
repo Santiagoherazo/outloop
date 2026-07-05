@@ -278,6 +278,41 @@ create trigger on_story_view
   after insert on public.story_views
   for each row execute procedure public.handle_story_view();
 
+-- SEGURIDAD: evita que un usuario se auto-verifique, se auto-otorgue Pro
+-- o se auto-desbanee editando su propio perfil (la policy de "update own
+-- profile" en la sección 5 no restringe columnas por sí sola). Solo
+-- service_role (backend) o un usuario presente en admin_users puede
+-- modificar estas columnas; cualquier otro intento se revierte en silencio.
+create or replace function public.protect_profile_admin_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
+  if public.is_admin(auth.uid()) then
+    return new;
+  end if;
+
+  new.verified   := old.verified;
+  new.pro_until  := old.pro_until;
+  new.banned     := old.banned;
+  new.ban_reason := old.ban_reason;
+  new.banned_at  := old.banned_at;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_profile_admin_columns_trigger on public.profiles;
+create trigger protect_profile_admin_columns_trigger
+  before update on public.profiles
+  for each row execute procedure public.protect_profile_admin_columns();
+
 -- ══════════════════════════════════════════════════════════════════
 -- 5. ROW LEVEL SECURITY
 -- ══════════════════════════════════════════════════════════════════
@@ -304,6 +339,8 @@ create policy "Users can insert own profile"
   on public.profiles for insert with check (auth.uid() = id);
 create policy "Users can update own profile"
   on public.profiles for update using (auth.uid() = id);
+create policy "Admins can update any profile"
+  on public.profiles for update using (public.is_admin(auth.uid()));
 
 -- venues (públicos solo los activos; admin puede ver todos)
 create policy "Active venues are public"

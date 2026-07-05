@@ -22,12 +22,14 @@ do $$ begin alter publication supabase_realtime drop table public.pin_messages; 
 do $$ begin drop trigger if exists on_auth_user_created on auth.users;       exception when others then null; end $$;
 do $$ begin drop trigger if exists after_member_join    on public.pin_members;  exception when others then null; end $$;
 do $$ begin drop trigger if exists on_story_view        on public.story_views;  exception when others then null; end $$;
+do $$ begin drop trigger if exists protect_profile_admin_columns_trigger on public.profiles; exception when others then null; end $$;
 
 -- ─── 4. Funciones ─────────────────────────────────────────────────
 drop function if exists public.handle_new_user()            cascade;
 drop function if exists public.check_pin_capacity()         cascade;
 drop function if exists public.handle_story_view()          cascade;
 drop function if exists public.is_admin(uuid)               cascade;
+drop function if exists public.protect_profile_admin_columns() cascade;
 
 -- ─── 5. Tablas en orden inverso de dependencias ───────────────────
 drop table if exists public.reports          cascade;
@@ -297,6 +299,40 @@ create trigger on_story_view
   after insert on public.story_views
   for each row execute procedure public.handle_story_view();
 
+-- SEGURIDAD: evita que un usuario se auto-verifique, se auto-otorgue Pro
+-- o se auto-desbanee editando su propio perfil (la policy "Users can
+-- update own profile" no restringe columnas por sí sola). Solo
+-- service_role (backend) o un usuario en admin_users puede modificar
+-- estas columnas; cualquier otro intento se revierte en silencio.
+create or replace function public.protect_profile_admin_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
+  if public.is_admin(auth.uid()) then
+    return new;
+  end if;
+
+  new.verified   := old.verified;
+  new.pro_until  := old.pro_until;
+  new.banned     := old.banned;
+  new.ban_reason := old.ban_reason;
+  new.banned_at  := old.banned_at;
+
+  return new;
+end;
+$$;
+
+create trigger protect_profile_admin_columns_trigger
+  before update on public.profiles
+  for each row execute procedure public.protect_profile_admin_columns();
+
 -- ─── RLS ──────────────────────────────────────────────────────────
 
 alter table public.profiles        enable row level security;
@@ -317,6 +353,7 @@ alter table public.reports          enable row level security;
 create policy "Profiles are public"          on public.profiles for select using (true);
 create policy "Users can insert own profile" on public.profiles for insert with check (auth.uid() = id);
 create policy "Users can update own profile" on public.profiles for update using (auth.uid() = id);
+create policy "Admins can update any profile" on public.profiles for update using (public.is_admin(auth.uid()));
 
 create policy "Active venues are public" on public.venues for select using (active = true);
 

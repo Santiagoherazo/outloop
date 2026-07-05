@@ -18,14 +18,12 @@ export function useGeolocation() {
       return
     }
 
-    // Posición rápida inmediata (baja precisión pero instantánea)
     navigator.geolocation.getCurrentPosition(
       (pos) => setUserLocation([pos.coords.longitude, pos.coords.latitude]),
       ()    => setUserLocation(MEDELLIN_CENTER),
       { timeout: 4000, maximumAge: 60_000, enableHighAccuracy: false }
     )
 
-    // Tracking continuo de alta precisión
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => setUserLocation([pos.coords.longitude, pos.coords.latitude]),
       (err) => console.warn('GPS watch error:', err.message),

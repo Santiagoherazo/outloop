@@ -174,7 +174,6 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
   )
 }
 
-// ─── Burbuja de mensaje ────────────────────────────────────────────
 function DmBubble({ msg, isOwn }: { msg: DirectMessage; isOwn: boolean }) {
   const [showVideo, setShowVideo] = useState(false)
   const isEphemeral = !!msg.expires_at

@@ -1,13 +1,7 @@
-// ─────────────────────────────────────────────────────────────────
-// @outloop/domain — Ports (Output interfaces)
-// Define WHAT the domain needs — not HOW it's implemented
-// Infrastructure adapters implement these interfaces
-// ─────────────────────────────────────────────────────────────────
 
 import { User, Pin, Venue } from '../entities'
 import { PinCategoryValue, PinStatusValue, UserGoalValue } from '../value-objects'
 
-// ─── Pagination ───────────────────────────────────────────────────
 export interface PaginationOptions {
   page?: number
   limit?: number
@@ -21,7 +15,6 @@ export interface PaginatedResult<T> {
   hasMore: boolean
 }
 
-// ─── User Repository Port ─────────────────────────────────────────
 export interface IUserRepository {
   findById(id: string): Promise<User | null>
   findByUsername(username: string): Promise<User | null>
@@ -52,7 +45,6 @@ export interface IUserRepository {
   grantPro(id: string, until: Date): Promise<void>
 }
 
-// ─── Pin Repository Port ──────────────────────────────────────────
 export interface IPinRepository {
   findById(id: string): Promise<Pin | null>
   findActive(opts?: {
@@ -74,7 +66,6 @@ export interface IPinRepository {
   delete(id: string, requesterId: string): Promise<void>
 }
 
-// ─── Venue Repository Port ────────────────────────────────────────
 export interface IVenueRepository {
   findById(id: string): Promise<Venue | null>
   findActive(opts?: {
@@ -105,7 +96,6 @@ export interface IVenueRepository {
   }): Promise<PaginatedResult<Venue>>
 }
 
-// ─── AI Service Port ──────────────────────────────────────────────
 export interface IIcebreakerParams {
   pinTitle: string
   pinCategory: string
@@ -122,7 +112,6 @@ export interface IAIService {
   generateBio(interests: string[], goals: string[], isLocal: boolean): Promise<string>
 }
 
-// ─── Email Service Port ───────────────────────────────────────────
 export interface IEmailPayload {
   to: string
   subject: string
@@ -136,7 +125,6 @@ export interface IEmailService {
   sendPinInvite(to: string, inviterName: string, pinTitle: string, pinId: string): Promise<void>
 }
 
-// ─── Push Notification Port ───────────────────────────────────────
 export interface IPushPayload {
   userId: string
   title: string
@@ -150,7 +138,6 @@ export interface IPushService {
   registerToken(userId: string, token: string, platform: 'android' | 'ios'): Promise<void>
 }
 
-// ─── Storage Service Port ─────────────────────────────────────────
 export interface IStorageService {
   upload(
     bucket: string,
@@ -162,7 +149,6 @@ export interface IStorageService {
   getPublicUrl(bucket: string, path: string): string
 }
 
-// ─── Metrics / Admin Port ─────────────────────────────────────────
 export interface IMetricsRepository {
   getDashboardStats(): Promise<{
     totalUsers: number
@@ -178,7 +164,6 @@ export interface IMetricsRepository {
   getPinActivity(days: number): Promise<Array<{ date: string; count: number }>>
 }
 
-// ─── Auth Port ────────────────────────────────────────────────────
 export interface IAuthService {
   getCurrentUserId(): Promise<string | null>
   signOut(): Promise<void>

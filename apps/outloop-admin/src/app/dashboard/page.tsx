@@ -11,7 +11,6 @@ import { createClient } from '@/shared/supabase/client'
 import { SupabaseMetricsRepository } from '@/modules/dashboard/infrastructure/SupabaseMetricsRepository'
 import { GetDashboardStats, GetUserGrowth, GetPinActivity } from '@/modules/dashboard/application'
 
-// ─── Dependency composition (Poor Man's DI) ───────────────────────
 function useAdminDeps() {
   const supabase = createClient()
   const metricsRepo = new SupabaseMetricsRepository(supabase)

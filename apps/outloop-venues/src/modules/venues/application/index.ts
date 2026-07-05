@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Venues Portal — Application Layer
-// Use cases: RegisterVenue, UpdateVenue, GetVenueStats
-// ─────────────────────────────────────────────────────────────────
 
 import { ValidationError, NotFoundError } from '@outloop/domain'
 import { Venue, Coordinates } from '@outloop/domain'
@@ -20,7 +16,6 @@ export interface RegisterVenueInput {
   photoUrls?: string[]
 }
 
-// ─── RegisterVenue ────────────────────────────────────────────────
 export class RegisterVenue {
   constructor(private readonly venueRepo: IVenueRepository) {}
 
@@ -56,7 +51,6 @@ export class RegisterVenue {
   }
 }
 
-// ─── UpdateVenue ──────────────────────────────────────────────────
 export type UpdateVenueInput = Partial<Omit<RegisterVenueInput, 'lat' | 'lng'>>
 
 export class UpdateVenue {
@@ -74,7 +68,6 @@ export class UpdateVenue {
   }
 }
 
-// ─── GetVenueStats (placeholder — extend with real analytics later) ──
 export interface VenueStats {
   venueId: string
   venueName: string
@@ -90,7 +83,6 @@ export class GetVenueStats {
     const venue = await this.venueRepo.findById(venueId)
     if (!venue) throw new NotFoundError('Venue', venueId)
 
-    // In future: join with pins + ratings tables
     return {
       venueId: venue.id,
       venueName: venue.name,

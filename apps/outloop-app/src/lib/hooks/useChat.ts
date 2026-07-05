@@ -10,7 +10,6 @@ export function useChat(pinId: string) {
   const supabase = createClient()
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
 
-  // Load existing messages
   useEffect(() => {
     const load = async () => {
       setLoading(true)
@@ -35,7 +34,6 @@ export function useChat(pinId: string) {
     load()
   }, [pinId])
 
-  // Subscribe to realtime messages
   useEffect(() => {
     const channel = supabase
       .channel(`chat:${pinId}`)
@@ -48,7 +46,6 @@ export function useChat(pinId: string) {
           filter: `pin_id=eq.${pinId}`,
         },
         async (payload) => {
-          // Fetch full message with sender profile
           const { data } = await supabase
             .from('pin_messages')
             .select(`
@@ -74,7 +71,6 @@ export function useChat(pinId: string) {
     }
   }, [pinId])
 
-  // Send message
   const sendMessage = useCallback(async (content: string) => {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return

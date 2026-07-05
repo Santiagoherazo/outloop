@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Admin / Users — Infrastructure Layer
-// Supabase adapter implementing IUserRepository port
-// ─────────────────────────────────────────────────────────────────
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { IUserRepository, PaginatedResult, UserGoalValue } from '@outloop/domain'

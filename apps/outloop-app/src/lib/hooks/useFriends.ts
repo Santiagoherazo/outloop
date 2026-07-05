@@ -4,7 +4,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import { Friendship, Profile, PinInvite } from '@/types'
 
-// ─── Amigos aceptados ─────────────────────────────────────────────
 export function useFriends(userId?: string) {
   return useQuery({
     queryKey: ['friends', userId],
@@ -14,7 +13,6 @@ export function useFriends(userId?: string) {
     queryFn: async (): Promise<Profile[]> => {
       const supabase = createClient()
 
-      // Dos queries simples en vez de un .or() complejo — más confiable con RLS
       const [asRequester, asAddressee] = await Promise.all([
         supabase
           .from('friendships')
@@ -40,7 +38,6 @@ export function useFriends(userId?: string) {
   })
 }
 
-// ─── Solicitudes recibidas pendientes ─────────────────────────────
 export function useFriendRequests(userId?: string) {
   return useQuery({
     queryKey: ['friend-requests', userId],
@@ -69,9 +66,6 @@ export function useFriendRequests(userId?: string) {
   })
 }
 
-// ─── Estado de amistad entre dos usuarios ─────────────────────────
-// Bug fix: query separada por dirección — evita el .or() anidado
-// que RLS bloquea cuando no eres ambas partes
 export function useFriendshipStatus(otherUserId?: string, myUserId?: string) {
   return useQuery({
     queryKey: ['friendship-status', myUserId, otherUserId],
@@ -81,7 +75,6 @@ export function useFriendshipStatus(otherUserId?: string, myUserId?: string) {
     queryFn: async (): Promise<'none' | 'pending_sent' | 'pending_received' | 'accepted'> => {
       const supabase = createClient()
 
-      // Check ambas direcciones por separado
       const [sent, received] = await Promise.all([
         supabase
           .from('friendships')
@@ -108,7 +101,6 @@ export function useFriendshipStatus(otherUserId?: string, myUserId?: string) {
   })
 }
 
-// ─── Enviar solicitud de amistad ──────────────────────────────────
 export function useSendFriendRequest() {
   const qc = useQueryClient()
   return useMutation({
@@ -126,13 +118,11 @@ export function useSendFriendRequest() {
 
       if (error) {
         if (error.code === '23505') throw new Error('Solicitud ya enviada')
-        // RLS error — usuario no autenticado correctamente
         if (error.code === '42501') throw new Error('Sin permiso. Recarga e intenta de nuevo.')
         throw new Error(error.message)
       }
     },
     onSuccess: (_, addresseeId) => {
-      // Optimistic update — no esperar refetch
       qc.setQueryData(
         ['friendship-status'],
         () => 'pending_sent'
@@ -145,7 +135,6 @@ export function useSendFriendRequest() {
   })
 }
 
-// ─── Aceptar solicitud ────────────────────────────────────────────
 export function useAcceptFriendRequest() {
   const qc = useQueryClient()
   return useMutation({
@@ -171,7 +160,6 @@ export function useAcceptFriendRequest() {
   })
 }
 
-// ─── Eliminar / rechazar amistad ──────────────────────────────────
 export function useRemoveFriend() {
   const qc = useQueryClient()
   return useMutation({
@@ -180,7 +168,6 @@ export function useRemoveFriend() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not authenticated')
 
-      // Delete en ambas direcciones por separado (evita .or() con RLS)
       await Promise.all([
         supabase.from('friendships')
           .delete()
@@ -200,7 +187,6 @@ export function useRemoveFriend() {
   })
 }
 
-// ─── Invitaciones a pines recibidas ──────────────────────────────
 export function usePinInvites(userId?: string) {
   return useQuery({
     queryKey: ['pin-invites', userId],
@@ -227,7 +213,6 @@ export function usePinInvites(userId?: string) {
   })
 }
 
-// ─── Responder invitación a pin ───────────────────────────────────
 export function useRespondPinInvite() {
   const qc = useQueryClient()
   return useMutation({

@@ -1,12 +1,6 @@
-// ─────────────────────────────────────────────────────────────────
-// Admin / Dashboard — Application Layer
-// Use cases: GetDashboardStats, GetUserGrowth, GetPinActivity
-// Depends only on domain ports — never on Supabase directly
-// ─────────────────────────────────────────────────────────────────
 
 import type { IMetricsRepository } from '@outloop/domain'
 
-// ─── GetDashboardStats ────────────────────────────────────────────
 export interface DashboardStats {
   totalUsers: number
   activeUsersToday: number
@@ -38,7 +32,6 @@ export class GetDashboardStats {
   }
 }
 
-// ─── GetUserGrowth ────────────────────────────────────────────────
 export interface GrowthDataPoint {
   date: string
   count: number
@@ -60,7 +53,6 @@ export class GetUserGrowth {
   }
 }
 
-// ─── GetPinActivity ───────────────────────────────────────────────
 export class GetPinActivity {
   constructor(private readonly metricsRepo: IMetricsRepository) {}
 

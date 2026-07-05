@@ -1,6 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// @outloop/ui — Tests: Button component
-// ─────────────────────────────────────────────────────────────────
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
@@ -31,7 +28,6 @@ describe('Button', () => {
 
   it('shows spinner when loading', () => {
     render(<Button loading>Save</Button>)
-    // Loading spinner is rendered as aria-hidden span
     const btn = screen.getByRole('button')
     expect(btn.querySelector('[aria-hidden="true"]')).toBeTruthy()
   })

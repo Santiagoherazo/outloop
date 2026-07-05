@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// @outloop/domain — Errors
-// Base domain error classes following DDD patterns
-// ─────────────────────────────────────────────────────────────────
 
 export class DomainError extends Error {
   readonly code: string

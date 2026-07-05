@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 
-// Rate limiting per pin
 const cooldownMap = new Map<string, number>()
 const COOLDOWN_MS = 10 * 60 * 1000
 

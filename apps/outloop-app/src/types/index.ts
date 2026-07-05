@@ -1,6 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Outloop App — Global Types
-// ─────────────────────────────────────────────────────────────────
 
 export type PinCategory =
   | 'tech'
@@ -51,7 +48,6 @@ export interface Pin {
   status: PinStatus
   meeting_point: string | null
   created_at: string
-  // Joined
   creator?: Profile
   member_count?: number
   members?: PinMember[]
@@ -84,7 +80,6 @@ export interface Friendship {
   status: FriendshipStatus
   created_at: string
   updated_at: string
-  // Joined
   requester?: Profile
   addressee?: Profile
 }
@@ -96,7 +91,6 @@ export interface PinInvite {
   invitee_id: string
   status: 'pending' | 'accepted' | 'declined'
   created_at: string
-  // Joined
   pin?: Pin
   inviter?: Profile
 }
@@ -148,8 +142,6 @@ export interface Venue {
   partner_tier: 'basic' | 'premium'
   active: boolean
 }
-
-// ─── UI helpers ───────────────────────────────────────────────────
 
 export const CATEGORY_META: Record<
   PinCategory,

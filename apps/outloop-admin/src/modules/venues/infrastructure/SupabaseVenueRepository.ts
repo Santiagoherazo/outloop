@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Admin / Venues — Infrastructure
-// Reuses the same mapping logic as the venues portal
-// ─────────────────────────────────────────────────────────────────
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { IVenueRepository, PaginatedResult } from '@outloop/domain'

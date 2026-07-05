@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import { Profile, PinCategory } from '@/types'
 
-// ─── Auth Store ───────────────────────────────────────────────────
 interface AuthState {
   profile: Profile | null
   setProfile: (profile: Profile | null) => void
@@ -12,7 +11,6 @@ export const useAuthStore = create<AuthState>((set) => ({
   setProfile: (profile) => set({ profile }),
 }))
 
-// ─── Map Store ────────────────────────────────────────────────────
 interface MapState {
   selectedCategory: PinCategory | null
   setSelectedCategory: (cat: PinCategory | null) => void

@@ -1,12 +1,7 @@
-// ─────────────────────────────────────────────────────────────────
-// Admin / Venues — Application Layer
-// Use cases: ListVenues, ActivateVenue, UpgradeVenueTier, DeleteVenue
-// ─────────────────────────────────────────────────────────────────
 
 import type { IVenueRepository, PaginatedResult } from '@outloop/domain'
 import { Venue, NotFoundError } from '@outloop/domain'
 
-// ─── ListVenues ───────────────────────────────────────────────────
 export class ListVenues {
   constructor(private readonly venueRepo: IVenueRepository) {}
 
@@ -21,7 +16,6 @@ export class ListVenues {
   }
 }
 
-// ─── ActivateVenue ────────────────────────────────────────────────
 export class ActivateVenue {
   constructor(private readonly venueRepo: IVenueRepository) {}
 
@@ -32,7 +26,6 @@ export class ActivateVenue {
   }
 }
 
-// ─── UpgradeVenueTier ─────────────────────────────────────────────
 export class UpgradeVenueTier {
   constructor(private readonly venueRepo: IVenueRepository) {}
 
@@ -43,7 +36,6 @@ export class UpgradeVenueTier {
   }
 }
 
-// ─── DeleteVenue ──────────────────────────────────────────────────
 export class DeleteVenue {
   constructor(private readonly venueRepo: IVenueRepository) {}
 

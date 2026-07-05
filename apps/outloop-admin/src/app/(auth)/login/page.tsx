@@ -26,7 +26,6 @@ export default function AdminLoginPage() {
       return
     }
 
-    // Verify admin role
     const { data: adminRow } = await supabase
       .from('admin_users')
       .select('user_id')

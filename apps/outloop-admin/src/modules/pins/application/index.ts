@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Admin / Pins — Application Layer
-// Use cases: ListPins, CancelPin, FeaturePin
-// ─────────────────────────────────────────────────────────────────
 
 import type { IPinRepository, PaginatedResult } from '@outloop/domain'
 import { Pin, NotFoundError } from '@outloop/domain'

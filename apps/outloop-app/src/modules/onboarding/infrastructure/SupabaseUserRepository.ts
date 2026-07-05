@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Onboarding — Infrastructure Layer
-// Supabase adapter for IUserRepository (onboarding-scoped)
-// ─────────────────────────────────────────────────────────────────
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { IUserRepository, PaginatedResult, UserGoalValue } from '@outloop/domain'
@@ -85,7 +81,6 @@ export class SupabaseUserRepository implements IUserRepository {
     return toUser(data)
   }
 
-  // Stub implementations for interface compliance (not needed in onboarding scope)
   async findCompatibleUsers() { return [] }
   async list(): Promise<PaginatedResult<User>> {
     return { data: [], total: 0, page: 1, limit: 25, hasMore: false }

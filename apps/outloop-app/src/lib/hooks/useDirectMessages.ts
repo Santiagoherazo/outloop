@@ -5,7 +5,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import { DirectMessage, Profile } from '@/types'
 
-// ─── Conversaciones (lista de chats) ──────────────────────────────
 export function useConversations(userId?: string) {
   return useQuery({
     queryKey: ['conversations', userId],
@@ -14,7 +13,6 @@ export function useConversations(userId?: string) {
     queryFn: async (): Promise<{ friend: Profile; last_message: DirectMessage; unread: number }[]> => {
       const supabase = createClient()
 
-      // Traer últimos mensajes agrupados por conversación
       const { data, error } = await supabase
         .from('direct_messages')
         .select(`
@@ -29,7 +27,6 @@ export function useConversations(userId?: string) {
 
       if (error) throw error
 
-      // Agrupar por "otro usuario"
       const convMap = new Map<string, { friend: Profile; last_message: DirectMessage; unread: number }>()
 
       for (const msg of (data ?? []) as unknown as DirectMessage[]) {
@@ -56,7 +53,6 @@ export function useConversations(userId?: string) {
   })
 }
 
-// ─── Mensajes de una conversación con realtime ────────────────────
 export function useDirectMessages(myUserId?: string, friendId?: string) {
   const supabase = createClient()
   const qc = useQueryClient()
@@ -84,7 +80,6 @@ export function useDirectMessages(myUserId?: string, friendId?: string) {
 
       const typed = (data ?? []) as unknown as DirectMessage[]
 
-      // Marcar como vistos los no leídos
       const unread = typed
         .filter((m) => m.receiver_id === myUserId && !m.seen_at)
         .map((m) => m.id)
@@ -101,7 +96,6 @@ export function useDirectMessages(myUserId?: string, friendId?: string) {
     },
   })
 
-  // Realtime subscription
   useEffect(() => {
     if (!myUserId || !friendId) return
 
@@ -124,7 +118,6 @@ export function useDirectMessages(myUserId?: string, friendId?: string) {
   return { messages, isLoading }
 }
 
-// ─── Enviar mensaje (texto, imagen, video) ────────────────────────
 export function useSendDirectMessage() {
   const qc = useQueryClient()
   return useMutation({
@@ -164,7 +157,6 @@ export function useSendDirectMessage() {
   })
 }
 
-// ─── Subir media a Supabase Storage ───────────────────────────────
 export function useUploadDmMedia() {
   const [progress, setProgress] = useState(0)
   const [uploading, setUploading] = useState(false)

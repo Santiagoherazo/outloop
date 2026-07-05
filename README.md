@@ -42,7 +42,8 @@ npm run type-check   # TypeScript en todas las apps
 
 ### 1. App principal (@outloop/app)
 - Conecta el repo y selecciona `apps/outloop-app` como Root Directory
-- O usa el `vercel.json` incluido que corre `turbo build --filter=@outloop/app`
+- Activa "Include files outside of the Root Directory in the Build Step" (necesario para que compile `packages/domain` y `packages/ui`)
+- Ya existe `apps/outloop-app/vercel.json` con el `buildCommand`/`installCommand` correctos (`cd ../.. && npx turbo run build --filter=@outloop/app`) — Vercel lo detecta solo una vez configurado el Root Directory, no hace falta tocar nada más ahí
 
 ### 2. Admin (@outloop/admin)
 - Crea un nuevo proyecto en Vercel
@@ -83,9 +84,12 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 ```
 supabase/migrations/
 ├── setup.sql        # Instalación completa (fresh DB) — 14 tablas
-├── reset.sql        # Reset completo + reinstalación
-└── diagnostico.sql  # 14 verificaciones del setup
+├── reset.sql        # Reset completo + reinstalación (idempotente)
+├── diagnostico.sql  # 16 bloques de verificación (incluye un test funcional autorreversible)
+└── 20260704_fix_profile_privilege_escalation.sql   # Fix incremental para bases YA desplegadas (no destructivo)
 ```
+
+Ver `SECURITY_AUDIT.md` para el detalle del fix de seguridad incluido en `setup.sql`/`reset.sql`, y `DOCUMENTATION.md` para la referencia completa de arquitectura y módulos de todo el código.
 
 ## Supabase Storage — Buckets requeridos
 

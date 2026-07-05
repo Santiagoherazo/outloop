@@ -35,7 +35,6 @@ export function NewPinForm({ onClose }: NewPinFormProps) {
   const router = useRouter()
   const [submitError, setSubmitError] = useState('')
 
-  // ── Bug fix: si no hay coords, usar ubicación del usuario o Medellín center ──
   const coords = newPinCoords ?? userLocation ?? MEDELLIN_CENTER
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({

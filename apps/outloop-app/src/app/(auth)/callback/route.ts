@@ -19,8 +19,6 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/login?error=auth_failed`)
   }
 
-  // Ensure profile exists — fixes FK violation for OAuth users
-  // where trigger on_auth_user_created may not have fired
   await supabase.from('profiles').upsert(
     {
       id: data.user.id,
@@ -35,7 +33,6 @@ export async function GET(request: Request) {
     { onConflict: 'id', ignoreDuplicates: true }
   )
 
-  // Redirect to onboarding if not completed, else to destination
   const { data: profile } = await supabase
     .from('profiles')
     .select('onboarding_completed')

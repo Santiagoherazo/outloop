@@ -27,7 +27,6 @@ export async function middleware(request: NextRequest) {
 
   if (!user) return NextResponse.redirect(new URL('/login', request.url))
 
-  // Check admin role
   const { data: adminRow } = await supabase
     .from('admin_users').select('user_id').eq('user_id', user.id).single()
 

@@ -5,7 +5,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import { FriendLocation } from '@/types'
 
-// ─── Leer ubicaciones de amigos (realtime) ────────────────────────
 export function useFriendLocations(myUserId?: string) {
   const supabase = createClient()
   const qc = useQueryClient()
@@ -29,7 +28,6 @@ export function useFriendLocations(myUserId?: string) {
     },
   })
 
-  // Realtime
   useEffect(() => {
     if (!myUserId) return
     const channel = supabase
@@ -46,7 +44,6 @@ export function useFriendLocations(myUserId?: string) {
   return locations
 }
 
-// ─── Publicar / actualizar mi ubicación ──────────────────────────
 export function useShareLocation() {
   const qc = useQueryClient()
   return useMutation({
@@ -71,7 +68,6 @@ export function useShareLocation() {
   })
 }
 
-// ─── Dejar de compartir ubicación ────────────────────────────────
 export function useStopSharingLocation() {
   const qc = useQueryClient()
   return useMutation({
@@ -86,7 +82,6 @@ export function useStopSharingLocation() {
   })
 }
 
-// ─── Auto-compartir ubicación mientras está activo ─────────────────
 export function useAutoShareLocation(myUserId?: string, friendIds?: string[]) {
   const shareLocation = useShareLocation()
   const watchRef = useRef<number | null>(null)

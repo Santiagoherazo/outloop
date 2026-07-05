@@ -1,11 +1,6 @@
-// ─────────────────────────────────────────────────────────────────
-// @outloop/domain — Value Objects
-// Immutable domain primitives with built-in validation
-// ─────────────────────────────────────────────────────────────────
 
 import { ValidationError } from '../errors'
 
-// ─── PinCategory ──────────────────────────────────────────────────
 export const PIN_CATEGORIES = [
   'tech',
   'arte',
@@ -39,7 +34,6 @@ export class PinCategory {
   }
 }
 
-// ─── PinStatus ────────────────────────────────────────────────────
 export const PIN_STATUSES = ['active', 'full', 'expired', 'cancelled'] as const
 export type PinStatusValue = (typeof PIN_STATUSES)[number]
 
@@ -78,7 +72,6 @@ export class PinStatus {
   }
 }
 
-// ─── CompatibilityScore ───────────────────────────────────────────
 export class CompatibilityScore {
   private constructor(readonly value: number) {}
 
@@ -93,14 +86,12 @@ export class CompatibilityScore {
     let score = 0
     const maxScore = 100
 
-    // Interests match — up to 60 points
     if (userInterests.length > 0 && targetInterests.length > 0) {
       const common = userInterests.filter((i) => targetInterests.includes(i))
       const union = new Set([...userInterests, ...targetInterests]).size
       score += Math.round((common.length / union) * 60)
     }
 
-    // Language match — up to 30 points
     if (userLanguages.length > 0 && targetLanguages.length > 0) {
       const commonLangs = userLanguages.filter((l) => targetLanguages.includes(l))
       if (commonLangs.length > 0) {
@@ -108,7 +99,6 @@ export class CompatibilityScore {
       }
     }
 
-    // Local/visitor diversity bonus — up to 10 points
     if (userIsLocal !== targetIsLocal) {
       score += 10 // Diversity bonus: local + visitor pairing
     }
@@ -139,7 +129,6 @@ export class CompatibilityScore {
   }
 }
 
-// ─── Coordinates ──────────────────────────────────────────────────
 export class Coordinates {
   private constructor(
     readonly lat: number,
@@ -173,7 +162,6 @@ export class Coordinates {
   }
 }
 
-// ─── UserGoal ─────────────────────────────────────────────────────
 export const USER_GOALS = ['networking', 'friends', 'experiences', 'romantic'] as const
 export type UserGoalValue = (typeof USER_GOALS)[number]
 

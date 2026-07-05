@@ -1,12 +1,7 @@
-// ─────────────────────────────────────────────────────────────────
-// Admin / Users — Application Layer
-// Use cases: ListUsers, BanUser, GrantPro, VerifyUser
-// ─────────────────────────────────────────────────────────────────
 
 import type { IUserRepository, PaginatedResult, User } from '@outloop/domain'
 import { NotFoundError, ValidationError } from '@outloop/domain'
 
-// ─── ListUsers ────────────────────────────────────────────────────
 export interface ListUsersParams {
   page?: number
   limit?: number
@@ -29,7 +24,6 @@ export class ListUsers {
   }
 }
 
-// ─── BanUser ──────────────────────────────────────────────────────
 export class BanUser {
   constructor(private readonly userRepo: IUserRepository) {}
 
@@ -47,7 +41,6 @@ export class BanUser {
   }
 }
 
-// ─── GrantPro ─────────────────────────────────────────────────────
 export class GrantPro {
   constructor(private readonly userRepo: IUserRepository) {}
 
@@ -67,7 +60,6 @@ export class GrantPro {
   }
 }
 
-// ─── VerifyUser ───────────────────────────────────────────────────
 export class VerifyUser {
   constructor(private readonly userRepo: IUserRepository) {}
 

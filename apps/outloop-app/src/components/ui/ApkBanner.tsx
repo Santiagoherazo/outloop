@@ -9,7 +9,6 @@ const DISMISS_KEY = 'outloop_apk_banner_dismissed'
 function isAndroidBrowser(): boolean {
   if (typeof navigator === 'undefined') return false
   const ua = navigator.userAgent
-  // Ya es la app nativa (Capacitor / WebView) → no mostrar
   if ((window as any).Capacitor?.isNativePlatform?.()) return false
   return /android/i.test(ua)
 }
@@ -20,7 +19,6 @@ export function ApkBanner() {
   useEffect(() => {
     if (!isAndroidBrowser()) return
     if (sessionStorage.getItem(DISMISS_KEY)) return
-    // Pequeño delay para no interrumpir la carga inicial
     const t = setTimeout(() => setVisible(true), 1500)
     return () => clearTimeout(t)
   }, [])

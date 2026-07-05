@@ -12,7 +12,6 @@ export async function proxy(request: NextRequest) {
   const isAuthRoute = AUTH_ROUTES.some((p) => pathname.startsWith(p))
   const isOnboarding = ONBOARDING_ROUTES.some((p) => pathname.startsWith(p))
 
-  // Pass through API routes and OAuth callback without interception
   const isPassThrough = pathname.startsWith('/auth/') || pathname.startsWith('/api/')
   if (!isProtected && !isAuthRoute && !isOnboarding || isPassThrough) {
     return NextResponse.next()
@@ -40,17 +39,14 @@ export async function proxy(request: NextRequest) {
 
     const { data: { user } } = await supabase.auth.getUser()
 
-    // Not logged in → redirect to login
     if (!user && (isProtected || isOnboarding)) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
 
-    // Logged in + auth route → go to map
     if (user && isAuthRoute) {
       return NextResponse.redirect(new URL('/map', request.url))
     }
 
-    // Logged in + protected route → check onboarding
     if (user && isProtected) {
       const { data: profile } = await supabase
         .from('profiles')
@@ -63,7 +59,6 @@ export async function proxy(request: NextRequest) {
       }
     }
 
-    // Logged in + onboarding already done → skip to map
     if (user && isOnboarding) {
       const { data: profile } = await supabase
         .from('profiles')

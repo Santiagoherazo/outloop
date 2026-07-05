@@ -1,7 +1,6 @@
 import React from 'react'
 import { cn } from './cn'
 
-// ─── Avatar ───────────────────────────────────────────────────────
 interface AvatarProps {
   src?: string | null
   displayName: string
@@ -30,7 +29,6 @@ export function Avatar({ src, displayName, size = 'md', className, showLocalBadg
   )
 }
 
-// ─── Badge ────────────────────────────────────────────────────────
 interface BadgeProps {
   children: React.ReactNode
   variant?: 'default' | 'success' | 'warning' | 'danger' | 'info'
@@ -59,7 +57,6 @@ export function Badge({ children, variant = 'default', size = 'sm', className }:
   )
 }
 
-// ─── Input ────────────────────────────────────────────────────────
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string
   error?: string
@@ -106,7 +103,6 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 )
 Input.displayName = 'Input'
 
-// ─── Spinner ──────────────────────────────────────────────────────
 export function Spinner({ size = 'md', className }: { size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const s = { sm: 'w-4 h-4 border-2', md: 'w-7 h-7 border-2', lg: 'w-10 h-10 border-[3px]' }
   return (
@@ -116,7 +112,6 @@ export function Spinner({ size = 'md', className }: { size?: 'sm' | 'md' | 'lg';
   )
 }
 
-// ─── EmptyState ───────────────────────────────────────────────────
 interface EmptyStateProps {
   icon: string
   title: string
@@ -135,7 +130,6 @@ export function EmptyState({ icon, title, description, action }: EmptyStateProps
   )
 }
 
-// ─── Modal ────────────────────────────────────────────────────────
 interface ModalProps {
   open: boolean
   onClose: () => void
@@ -168,7 +162,6 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
   )
 }
 
-// ─── Countdown ────────────────────────────────────────────────────
 interface CountdownProps {
   expiresAt: string
   className?: string

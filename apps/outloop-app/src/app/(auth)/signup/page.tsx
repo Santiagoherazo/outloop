@@ -37,8 +37,6 @@ export default function SignupPage() {
         .eq('id', data.user.id)
     }
 
-    // Si la sesión ya está activa (email confirm desactivado) → ir al mapa
-    // Si no → el usuario debe confirmar su email primero
     if (data.session) {
       router.push('/step-1')
     } else {

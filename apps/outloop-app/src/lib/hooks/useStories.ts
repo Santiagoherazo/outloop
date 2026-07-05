@@ -4,7 +4,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import { Story } from '@/types'
 
-// ─── Historias de amigos (agrupadas por autor) ────────────────────
 export function useFriendStories(myUserId?: string) {
   return useQuery({
     queryKey: ['stories', myUserId],
@@ -49,7 +48,6 @@ export function useFriendStories(myUserId?: string) {
   })
 }
 
-// ─── Publicar historia ─────────────────────────────────────────────
 export function usePostStory() {
   const qc = useQueryClient()
   return useMutation({
@@ -79,7 +77,6 @@ export function usePostStory() {
   })
 }
 
-// ─── Subir media de historia ───────────────────────────────────────
 export async function uploadStoryMedia(file: File): Promise<{ url: string; type: 'image' | 'video' }> {
   const supabase = createClient()
   const ext = file.name.split('.').pop() ?? 'bin'
@@ -96,7 +93,6 @@ export async function uploadStoryMedia(file: File): Promise<{ url: string; type:
   return { url: data.publicUrl, type }
 }
 
-// ─── Marcar historia como vista ────────────────────────────────────
 export function useMarkStoryViewed() {
   const qc = useQueryClient()
   return useMutation({
@@ -113,7 +109,6 @@ export function useMarkStoryViewed() {
   })
 }
 
-// ─── Eliminar propia historia ──────────────────────────────────────
 export function useDeleteStory() {
   const qc = useQueryClient()
   return useMutation({

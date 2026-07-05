@@ -7,7 +7,6 @@ import { Story, Profile } from '@/types'
 import { useFriendStories, useMarkStoryViewed, usePostStory, uploadStoryMedia, useDeleteStory } from '@/lib/hooks/useStories'
 import { Avatar } from '@/components/ui/Avatar'
 
-// ─── Stories Bar (fila horizontal) ────────────────────────────────
 interface StoriesBarProps {
   myUserId: string
   myProfile: Profile
@@ -20,7 +19,6 @@ export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
   const [viewingAuthorId, setViewingAuthorId] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
 
-  // Ordenar: los no vistos primero, luego propios
   const authors = Array.from(storiesMap.entries()).sort(([idA, storiesA]: [string, Story[]], [idB, storiesB]: [string, Story[]]) => {
     if (idA === myUserId) return -1
     if (idB === myUserId) return 1
@@ -113,7 +111,6 @@ export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
   )
 }
 
-// ─── Visor de historias (fullscreen) ──────────────────────────────
 function StoryViewer({
   stories,
   onClose,
@@ -131,7 +128,6 @@ function StoryViewer({
   const story = stories[idx]
   const DURATION = story?.media_type === 'video' ? 15000 : 5000
 
-  // Auto-advance + progress bar
   useEffect(() => {
     if (!story) return
     markViewed.mutate(story.id)

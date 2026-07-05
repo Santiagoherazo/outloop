@@ -37,7 +37,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
   const markers = useRef<Map<string, maplibregl.Marker>>(new Map())
   const userMarker = useRef<maplibregl.Marker | null>(null)
   const centeredOnUser = useRef(false)
-  // Ref para saber si el vuelo lo hizo el propio código (no el usuario)
   const isProgrammaticFly = useRef(false)
 
   const [isOffCenter, setIsOffCenter] = useState(false)
@@ -50,7 +49,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
     setNewPinCoords,
   } = useMapStore()
 
-  // ── Fly to user ───────────────────────────────────────────────
   const flyToUser = useCallback(() => {
     if (!map.current || !userLocation) return
     const [lng, lat] = userLocation
@@ -64,7 +62,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
     setIsOffCenter(false)
   }, [userLocation])
 
-  // ── Init mapa ─────────────────────────────────────────────────
   useEffect(() => {
     if (map.current || !mapContainer.current) return
 
@@ -82,22 +79,18 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
       'bottom-left'
     )
 
-    // Cuando el usuario ARRASTRA o hace PINCH → mostrar botón de reubicación
     map.current.on('dragstart', () => {
       if (!isProgrammaticFly.current) setIsOffCenter(true)
     })
 
     map.current.on('zoomstart', () => {
-      // Solo si el zoom fue por gesto (no programático)
       if (!isProgrammaticFly.current) setIsOffCenter(true)
     })
 
-    // Al terminar cualquier movimiento programático, resetear la bandera
     map.current.on('moveend', () => {
       isProgrammaticFly.current = false
     })
 
-    // Click en mapa vacío → crear outloop
     map.current.on('click', (e) => {
       const coords: [number, number] = [e.lngLat.lng, e.lngLat.lat]
       setNewPinCoords(coords)
@@ -105,12 +98,10 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Reaccionar a cambios de ubicación del usuario ─────────────
   useEffect(() => {
     if (!map.current || !userLocation) return
     const [lng, lat] = userLocation
 
-    // Centrado automático: siempre en el primer GPS real
     if (!centeredOnUser.current) {
       centeredOnUser.current = true
       isProgrammaticFly.current = true
@@ -122,7 +113,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
       })
     }
 
-    // Actualizar / crear punto azul del usuario
     if (!userMarker.current) {
       const el = document.createElement('div')
       el.className = 'user-location-marker'
@@ -146,7 +136,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
     }
   }, [userLocation])
 
-  // ── Markers de pines ──────────────────────────────────────────
   const updateMarkers = useCallback(() => {
     if (!map.current) return
 
@@ -195,7 +184,6 @@ export function MapView({ pins, onMapClick }: MapViewProps) {
     }
   }, [updateMarkers])
 
-  // ── Volar a pin seleccionado ──────────────────────────────────
   useEffect(() => {
     if (!selectedPinId || !map.current) return
     const pin = pins.find(p => p.id === selectedPinId)

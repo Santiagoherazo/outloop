@@ -25,7 +25,6 @@ export async function GET(request: Request) {
   const { data, error } = await supabase.auth.exchangeCodeForSession(code)
   if (error || !data.user) return NextResponse.redirect(`${origin}/login?error=auth_failed`)
 
-  // Verify admin
   const { data: adminRow } = await supabase
     .from('admin_users').select('user_id').eq('user_id', data.user.id).single()
 

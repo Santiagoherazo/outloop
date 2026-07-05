@@ -5,9 +5,6 @@ import { createClient } from '@/lib/supabase/client'
 import { Pin, PinCategory, PinDuration } from '@/types'
 import { getExpiryDate } from '@/lib/utils'
 
-// ─── Bug fix: NO inicializar supabase a nivel de módulo ───────────
-// Se crea dentro de cada función para evitar problemas con SSR/cookies
-
 export function usePins(category?: PinCategory | null) {
   return useQuery({
     queryKey: ['pins', category],
@@ -85,9 +82,6 @@ interface CreatePinInput {
   meeting_point?: string
 }
 
-
-// ─── Garantiza que el perfil exista antes de operar ──────────────
-// Soluciona FK violation para usuarios OAuth cuyo trigger no corrió
 async function ensureProfile(
   supabase: ReturnType<typeof createClient>,
   userId: string,
@@ -124,7 +118,6 @@ export function useCreatePin() {
       const { data: { user }, error: authErr } = await supabase.auth.getUser()
       if (authErr || !user) throw new Error('Debes iniciar sesión para crear un outloop')
 
-      // Garantiza FK antes de insertar el pin
       await ensureProfile(supabase, user.id, user.user_metadata)
 
       const expiresAt = getExpiryDate(input.duration).toISOString()
@@ -149,7 +142,6 @@ export function useCreatePin() {
 
       if (error) throw new Error(error.message)
 
-      // Auto-join creator
       const { error: memberErr } = await supabase.from('pin_members').insert({
         pin_id: data.id,
         user_id: user.id,
@@ -158,7 +150,6 @@ export function useCreatePin() {
       })
       if (memberErr) throw new Error(memberErr.message)
 
-      // System message
       await supabase.from('pin_messages').insert({
         pin_id: data.id,
         sender_id: user.id,
@@ -185,10 +176,8 @@ export function useJoinPin() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not authenticated')
 
-      // Garantiza que el perfil exista (fix FK violation)
       await ensureProfile(supabase, user.id, user.user_metadata)
 
-      // Check pin is still active and has space
       const { data: pin } = await supabase
         .from('pins')
         .select('status, max_members, member_count:pin_members(count)')
@@ -208,7 +197,6 @@ export function useJoinPin() {
         throw new Error(error.message)
       }
 
-      // System message
       const { data: profile } = await supabase
         .from('profiles')
         .select('display_name')
@@ -269,7 +257,6 @@ export function useIsMember(pinId: string, userId?: string) {
   })
 }
 
-// ─── Invite a friend to a pin ─────────────────────────────────────
 export function useInviteToPin() {
   return useMutation({
     mutationFn: async ({ pinId, friendId }: { pinId: string; friendId: string }) => {

@@ -1,7 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-// Onboarding — Application Layer
-// Use case: CompleteOnboarding
-// ─────────────────────────────────────────────────────────────────
 
 import { ValidationError } from '@outloop/domain'
 import type { IUserRepository } from '@outloop/domain'
@@ -22,13 +18,16 @@ export class CompleteOnboarding {
   constructor(private readonly userRepo: IUserRepository) {}
 
   async execute(userId: string, data: OnboardingData): Promise<void> {
-    if (!data.displayName || data.displayName.trim().length < 2) {
+    const displayName = data.displayName?.trim() ?? ''
+    const username = data.username?.trim().toLowerCase() ?? ''
+
+    if (!displayName || displayName.length < 2) {
       throw new ValidationError('El nombre debe tener al menos 2 caracteres', 'displayName')
     }
-    if (!data.username || data.username.trim().length < 3) {
+    if (!username || username.length < 3) {
       throw new ValidationError('El username debe tener al menos 3 caracteres', 'username')
     }
-    if (!/^[a-z0-9_]+$/.test(data.username)) {
+    if (!/^[a-z0-9_]+$/.test(username)) {
       throw new ValidationError('El username solo puede tener letras minúsculas, números y guiones bajos', 'username')
     }
     if (data.interests.length < 2) {
@@ -41,15 +40,14 @@ export class CompleteOnboarding {
       throw new ValidationError('Selecciona al menos 1 idioma', 'languages')
     }
 
-    // Check username uniqueness
-    const existing = await this.userRepo.findByUsername(data.username.trim().toLowerCase())
+    const existing = await this.userRepo.findByUsername(username)
     if (existing && existing.id !== userId) {
       throw new ValidationError('Este username ya está en uso', 'username')
     }
 
     await this.userRepo.update(userId, {
-      displayName: data.displayName.trim(),
-      username: data.username.trim().toLowerCase(),
+      displayName,
+      username,
       isLocal: data.isLocal,
       homeCountry: data.homeCountry,
       languages: data.languages,
