@@ -1,0 +1,64 @@
+# Levanta las 3 apps del monorepo en paralelo con hot-reload.
+#
+# Uso:
+#   1. cp apps/outloop-app/.env.local.example    apps/outloop-app/.env.local
+#      cp apps/outloop-admin/.env.local.example  apps/outloop-admin/.env.local
+#      cp apps/outloop-venues/.env.local.example apps/outloop-venues/.env.local
+#      (y rellena las variables reales de Supabase / Gemini en cada uno)
+#
+#   2. docker compose up            # levanta las 3
+#      docker compose up app        # solo la app de usuarios      → :3000
+#      docker compose up admin      # solo el panel de admin       → :3001
+#      docker compose up venues     # solo el portal de venues     → :3002
+#
+# La imagen se construye UNA sola vez (mismo `image:` en los 3
+# servicios) y se reutiliza para los 3 contenedores.
+#
+# Las 3 apps comparten el mismo Supabase (en la nube), así que no hay
+# base de datos local en este compose.
+
+x-app-base: &app-base
+  build:
+    context: .
+    dockerfile: Dockerfile.dev
+  image: outloop-monorepo-dev:latest
+  working_dir: /workspace
+  environment:
+    - WATCHPACK_POLLING=true # necesario para hot-reload dentro de Docker
+
+services:
+  app:
+    <<: *app-base
+    command: npm run dev --workspace=@outloop/app
+    ports:
+      - "3000:3000"
+    env_file:
+      - apps/outloop-app/.env.local
+    volumes:
+      - .:/workspace
+      - /workspace/node_modules
+      - /workspace/apps/outloop-app/.next
+
+  admin:
+    <<: *app-base
+    command: npm run dev --workspace=@outloop/admin
+    ports:
+      - "3001:3001"
+    env_file:
+      - apps/outloop-admin/.env.local
+    volumes:
+      - .:/workspace
+      - /workspace/node_modules
+      - /workspace/apps/outloop-admin/.next
+
+  venues:
+    <<: *app-base
+    command: npm run dev --workspace=@outloop/venues
+    ports:
+      - "3002:3002"
+    env_file:
+      - apps/outloop-venues/.env.local
+    volumes:
+      - .:/workspace
+      - /workspace/node_modules
+      - /workspace/apps/outloop-venues/.next

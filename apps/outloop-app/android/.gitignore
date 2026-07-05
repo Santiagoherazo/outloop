@@ -1,0 +1,43 @@
+# ── Builds ────────────────────────────────────────────────────────
+*.apk
+*.aar
+*.ap_
+*.aab
+*.dex
+*.class
+bin/
+gen/
+build/
+.gradle/
+local.properties
+proguard/
+*.log
+.navigation/
+captures/
+*.iml
+.idea/
+.externalNativeBuild
+.cxx/
+*.hprof
+freeline.py
+freeline/
+freeline_project_description.json
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+fastlane/readme.md
+vcs.xml
+lint/intermediates/
+lint/generated/
+lint/outputs/
+lint/tmp/
+
+# ── Copiados por cap sync — se regeneran en CI ────────────────────
+app/src/main/assets/public
+
+# ── NOTA: los siguientes NO se ignoran (necesarios para CI) ───────
+# capacitor-cordova-android-plugins/   ← en git
+# app/src/main/assets/capacitor.config.json   ← en git
+# app/src/main/assets/capacitor.plugins.json  ← en git
+# app/src/main/res/xml/config.xml             ← en git
