@@ -1,0 +1,35 @@
+{
+  "name": "outloop",
+  "version": "0.0.1",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:app": "turbo run dev --filter=@outloop/app",
+    "dev:admin": "turbo run dev --filter=@outloop/admin",
+    "dev:venues": "turbo run dev --filter=@outloop/venues",
+    "build": "turbo run build",
+    "build:app": "turbo run build --filter=@outloop/app",
+    "build:admin": "turbo run build --filter=@outloop/admin",
+    "build:venues": "turbo run build --filter=@outloop/venues",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "test:watch": "turbo run test:watch",
+    "type-check": "turbo run type-check",
+    "clean": "turbo run clean && rm -rf node_modules",
+    "format": "prettier --write \"**/*.{ts,tsx,md,json}\" --ignore-path .gitignore"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.4",
+    "prettier": "^3.5.3",
+    "@types/node": "^20"
+  },
+  "engines": {
+    "node": ">=20",
+    "npm": ">=10"
+  },
+  "packageManager": "npm@10.9.2"
+}

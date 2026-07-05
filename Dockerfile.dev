@@ -1,0 +1,29 @@
+# ─────────────────────────────────────────────────────────────────
+# Dockerfile.dev — imagen única de desarrollo para las 3 apps
+# (outloop-app, outloop-admin, outloop-venues)
+#
+# Se usa vía docker-compose.yml, que arranca un contenedor por app
+# reutilizando esta misma imagen (mismo tag) con un comando distinto
+# cada vez, así que el build corre una sola vez para las 3.
+#
+# Nota de diseño: se copia el repo completo (node_modules y .next ya
+# quedan fuera por .dockerignore) y LUEGO se instala, en vez de copiar
+# cada package.json por ruta fija. Es a propósito: el "workspaces" del
+# root package.json usa glob ("apps/*", "packages/*"), así que copiar
+# manifests uno por uno se rompe en cuanto se agregue una app o
+# paquete nuevo sin acordarse de tocar este Dockerfile. La capa de
+# cache de Docker se pierde en cada cambio de código, pero no importa
+# en la práctica: el código real se sirve por el bind mount de
+# docker-compose (hot reload), así que este build casi nunca se vuelve
+# a correr — solo cuando cambian dependencias.
+# ─────────────────────────────────────────────────────────────────
+FROM node:20-slim
+
+WORKDIR /workspace
+
+COPY . .
+
+RUN npm install
+
+EXPOSE 3000 3001 3002
+
