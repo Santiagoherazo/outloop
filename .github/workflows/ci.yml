@@ -65,6 +65,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Al correr dentro de container:, el checkout lo hace el runner del
+      # host pero git adentro del contenedor ve al dueño de esos archivos
+      # como "otro usuario" y se niega a operar ahí por seguridad. Como
+      # este es un contenedor efímero de un solo job (no una máquina
+      # compartida), confiar en el workspace acá no tiene el riesgo que
+      # esta protección busca evitar.
+      - name: Confiar en el workspace (git safe.directory)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Cache npm
         uses: actions/cache@v4
         with:
