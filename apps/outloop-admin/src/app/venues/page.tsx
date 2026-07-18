@@ -63,8 +63,8 @@ export default function VenuesPage() {
     <div className="space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-2xl font-bold text-zinc-900">Venues aliados</h1>
-              <p className="text-sm text-zinc-500 mt-0.5">
+              <h1 className="text-2xl font-bold text-mist-050">Venues aliados</h1>
+              <p className="text-sm text-mist-500 mt-0.5">
                 {data?.total.toLocaleString('es-CO') ?? '—'} establecimientos
               </p>
             </div>
@@ -79,8 +79,8 @@ export default function VenuesPage() {
                   onClick={() => { setFilterActive(value); setPage(1) }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
                     filterActive === value
-                      ? 'bg-teal-600 text-white'
-                      : 'bg-white border border-zinc-200 text-zinc-600 hover:border-teal-400'
+                      ? 'bg-brand-500 text-white'
+                      : 'bg-ink-900 border border-ink-700 text-mist-300 hover:border-brand-400'
                   }`}
                 >
                   {label}
@@ -89,7 +89,7 @@ export default function VenuesPage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-zinc-100 overflow-hidden">
+          <div className="bg-ink-900 rounded-2xl border border-ink-800 overflow-hidden">
             {isLoading ? (
               <div className="py-20"><Spinner /></div>
             ) : !data?.data.length ? (
@@ -97,33 +97,33 @@ export default function VenuesPage() {
             ) : (
               <table className="w-full">
                 <thead>
-                  <tr className="border-b border-zinc-100">
+                  <tr className="border-b border-ink-800">
                     {['Nombre', 'Categoría', 'Zona', 'Descuento', 'Tier', 'Estado', 'Acciones'].map((h) => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-zinc-500 uppercase tracking-wide">
+                      <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-mist-500 uppercase tracking-wide">
                         {h}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-50">
+                <tbody className="divide-y divide-ink-800">
                   {data.data.map((venue) => (
-                    <tr key={venue.id} className="hover:bg-zinc-50 transition-colors">
+                    <tr key={venue.id} className="hover:bg-ink-950 transition-colors">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <div className="w-8 h-8 rounded-xl bg-teal-100 flex items-center justify-center text-base">
+                          <div className="w-8 h-8 rounded-xl bg-brand-500/15 flex items-center justify-center text-base">
                             {CATEGORY_META[venue.category] ?? '📍'}
                           </div>
                           <div>
-                            <p className="text-sm font-medium text-zinc-900">{venue.name}</p>
-                            <p className="text-xs text-zinc-400 truncate max-w-[160px]">{venue.address}</p>
+                            <p className="text-sm font-medium text-mist-050">{venue.name}</p>
+                            <p className="text-xs text-mist-500 truncate max-w-[160px]">{venue.address}</p>
                           </div>
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="text-sm text-zinc-600 capitalize">{venue.category}</span>
+                        <span className="text-sm text-mist-300 capitalize">{venue.category}</span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="text-sm text-zinc-600">{venue.neighborhood ?? '—'}</span>
+                        <span className="text-sm text-mist-300">{venue.neighborhood ?? '—'}</span>
                       </td>
                       <td className="px-4 py-3">
                         <Badge variant={venue.discountPct >= 15 ? 'success' : 'default'}>
@@ -138,8 +138,8 @@ export default function VenuesPage() {
                           })}
                           className={`flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-lg transition-colors ${
                             venue.isPremium()
-                              ? 'bg-amber-100 text-amber-700 hover:bg-amber-200'
-                              : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200'
+                              ? 'bg-amber-400/15 text-amber-400 hover:bg-amber-400/25'
+                              : 'bg-ink-800 text-mist-500 hover:bg-ink-700'
                           }`}
                         >
                           <Star className="w-3 h-3" />
@@ -158,8 +158,8 @@ export default function VenuesPage() {
                             title={venue.active ? 'Desactivar' : 'Activar'}
                             className={`p-1.5 rounded-lg transition-colors ${
                               venue.active
-                                ? 'text-zinc-400 hover:text-red-500 hover:bg-red-50'
-                                : 'text-zinc-400 hover:text-teal-600 hover:bg-teal-50'
+                                ? 'text-mist-500 hover:text-live-500 hover:bg-live-500/10'
+                                : 'text-mist-500 hover:text-brand-400 hover:bg-brand-500/10'
                             }`}
                           >
                             {venue.active
@@ -170,7 +170,7 @@ export default function VenuesPage() {
                           <button
                             onClick={() => setDeleteModal(venue)}
                             title="Eliminar"
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                            className="p-1.5 rounded-lg text-mist-500 hover:text-live-500 hover:bg-live-500/10 transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -185,7 +185,7 @@ export default function VenuesPage() {
 
           {data && data.total > 25 && (
             <div className="flex items-center justify-between">
-              <p className="text-sm text-zinc-500">
+              <p className="text-sm text-mist-500">
                 {((page - 1) * 25) + 1}–{Math.min(page * 25, data.total)} de {data.total}
               </p>
               <div className="flex gap-2">
@@ -203,7 +203,7 @@ export default function VenuesPage() {
       <Modal open={!!deleteModal} onClose={() => setDeleteModal(null)} title="Eliminar venue">
         {deleteModal && (
           <div className="space-y-4 mt-3">
-            <p className="text-sm text-zinc-600">
+            <p className="text-sm text-mist-300">
               ¿Seguro que quieres eliminar <strong>{deleteModal.name}</strong>? Esta acción no se puede deshacer.
             </p>
             <div className="flex gap-2">

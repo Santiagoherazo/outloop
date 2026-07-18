@@ -6,7 +6,7 @@
 -- ningún rastro en la base de datos aunque falle.
 -- ══════════════════════════════════════════════════════════════════
 
--- ─── 1. Tablas presentes (esperado: 14) ───────────────────────────
+-- ─── 1. Tablas presentes (esperado: 31) ───────────────────────────
 select
   table_name,
   (select count(*) from information_schema.columns c
@@ -19,17 +19,22 @@ where table_schema = 'public'
     'profiles','venues','pins','pin_members','pin_messages',
     'icebreakers','friendships','pin_invites',
     'direct_messages','friend_locations',
-    'stories','story_views','admin_users','reports'
+    'stories','story_views','admin_users','reports',
+    'modules','user_module_settings','support_tickets',
+    'plans','subscriptions','app_releases','experiences','experience_bookings','cities',
+    'legal_policies','site_settings','user_status_history','experience_groups','group_memberships',
+    'categories','communities','community_members'
   )
 order by table_name;
--- ✅ Esperado: 14 filas
+-- ✅ Esperado: 31 filas
 
 -- ─── 2. Columnas clave de profiles ────────────────────────────────
 select column_name, data_type, column_default
 from information_schema.columns
 where table_schema = 'public' and table_name = 'profiles'
 order by ordinal_position;
--- ✅ Debe incluir: goals, onboarding_completed, banned, ban_reason, banned_at
+-- ✅ Debe incluir: goals, onboarding_completed, banned, ban_reason, banned_at,
+--    deactivated, deactivated_at, deactivation_reason
 
 -- ─── 3. Columnas clave de venues ──────────────────────────────────
 select column_name, data_type
@@ -38,7 +43,7 @@ where table_schema = 'public' and table_name = 'venues'
 order by ordinal_position;
 -- ✅ Debe incluir: photo_urls, hours, description
 
--- ─── 4. RLS habilitado en todas (esperado: 14 × true) ─────────────
+-- ─── 4. RLS habilitado en todas (esperado: 31 × true) ─────────────
 select tablename, rowsecurity as rls_enabled
 from pg_tables
 where schemaname = 'public'
@@ -46,34 +51,45 @@ where schemaname = 'public'
     'profiles','venues','pins','pin_members','pin_messages',
     'icebreakers','friendships','pin_invites',
     'direct_messages','friend_locations',
-    'stories','story_views','admin_users','reports'
+    'stories','story_views','admin_users','reports',
+    'modules','user_module_settings','support_tickets',
+    'plans','subscriptions','app_releases','experiences','experience_bookings','cities',
+    'legal_policies','site_settings','user_status_history','experience_groups','group_memberships',
+    'categories','communities','community_members'
   )
 order by tablename;
--- ✅ Esperado: 14 filas, todas con rls_enabled = true
+-- ✅ Esperado: 31 filas, todas con rls_enabled = true
 
--- ─── 5. Políticas RLS por tabla (esperado: 35 en total) ───────────
+-- ─── 5. Políticas RLS por tabla (esperado: 94 en total) ───────────
 select tablename, count(*) as politicas
 from pg_policies
 where schemaname = 'public'
 group by tablename
 order by tablename;
 -- ✅ Esperado: profiles=4, pins=4, friendships=4, direct_messages=4,
---    pin_members=3, pin_invites=3, story_views=2, stories=2,
---    friend_locations=2, pin_messages=2, reports=2,
---    venues=1, admin_users=1, icebreakers=1  →  suman 35
+--    pin_members=3, pin_invites=3, admin_users=3, story_views=2, stories=2,
+--    friend_locations=2, pin_messages=2, reports=2, modules=3,
+--    user_module_settings=2, support_tickets=4,
+--    venues=1, icebreakers=1,
+--    plans=4, subscriptions=4, app_releases=4, experiences=4, experience_bookings=3,
+--    cities=4, legal_policies=3, site_settings=3, user_status_history=2,
+--    experience_groups=4, group_memberships=3,
+--    categories=3, communities=4, community_members=3
+--    →  suman 94
 
--- ─── 6. Funciones del dominio (esperado: 5) ───────────────────────
+-- ─── 6. Funciones del dominio (esperado: 9) ───────────────────────
 select routine_name, security_type
 from information_schema.routines
 where routine_schema = 'public'
   and routine_name in (
     'handle_new_user','check_pin_capacity','handle_story_view',
-    'is_admin','protect_profile_admin_columns'
+    'is_admin','protect_profile_admin_columns','is_module_enabled_for',
+    'protect_last_admin','sync_subscription_effect','handle_community_approved'
   )
 order by routine_name;
--- ✅ Esperado: 5 filas, todas SECURITY DEFINER
+-- ✅ Esperado: 9 filas, todas SECURITY DEFINER
 
--- ─── 7. Triggers activos (esperado: 4) ────────────────────────────
+-- ─── 7. Triggers activos (esperado: 6) ────────────────────────────
 select
   trigger_name,
   event_object_table as tabla,
@@ -84,9 +100,11 @@ where trigger_schema in ('public','auth')
 order by event_object_table;
 -- ✅ Esperado: on_auth_user_created (auth.users) / after_member_join
 --    (pin_members) / on_story_view (story_views) /
---    protect_profile_admin_columns_trigger (profiles)
+--    protect_profile_admin_columns_trigger (profiles) /
+--    protect_last_admin_trigger (admin_users) /
+--    on_community_approved (communities)
 
--- ─── 8. Índices (esperado: ~15) ───────────────────────────────────
+-- ─── 8. Índices (esperado: ~28 — incluye los índices automáticos de cada primary key) ───────────────────────────────────
 select tablename, indexname
 from pg_indexes
 where schemaname = 'public'
@@ -147,8 +165,14 @@ where tc.constraint_type = 'FOREIGN KEY'
 order by tc.table_name;
 
 -- ─── 14. Usuarios sin perfil (esperado: 0) ─────────────────────────
--- Simula que un usuario que ya existe pero no tiene perfil recibe un
--- perfil vacío (cubre el bug del FK violation).
+-- Este es el origen del error de onboarding "Cannot coerce the result
+-- to a single JSON object" (PostgREST/PGRST116): el UPDATE final del
+-- onboarding no encuentra fila en profiles para hacer update → 0 filas
+-- devueltas → .single() truena. setup.sql y reset.sql ya traen un
+-- backfill automático justo después de crear el trigger
+-- on_auth_user_created, así que en una instalación al día este número
+-- debería ser siempre 0. Si te sigue dando > 0 (por ejemplo, corriste
+-- una versión vieja de setup.sql/reset.sql sin el backfill), repara así:
 select count(*) as usuarios_sin_perfil
 from auth.users u
 left join public.profiles p on p.id = u.id
@@ -212,6 +236,128 @@ end $$;
 rollback;
 -- ✅ Esperado: NOTICE en verde con el mensaje "Trigger de protección funcionando correctamente"
 --    (el ROLLBACK garantiza que este perfil de prueba queda exactamente igual que antes)
+
+-- ─── 17. Sistema de módulos: seed presente (esperado: 11) ───────────
+select key, name, enabled, user_configurable
+from public.modules
+order by enabled desc, key;
+-- ✅ Esperado: 11 filas. enabled=true: map, friends, stories,
+--    location_share, icebreaker_ai, support, communities. enabled=false: live, rooms,
+--    feed, gamification (listos para activar cuando estén construidos).
+
+-- ─── 18. Sistema de módulos: prueba funcional en vivo ──────────────
+-- Igual que el bloque 16, corre en una transacción que se revierte
+-- sola — no deja ningún rastro en la base de datos.
+begin;
+
+do $$
+declare
+  test_user uuid;
+begin
+  select id into test_user from auth.users limit 1;
+
+  if test_user is null then
+    raise notice 'ℹ️  No hay usuarios todavía — prueba omitida (normal en una instalación recién creada).';
+  else
+    -- 'map' es enabled=true y NO user_configurable → debe dar true pase lo que pase
+    if public.is_module_enabled_for(test_user, 'map') then
+      raise notice '✅ Módulo global no configurable (map) responde true, como se espera.';
+    else
+      raise warning '❌ ALERTA — map debería ser true (enabled=true, user_configurable=false).';
+    end if;
+
+    -- 'live' es enabled=false → debe dar false sin importar nada del usuario
+    if public.is_module_enabled_for(test_user, 'live') then
+      raise warning '❌ ALERTA — live está enabled=false globalmente pero is_module_enabled_for devolvió true.';
+    else
+      raise notice '✅ Módulo apagado globalmente (live) responde false, como se espera.';
+    end if;
+
+    -- 'stories' es user_configurable → si el usuario apaga su preferencia, debe respetarse
+    insert into public.user_module_settings (user_id, module_key, enabled)
+      values (test_user, 'stories', false)
+      on conflict (user_id, module_key) do update set enabled = false;
+
+    if public.is_module_enabled_for(test_user, 'stories') then
+      raise warning '❌ ALERTA — el usuario apagó stories pero is_module_enabled_for sigue devolviendo true.';
+    else
+      raise notice '✅ Preferencia de usuario respetada: stories apagado por el usuario responde false.';
+    end if;
+  end if;
+end $$;
+
+rollback;
+-- ✅ Esperado: 3 NOTICE en verde (o el mensaje de "prueba omitida" si la
+--    base está recién creada sin usuarios)
+
+-- ─── 19. Gestión de admins: cuántos hay ahora mismo ────────────────
+select au.user_id, p.display_name, au.granted_by, au.created_at
+from public.admin_users au
+left join public.profiles p on p.id = au.user_id
+order by au.created_at;
+-- ℹ️  Si sale 0 filas, todavía no tienes ningún admin — ve al bloque
+--    "IMPORTANTE — Primer administrador" al final de setup.sql/reset.sql.
+
+-- ─── 20. Gestión de admins: el trigger protege al último admin ─────
+-- Corre en una transacción que se revierte sola.
+begin;
+
+do $$
+declare
+  admin_count int;
+  test_admin_id uuid;
+begin
+  select count(*) into admin_count from public.admin_users;
+
+  if admin_count = 0 then
+    raise notice 'ℹ️  No hay ningún admin todavía — prueba omitida (normal en una instalación recién creada).';
+  elsif admin_count > 1 then
+    raise notice 'ℹ️  Hay % admins — la prueba de "no puedes borrar al último" no aplica ahora mismo (solo se activa cuando queda 1).', admin_count;
+  else
+    select user_id into test_admin_id from public.admin_users limit 1;
+    begin
+      delete from public.admin_users where user_id = test_admin_id;
+      raise warning '❌ ALERTA — se pudo borrar al último admin. El trigger protect_last_admin_trigger no está funcionando.';
+    exception when others then
+      raise notice '✅ Trigger funcionando: se bloqueó el intento de borrar al último admin (%).', sqlerrm;
+    end;
+  end if;
+end $$;
+
+rollback;
+-- ✅ Esperado: NOTICE en verde (o el mensaje informativo si hay 0 o 2+ admins)
+
+-- ─── 21. Storage: buckets configurados (esperado: 4) ────────────────
+select id, public, file_size_limit, allowed_mime_types
+from storage.buckets
+where id in ('avatars', 'stories-media', 'dm-media', 'branding')
+order by id;
+-- ✅ Esperado: 4 filas, las 4 con public=true y file_size_limit no nulo.
+--    (el bucket `apk` es aparte — lo administra el CI, no esta migración)
+
+-- ─── 22. Storage: policies de RLS en storage.objects (esperado: 11) ──
+select policyname, cmd
+from pg_policies
+where schemaname = 'storage' and tablename = 'objects'
+order by policyname;
+-- ✅ Esperado: 11 filas — 4 de lectura pública (una por bucket) + 4 de
+--    escritura de usuario (avatars insert/update, stories-media insert,
+--    dm-media insert) + 3 de escritura admin sobre `branding`
+--    (insert/update/delete, solo admins pueden cambiar el logo)
+
+-- ─── 23. Soporte: tabla, columnas y policies ────────────────────────
+select column_name, data_type
+from information_schema.columns
+where table_schema = 'public' and table_name = 'support_tickets'
+order by ordinal_position;
+-- ✅ Debe incluir: id, user_id, type, subject, message, status,
+--    admin_response, resolved_at, created_at
+
+select tablename, count(*) as politicas
+from pg_policies
+where schemaname = 'public' and tablename = 'support_tickets'
+group by tablename;
+-- ✅ Esperado: 4 policies (insert propio, select propio, select admin, update admin)
 
 -- ══════════════════════════════════════════════════════════════════
 -- ✅ Si todos los bloques devuelven los valores esperados = OK

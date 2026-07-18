@@ -99,6 +99,19 @@ jobs:
       - name: Prepare APK
         run: cp apps/outloop-app/android/app/build/outputs/apk/debug/app-debug.apk outloop.apk
 
+      - name: Compute release version
+        id: version
+        run: |
+          # Misma fórmula que apps/outloop-app/scripts/write-version.js:
+          # major.minor de package.json + fecha del commit (epoch). Así el
+          # release que registra este job y el APP_VERSION que Vercel ya
+          # horneó en el sitio para este mismo commit coinciden siempre,
+          # sin depender de contadores que solo existen en este runner.
+          PKG_VERSION=$(jq -r .version apps/outloop-app/package.json)
+          MAJOR_MINOR=$(echo "$PKG_VERSION" | cut -d. -f1-2)
+          COMMIT_EPOCH=$(git log -1 --format=%ct)
+          echo "version=${MAJOR_MINOR}.${COMMIT_EPOCH}" >> "$GITHUB_OUTPUT"
+
       - name: Upload to Supabase Storage
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -151,6 +164,44 @@ jobs:
           else
             echo "✅ Verificado: ${REMOTE_SIZE} bytes subidos correctamente."
           fi
+
+      - name: Publicar release en app_releases
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -e
+          APK_SIZE=$(stat -c%s outloop.apk)
+          DOWNLOAD_URL="${SUPABASE_URL}/storage/v1/object/public/apk/outloop-latest.apk"
+          # Nota corta y segura para SQL/JSON: solo el asunto del commit, sin comillas.
+          NOTES=$(git log -1 --pretty=%s | tr -d '"' | cut -c1-200)
+
+          echo "📝 Registrando versión ${RELEASE_VERSION} (${APK_SIZE} bytes)..."
+          HTTP=$(curl -s -o /tmp/release.json -w "%{http_code}" \
+            --max-time 30 \
+            -X POST "${SUPABASE_URL}/rest/v1/app_releases?on_conflict=platform,version" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: resolution=merge-duplicates,return=minimal" \
+            -d "{
+              \"platform\": \"android\",
+              \"version\": \"${RELEASE_VERSION}\",
+              \"build_number\": ${{ github.run_number }},
+              \"download_url\": \"${DOWNLOAD_URL}\",
+              \"size_bytes\": ${APK_SIZE},
+              \"release_notes\": \"${NOTES}\",
+              \"mandatory\": false,
+              \"active\": true
+            }")
+          echo "POST app_releases → HTTP ${HTTP}"; cat /tmp/release.json; echo
+
+          if [ "$HTTP" -lt 200 ] || [ "$HTTP" -ge 300 ]; then
+            echo "❌ No se pudo registrar el release — el APK quedó subido pero las apps no se van a enterar de la actualización."
+            exit 1
+          fi
+          echo "✅ Release ${RELEASE_VERSION} publicado — UpdateGate lo va a recoger solo en el próximo chequeo de cada usuario."
 
       - uses: actions/upload-artifact@v4
         with:

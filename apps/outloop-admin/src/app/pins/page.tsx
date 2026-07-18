@@ -56,8 +56,8 @@ export default function PinsPage() {
     <div className="space-y-6">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h1 className="text-2xl font-bold text-zinc-900">Outloops</h1>
-              <p className="text-sm text-zinc-500 mt-0.5">
+              <h1 className="text-2xl font-bold text-mist-050">Outloops</h1>
+              <p className="text-sm text-mist-500 mt-0.5">
                 {data?.total.toLocaleString('es-CO') ?? '—'} en total
               </p>
             </div>
@@ -68,8 +68,8 @@ export default function PinsPage() {
                   onClick={() => { setStatus(value); setPage(1) }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
                     status === value
-                      ? 'bg-teal-600 text-white'
-                      : 'bg-white border border-zinc-200 text-zinc-600 hover:border-teal-400'
+                      ? 'bg-brand-500 text-white'
+                      : 'bg-ink-900 border border-ink-700 text-mist-300 hover:border-brand-400'
                   }`}
                 >
                   {label}
@@ -78,7 +78,7 @@ export default function PinsPage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-zinc-100 overflow-hidden">
+          <div className="bg-ink-900 rounded-2xl border border-ink-800 overflow-hidden">
             {isLoading ? (
               <div className="py-20"><Spinner /></div>
             ) : !data?.data.length ? (
@@ -86,35 +86,35 @@ export default function PinsPage() {
             ) : (
               <table className="w-full">
                 <thead>
-                  <tr className="border-b border-zinc-100">
+                  <tr className="border-b border-ink-800">
                     {['Título', 'Categoría', 'Miembros', 'Estado', 'Expira', 'Acciones'].map((h) => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-zinc-500 uppercase tracking-wide">
+                      <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-mist-500 uppercase tracking-wide">
                         {h}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-50">
+                <tbody className="divide-y divide-ink-800">
                   {data.data.map((pin) => (
-                    <tr key={pin.id} className="hover:bg-zinc-50 transition-colors">
+                    <tr key={pin.id} className="hover:bg-ink-950 transition-colors">
                       <td className="px-4 py-3 max-w-[200px]">
-                        <p className="text-sm font-medium text-zinc-900 truncate">{pin.title}</p>
+                        <p className="text-sm font-medium text-mist-050 truncate">{pin.title}</p>
                         {pin.venueName && (
-                          <p className="text-xs text-zinc-400 truncate">{pin.venueName}</p>
+                          <p className="text-xs text-mist-500 truncate">{pin.venueName}</p>
                         )}
                       </td>
                       <td className="px-4 py-3">
                         <span className="text-lg">{CATEGORY_EMOJI[pin.category.value] ?? '📍'}</span>
-                        <span className="text-xs text-zinc-500 ml-1 capitalize">{pin.category.value}</span>
+                        <span className="text-xs text-mist-500 ml-1 capitalize">{pin.category.value}</span>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="text-sm text-zinc-700">
+                        <div className="text-sm text-mist-300">
                           <span className="font-medium">{pin.memberCount}</span>
-                          <span className="text-zinc-400"> / {pin.maxMembers}</span>
+                          <span className="text-mist-500"> / {pin.maxMembers}</span>
                         </div>
-                        <div className="w-16 h-1 bg-zinc-100 rounded-full mt-1">
+                        <div className="w-16 h-1 bg-ink-800 rounded-full mt-1">
                           <div
-                            className="h-full bg-teal-500 rounded-full"
+                            className="h-full bg-brand-500 rounded-full"
                             style={{ width: `${(pin.memberCount / pin.maxMembers) * 100}%` }}
                           />
                         </div>
@@ -127,7 +127,7 @@ export default function PinsPage() {
                       <td className="px-4 py-3">
                         {pin.status.isActive() || pin.status.isFull()
                           ? <Countdown expiresAt={pin.expiresAt.toISOString()} />
-                          : <span className="text-xs text-zinc-400">—</span>
+                          : <span className="text-xs text-mist-500">—</span>
                         }
                       </td>
                       <td className="px-4 py-3">
@@ -135,7 +135,7 @@ export default function PinsPage() {
                           <button
                             onClick={() => cancel.mutate(pin.id)}
                             title="Cancelar outloop"
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                            className="p-1.5 rounded-lg text-mist-500 hover:text-live-500 hover:bg-live-500/10 transition-colors"
                           >
                             <XCircle className="w-4 h-4" />
                           </button>
@@ -150,7 +150,7 @@ export default function PinsPage() {
 
           {data && data.total > 25 && (
             <div className="flex items-center justify-between">
-              <p className="text-sm text-zinc-500">
+              <p className="text-sm text-mist-500">
                 {((page - 1) * 25) + 1}–{Math.min(page * 25, data.total)} de {data.total}
               </p>
               <div className="flex gap-2">

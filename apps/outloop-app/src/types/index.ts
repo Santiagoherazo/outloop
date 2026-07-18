@@ -1,11 +1,9 @@
 
-export type PinCategory =
-  | 'tech'
-  | 'arte'
-  | 'naturaleza'
-  | 'social'
-  | 'food'
-  | 'nuevos_comienzos'
+// Antes un enum fijo; ahora las categorías viven en la tabla `categories`
+// (editable desde /categories en el admin), así que el tipo se relaja a
+// string. `CATEGORY_META` se conserva como fallback estático para el
+// primer render antes de que cargue `useCategories()`.
+export type PinCategory = string
 
 export type PinStatus = 'active' | 'full' | 'expired' | 'cancelled'
 export type PinDuration = '1h' | '3h' | 'today'
@@ -30,6 +28,9 @@ export interface Profile {
   onboarding_completed: boolean
   banned: boolean
   ban_reason: string | null
+  deactivated: boolean
+  deactivated_at: string | null
+  deactivation_reason: string | null
   created_at: string
 }
 
@@ -41,6 +42,7 @@ export interface Pin {
   category: PinCategory
   lat: number
   lng: number
+  city: string
   venue_id: string | null
   venue_name: string | null
   max_members: number
@@ -131,18 +133,6 @@ export interface Story {
   viewed?: boolean
 }
 
-export interface Venue {
-  id: string
-  name: string
-  category: string
-  lat: number
-  lng: number
-  address: string | null
-  discount_pct: number
-  partner_tier: 'basic' | 'premium'
-  active: boolean
-}
-
 export const CATEGORY_META: Record<
   PinCategory,
   { label: string; emoji: string; color: string; bg: string }
@@ -160,3 +150,71 @@ export const DURATION_OPTIONS: { value: PinDuration; label: string; hours: numbe
   { value: '3h',    label: '3 horas',   hours: 3  },
   { value: 'today', label: 'Hasta hoy', hours: 12 },
 ]
+
+// Igual que PinCategory: ahora vive en `categories` (scope='venue').
+export type VenueCategory = string
+
+export interface Venue {
+  id: string
+  name: string
+  category: VenueCategory
+  lat: number
+  lng: number
+  city: string
+  address: string | null
+  neighborhood: string | null
+  discount_pct: number
+  partner_tier: 'basic' | 'premium'
+  active: boolean
+  photo_urls: string[]
+  hours: string | null
+  description: string | null
+  created_at: string
+}
+
+export interface City {
+  key: string
+  name: string
+  center_lat: number
+  center_lng: number
+  radius_km: number
+  active: boolean
+}
+
+export const VENUE_CATEGORY_META: Record<VenueCategory, { label: string; emoji: string; color: string }> = {
+  cafe:       { label: 'Café',         emoji: '☕', color: '#BA7517' },
+  bar:        { label: 'Bar',          emoji: '🍸', color: '#993556' },
+  restaurant: { label: 'Restaurante',  emoji: '🍽️', color: '#D85A30' },
+  coworking:  { label: 'Coworking',    emoji: '💼', color: '#185FA5' },
+  arte:       { label: 'Arte & Cultura', emoji: '🎨', color: '#534AB7' },
+  deporte:    { label: 'Deporte',      emoji: '⚽', color: '#1F9D6F' },
+}
+
+// Fallback usado cuando `venue.category` no coincide con ninguna key de
+// arriba (dato viejo/corrupto o categoría nueva agregada solo en la BD),
+// para que el mapa nunca truene por un valor inesperado.
+export const VENUE_CATEGORY_FALLBACK = { label: 'Aliado', emoji: '🤝', color: '#3C3489' }
+
+export type SupportTicketType = 'bug' | 'suggestion' | 'complaint' | 'account' | 'other'
+export type SupportTicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed'
+
+export interface SupportTicket {
+  id: string
+  user_id: string
+  type: SupportTicketType
+  subject: string
+  message: string
+  status: SupportTicketStatus
+  admin_response: string | null
+  resolved_at: string | null
+  created_at: string
+  user?: Profile
+}
+
+export const SUPPORT_TYPE_META: Record<SupportTicketType, { label: string; emoji: string }> = {
+  bug:        { label: 'Reportar un error', emoji: '🐛' },
+  suggestion: { label: 'Sugerencia o mejora', emoji: '💡' },
+  complaint:  { label: 'Queja', emoji: '⚠️' },
+  account:    { label: 'Mi cuenta', emoji: '👤' },
+  other:      { label: 'Otro', emoji: '💬' },
+}

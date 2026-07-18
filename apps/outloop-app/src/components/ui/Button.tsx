@@ -2,7 +2,7 @@ import { ButtonHTMLAttributes, forwardRef } from 'react'
 import { cn } from '@/lib/utils'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
+  variant?: 'primary' | 'accent' | 'cyan' | 'secondary' | 'ghost' | 'danger'
   size?: 'sm' | 'md' | 'lg'
   loading?: boolean
   fullWidth?: boolean
@@ -15,17 +15,22 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || loading}
         className={cn(
-          'inline-flex items-center justify-center font-medium rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed',
+          'inline-flex items-center justify-center font-semibold rounded-full transition-all active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100',
           {
-            'bg-teal-600 text-white hover:bg-teal-700 focus:ring-teal-500': variant === 'primary',
-            'bg-zinc-100 text-zinc-800 hover:bg-zinc-200 focus:ring-zinc-400': variant === 'secondary',
-            'bg-transparent text-zinc-700 hover:bg-zinc-100 focus:ring-zinc-400': variant === 'ghost',
-            'bg-red-500 text-white hover:bg-red-600 focus:ring-red-400': variant === 'danger',
+            // Amarillo — acción principal del mockup ("Join Room")
+            'bg-accent-500 text-ink-950 hover:bg-accent-400 focus-visible:ring-accent-400': variant === 'accent',
+            // Cian — acción secundaria/social ("Invite")
+            'bg-cyan-500 text-ink-950 hover:bg-cyan-400 focus-visible:ring-cyan-400': variant === 'cyan',
+            // Teal de marca — se mantiene para acciones internas (chat, formularios)
+            'bg-brand-500 text-mist-050 hover:bg-brand-400 focus-visible:ring-brand-400': variant === 'primary',
+            'bg-ink-800 text-mist-050 hover:bg-ink-700 focus-visible:ring-ink-700': variant === 'secondary',
+            'bg-transparent text-mist-300 hover:bg-ink-800 focus-visible:ring-ink-700': variant === 'ghost',
+            'bg-live-500 text-mist-050 hover:brightness-110 focus-visible:ring-live-500': variant === 'danger',
           },
           {
-            'text-xs px-3 py-1.5 gap-1.5': size === 'sm',
-            'text-sm px-4 py-2 gap-2': size === 'md',
-            'text-base px-6 py-3 gap-2.5': size === 'lg',
+            'text-xs px-3.5 py-1.5 gap-1.5': size === 'sm',
+            'text-sm px-5 py-2.5 gap-2': size === 'md',
+            'text-base px-7 py-3.5 gap-2.5': size === 'lg',
           },
           fullWidth && 'w-full',
           className

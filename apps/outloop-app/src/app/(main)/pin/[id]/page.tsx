@@ -7,12 +7,17 @@ import { GroupChat } from '@/components/chat/GroupChat'
 import { Avatar } from '@/components/ui/Avatar'
 import { CategoryBadge } from '@/components/ui/CategoryBadge'
 import { Countdown } from '@/components/ui/Countdown'
+import { LiveBadge } from '@/components/ui/LiveBadge'
 import { Button } from '@/components/ui/Button'
 import { InviteFriendsModal } from '@/components/friends/InviteFriendsModal'
 import { ArrowLeft, MapPin, Users, Sparkles, UserPlus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { useCategories } from '@/lib/hooks/useCategories'
+import { cn } from '@/lib/utils'
 
 interface PageProps { params: Promise<{ id: string }> }
+
+type Tab = 'members' | 'chat'
 
 export default function PinPage({ params }: PageProps) {
   const { id } = use(params)
@@ -22,16 +27,19 @@ export default function PinPage({ params }: PageProps) {
   const [iceError, setIceError] = useState('')
   const [joinError, setJoinError] = useState('')
   const [showInvite, setShowInvite] = useState(false)
+  const [tab, setTab] = useState<Tab>('members')
 
   const { data: pin, isLoading } = usePin(id)
   const joinPin = useJoinPin()
   const leavePin = useLeavePin()
   const { data: isMember } = useIsMember(id, userId ?? undefined)
+  const { getMeta } = useCategories('pin')
 
   const handleJoin = async () => {
     setJoinError('')
     try {
       await joinPin.mutateAsync(id)
+      setTab('chat')
     } catch (e: any) {
       setJoinError(e?.message ?? 'Error al unirte')
     }
@@ -57,12 +65,13 @@ export default function PinPage({ params }: PageProps) {
 
   if (isLoading || !pin) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="w-8 h-8 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+      <div className="flex items-center justify-center h-screen bg-ink-950">
+        <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
       </div>
     )
   }
 
+  const meta = getMeta(pin.category)
   const activeMembers = pin.members?.filter(m => m.status === 'active') ?? []
   const memberCount = activeMembers.length
   const spotsLeft = pin.max_members - memberCount
@@ -70,100 +79,163 @@ export default function PinPage({ params }: PageProps) {
   const memberIds = activeMembers.map(m => m.user_id)
 
   return (
-    <div className="flex flex-col h-screen bg-white">
-      <div className="flex-shrink-0 border-b border-zinc-100">
-        <div className="flex items-center gap-3 px-4 py-3">
-          <button onClick={() => router.back()} className="p-2 rounded-xl hover:bg-zinc-100">
-            <ArrowLeft className="w-5 h-5 text-zinc-600" />
+    <div className="flex flex-col h-screen bg-ink-950 overflow-y-auto">
+
+      {/* Hero — sustituye la foto del mockup con un degradado de categoría */}
+      <div
+        style={{ '--hc': meta.color } as React.CSSProperties}
+        className="hero-surface relative flex-shrink-0 min-h-72 px-4 pt-4 pb-6 overflow-hidden"
+      >
+        <span className="absolute -right-6 top-8 text-[140px] leading-none opacity-10 select-none pointer-events-none" aria-hidden>
+          {meta.emoji}
+        </span>
+
+        <div className="flex items-start justify-between">
+          <button onClick={() => router.back()} className="w-10 h-10 rounded-full bg-ink-950/50 backdrop-blur-md border border-ink-700/60 flex items-center justify-center">
+            <ArrowLeft className="w-4.5 h-4.5 text-mist-050" />
           </button>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-0.5">
-              <CategoryBadge category={pin.category} size="sm" />
-              <Countdown expiresAt={pin.expires_at} />
+
+          {/* Columna de stats — como Posts/Users/Followers/Following del mockup */}
+          <div className="text-right space-y-2.5">
+            <div>
+              <p className="text-xl font-bold text-mist-050 leading-none">{memberCount}</p>
+              <p className="text-[11px] text-mist-300 mt-0.5">Miembros</p>
             </div>
-            <h1 className="text-base font-semibold text-zinc-900 truncate">{pin.title}</h1>
+            <div>
+              <p className="text-xl font-bold text-mist-050 leading-none">{spotsLeft > 0 ? spotsLeft : 0}</p>
+              <p className="text-[11px] text-mist-300 mt-0.5">Cupos libres</p>
+            </div>
+            <div>
+              <p className="text-xl font-bold text-mist-050 leading-none">{pin.max_members}</p>
+              <p className="text-[11px] text-mist-300 mt-0.5">Capacidad</p>
+            </div>
           </div>
         </div>
 
-        <div className="px-4 pb-3 space-y-2.5">
-          {pin.description && <p className="text-sm text-zinc-500">{pin.description}</p>}
-
-          <div className="flex items-center gap-4 text-xs text-zinc-500">
-            <div className="flex items-center gap-1">
-              <Users className="w-3.5 h-3.5" />
-              <span>{memberCount}/{pin.max_members}</span>
-              {spotsLeft > 0 && <span className="text-teal-600 font-medium">· {spotsLeft} libres</span>}
-              {spotsLeft === 0 && <span className="text-red-500 font-medium">· Lleno</span>}
-            </div>
-            {pin.venue_name && (
-              <div className="flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5" />
-                <span className="truncate max-w-[160px]">{pin.venue_name}</span>
-              </div>
-            )}
+        <div className="relative mt-8 max-w-[85%]">
+          <div className="flex items-center gap-2 mb-2">
+            <CategoryBadge category={pin.category} size="sm" />
+            <Countdown expiresAt={pin.expires_at} />
+            {pin.status === 'active' && <LiveBadge />}
           </div>
-
-          {/* Avatars clickeables → perfil */}
-          {activeMembers.length > 0 && (
-            <div className="flex -space-x-1.5">
-              {activeMembers.slice(0, 8).map(m => m.profile ? (
-                <button
-                  key={m.user_id}
-                  onClick={() => router.push(`/profile/${m.user_id}`)}
-                  className="ring-2 ring-white rounded-full hover:scale-110 transition-transform hover:z-10"
-                >
-                  <Avatar profile={m.profile} size="xs" showLocalBadge />
-                </button>
-              ) : null)}
-            </div>
+          <h1 className="text-[26px] font-bold text-mist-050 leading-tight">{pin.title}</h1>
+          {pin.description && (
+            <p className="text-sm text-mist-300 mt-2 line-clamp-2">{pin.description}</p>
           )}
-
-          {/* Actions */}
-          <div className="flex gap-2 flex-wrap">
-            {!isMember && spotsLeft > 0 && userId && (
-              <Button onClick={handleJoin} loading={joinPin.isPending} size="sm" className="flex-1">
-                Unirme al outloop
-              </Button>
-            )}
-            {isMember && !isCreator && (
-              <Button onClick={() => leavePin.mutate(id)} loading={leavePin.isPending} variant="ghost" size="sm">
-                Salir
-              </Button>
-            )}
-            {isMember && (
-              <Button onClick={() => setShowInvite(true)} variant="secondary" size="sm" className="gap-1.5">
-                <UserPlus className="w-3.5 h-3.5 text-teal-600" />
-                Invitar amigos
-              </Button>
-            )}
-            {isMember && memberCount >= 3 && (
-              <Button onClick={handleIcebreaker} loading={generatingIce} variant="secondary" size="sm" className="gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                Icebreaker IA
-              </Button>
-            )}
-            {spotsLeft === 0 && !isMember && (
-              <p className="text-sm text-zinc-400 py-2">El outloop está lleno 😕</p>
-            )}
-          </div>
-
-          {joinError && <p className="text-xs text-red-500">{joinError}</p>}
-          {iceError && <p className="text-xs text-red-500">{iceError}</p>}
         </div>
       </div>
 
-      {isMember && userId ? (
-        <div className="flex-1 overflow-hidden">
-          <GroupChat pinId={id} currentUserId={userId} />
+      {/* CTAs — Join amarillo / Invitar cian, como el mockup */}
+      <div className="flex-shrink-0 px-4 -mt-2 pb-3">
+        <div className="flex items-center gap-3">
+          {!isMember && spotsLeft > 0 && userId && (
+            <Button onClick={handleJoin} loading={joinPin.isPending} variant="accent" size="lg" className="flex-1">
+              Unirme al outloop
+            </Button>
+          )}
+          {isMember && (
+            <Button onClick={() => setShowInvite(true)} variant="accent" size="lg" className="flex-1 gap-1.5">
+              <UserPlus className="w-4 h-4" /> Invitar
+            </Button>
+          )}
+          {isMember && !isCreator && (
+            <Button onClick={() => leavePin.mutate(id)} loading={leavePin.isPending} variant="secondary" size="lg" className="flex-1">
+              Salir
+            </Button>
+          )}
+          {isMember && memberCount >= 3 && (
+            <Button onClick={handleIcebreaker} loading={generatingIce} variant="cyan" size="lg" className="flex-1 gap-1.5">
+              <Sparkles className="w-4 h-4" /> Icebreaker IA
+            </Button>
+          )}
+          {spotsLeft === 0 && !isMember && (
+            <p className="text-sm text-mist-500 py-2 flex-1 text-center">El outloop está lleno 😕</p>
+          )}
         </div>
-      ) : (
-        <div className="flex-1 flex items-center justify-center text-center p-8">
-          <div>
-            <p className="text-3xl mb-3">🔒</p>
-            <p className="text-sm font-medium text-zinc-600">Únete para ver el chat</p>
+        {joinError && <p className="text-xs text-live-500 mt-2">{joinError}</p>}
+        {iceError && <p className="text-xs text-live-500 mt-2">{iceError}</p>}
+        {pin.venue_name && (
+          <div className="flex items-center gap-1.5 text-xs text-mist-500 mt-3">
+            <MapPin className="w-3.5 h-3.5" />
+            <span className="truncate">{pin.venue_name}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Panel inferior — mismo patrón de tabs "Active Users / Event Post / Map" del mockup */}
+      <div className="flex-1 flex flex-col min-h-0 bg-ink-900 rounded-t-[28px] border-t border-ink-800">
+        <div className="flex-shrink-0 flex justify-center pt-3">
+          <div className="w-10 h-1 rounded-full bg-ink-700" />
+        </div>
+
+        <div className="flex-shrink-0 px-4 pt-3 pb-2 flex justify-center">
+          <div className="inline-flex items-center gap-1 bg-ink-800 rounded-full p-1">
+            <button
+              onClick={() => setTab('members')}
+              className={cn('flex items-center gap-1.5 text-xs font-semibold rounded-full px-4 py-2 transition-colors',
+                tab === 'members' ? 'bg-mist-050 text-ink-950' : 'text-mist-500')}
+            >
+              <Users className="w-3.5 h-3.5" /> Miembros ({memberCount})
+            </button>
+            <button
+              onClick={() => setTab('chat')}
+              className={cn('text-xs font-semibold rounded-full px-4 py-2 transition-colors',
+                tab === 'chat' ? 'bg-mist-050 text-ink-950' : 'text-mist-500')}
+            >
+              Chat
+            </button>
           </div>
         </div>
-      )}
+
+        {tab === 'members' && (
+          <div className="flex-1 overflow-y-auto px-4 pb-24 space-y-2">
+            {activeMembers.length === 0 && (
+              <p className="text-sm text-mist-500 text-center py-8">Todavía nadie se ha unido — ¡sé el primero!</p>
+            )}
+            {activeMembers.map(m => m.profile && (
+              <div key={m.user_id} className="flex items-center gap-3 bg-ink-800/60 rounded-2xl p-3">
+                <button onClick={() => router.push(`/profile/${m.user_id}`)}>
+                  <Avatar profile={m.profile} size="md" showLocalBadge />
+                </button>
+                <div className="flex-1 min-w-0">
+                  <button
+                    onClick={() => router.push(`/profile/${m.user_id}`)}
+                    className="text-sm font-semibold text-mist-050 hover:text-cyan-400 block text-left truncate"
+                  >
+                    {m.profile.display_name}
+                  </button>
+                  <p className="text-xs text-mist-500 mt-0.5">
+                    {m.user_id === pin.creator_id ? '✨ Creador' : (m.profile.is_local ? '🏠 Local' : '✈️ Visitante')}
+                  </p>
+                </div>
+                {m.user_id !== userId && (
+                  <Button
+                    onClick={() => router.push(`/friends/chat/${m.user_id}`)}
+                    variant="secondary" size="sm"
+                  >
+                    Mensaje
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === 'chat' && (
+          isMember && userId ? (
+            <div className="flex-1 overflow-hidden">
+              <GroupChat pinId={id} currentUserId={userId} />
+            </div>
+          ) : (
+            <div className="flex-1 flex items-center justify-center text-center p-8">
+              <div>
+                <p className="text-3xl mb-3">🔒</p>
+                <p className="text-sm font-medium text-mist-300">Únete para ver el chat</p>
+              </div>
+            </div>
+          )
+        )}
+      </div>
 
       {showInvite && (
         <InviteFriendsModal

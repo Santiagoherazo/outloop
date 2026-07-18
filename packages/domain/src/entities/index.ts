@@ -23,6 +23,9 @@ export interface UserProps {
   proUntil: Date | null
   goals: UserGoalValue[]
   onboardingCompleted: boolean
+  deactivated: boolean
+  deactivatedAt: Date | null
+  deactivationReason: string | null
   createdAt: Date
 }
 
@@ -47,11 +50,21 @@ export class User {
   get proUntil(): Date | null { return this.props.proUntil }
   get goals(): UserGoalValue[] { return this.props.goals }
   get onboardingCompleted(): boolean { return this.props.onboardingCompleted }
+  get deactivated(): boolean { return this.props.deactivated }
+  get deactivatedAt(): Date | null { return this.props.deactivatedAt }
+  get deactivationReason(): string | null { return this.props.deactivationReason }
   get createdAt(): Date { return this.props.createdAt }
 
   isPro(): boolean {
     if (!this.props.proUntil) return false
     return this.props.proUntil > new Date()
+  }
+
+  /** Cuenta desactivada (por el usuario o un admin): no se borra ningún dato,
+   * solo se oculta/inhabilita y queda registrado en el historial. Distinto de
+   * `banned`, que es una sanción por incumplir políticas. */
+  isActive(): boolean {
+    return !this.props.deactivated
   }
 
   needsOnboarding(): boolean {
@@ -148,6 +161,7 @@ export interface VenueProps {
   name: string
   category: string
   coordinates: Coordinates
+  city: string
   address: string | null
   neighborhood: string | null
   discountPct: number
@@ -173,6 +187,7 @@ export class Venue {
   get name(): string { return this.props.name }
   get category(): string { return this.props.category }
   get coordinates(): Coordinates { return this.props.coordinates }
+  get city(): string { return this.props.city }
   get address(): string | null { return this.props.address }
   get neighborhood(): string | null { return this.props.neighborhood }
   get discountPct(): number { return this.props.discountPct }

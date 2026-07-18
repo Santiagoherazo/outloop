@@ -19,7 +19,8 @@ const makeUser = (id = 'u1') =>
   User.create({
     id, username: null, displayName: 'Test', avatarUrl: null, bio: null,
     languages: [], interests: [], moodTags: [], isLocal: false, homeCountry: null,
-    verified: false, proUntil: null, goals: [], onboardingCompleted: false, createdAt: new Date(),
+    verified: false, proUntil: null, goals: [], onboardingCompleted: false,
+    deactivated: false, deactivatedAt: null, deactivationReason: null, createdAt: new Date(),
   })
 
 function makeRepo(overrides: Partial<IUserRepository> = {}): IUserRepository {
@@ -32,6 +33,10 @@ function makeRepo(overrides: Partial<IUserRepository> = {}): IUserRepository {
     list: vi.fn(),
     ban: vi.fn(),
     grantPro: vi.fn(),
+    revokePro: vi.fn(),
+    verify: vi.fn(),
+    deactivate: vi.fn(),
+    reactivate: vi.fn(),
     ...overrides,
   }
 }

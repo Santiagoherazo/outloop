@@ -82,8 +82,8 @@ export default function ReportsPage() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-zinc-900">Reportes</h1>
-          <p className="text-sm text-zinc-500 mt-0.5">
+          <h1 className="text-2xl font-bold text-mist-050">Reportes</h1>
+          <p className="text-sm text-mist-500 mt-0.5">
             {data?.total.toLocaleString('es-CO') ?? '—'} reportes en total
           </p>
         </div>
@@ -94,8 +94,8 @@ export default function ReportsPage() {
               onClick={() => { setStatus(value); setPage(1) }}
               className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
                 status === value
-                  ? 'bg-teal-600 text-white'
-                  : 'bg-white border border-zinc-200 text-zinc-600 hover:border-teal-400'
+                  ? 'bg-brand-500 text-white'
+                  : 'bg-ink-900 border border-ink-700 text-mist-300 hover:border-brand-400'
               }`}
             >
               {label}
@@ -105,7 +105,7 @@ export default function ReportsPage() {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-zinc-100 overflow-hidden">
+      <div className="bg-ink-900 rounded-2xl border border-ink-800 overflow-hidden">
         {isLoading ? (
           <div className="py-20"><Spinner /></div>
         ) : !data?.data.length ? (
@@ -117,17 +117,17 @@ export default function ReportsPage() {
         ) : (
           <table className="w-full">
             <thead>
-              <tr className="border-b border-zinc-100">
+              <tr className="border-b border-ink-800">
                 {['Reportado por', 'Usuario reportado', 'Razón', 'Estado', 'Fecha', 'Acciones'].map((h) => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-zinc-500 uppercase tracking-wide">
+                  <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-mist-500 uppercase tracking-wide">
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-50">
+            <tbody className="divide-y divide-ink-800">
               {data.data.map((report) => (
-                <tr key={report.id} className="hover:bg-zinc-50 transition-colors">
+                <tr key={report.id} className="hover:bg-ink-950 transition-colors">
                   {/* Reporter */}
                   <td className="px-4 py-3">
                     {report.reporter ? (
@@ -137,9 +137,9 @@ export default function ReportsPage() {
                           displayName={report.reporter.display_name}
                           size="xs"
                         />
-                        <span className="text-sm text-zinc-700">{report.reporter.display_name}</span>
+                        <span className="text-sm text-mist-300">{report.reporter.display_name}</span>
                       </div>
-                    ) : <span className="text-xs text-zinc-400">—</span>}
+                    ) : <span className="text-xs text-mist-500">—</span>}
                   </td>
 
                   {/* Target */}
@@ -151,16 +151,16 @@ export default function ReportsPage() {
                           displayName={report.target.display_name}
                           size="xs"
                         />
-                        <span className="text-sm font-medium text-zinc-900">{report.target.display_name}</span>
+                        <span className="text-sm font-medium text-mist-050">{report.target.display_name}</span>
                       </div>
-                    ) : <span className="text-xs text-zinc-400">—</span>}
+                    ) : <span className="text-xs text-mist-500">—</span>}
                   </td>
 
                   {/* Reason */}
                   <td className="px-4 py-3 max-w-[200px]">
-                    <p className="text-sm text-zinc-800 font-medium truncate">{report.reason}</p>
+                    <p className="text-sm text-mist-050 font-medium truncate">{report.reason}</p>
                     {report.details && (
-                      <p className="text-xs text-zinc-400 truncate mt-0.5">{report.details}</p>
+                      <p className="text-xs text-mist-500 truncate mt-0.5">{report.details}</p>
                     )}
                   </td>
 
@@ -175,7 +175,7 @@ export default function ReportsPage() {
 
                   {/* Date */}
                   <td className="px-4 py-3">
-                    <p className="text-xs text-zinc-400">
+                    <p className="text-xs text-mist-500">
                       {new Date(report.created_at).toLocaleDateString('es-CO', {
                         day: '2-digit', month: 'short', year: 'numeric',
                       })}
@@ -189,14 +189,14 @@ export default function ReportsPage() {
                         <button
                           onClick={() => updateStatus.mutate({ id: report.id, newStatus: 'reviewed' })}
                           title="Marcar como revisado"
-                          className="p-1.5 rounded-lg text-zinc-400 hover:text-teal-600 hover:bg-teal-50 transition-colors"
+                          className="p-1.5 rounded-lg text-mist-500 hover:text-brand-400 hover:bg-brand-500/10 transition-colors"
                         >
                           <CheckCircle className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => updateStatus.mutate({ id: report.id, newStatus: 'dismissed' })}
                           title="Descartar reporte"
-                          className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors"
+                          className="p-1.5 rounded-lg text-mist-500 hover:text-mist-300 hover:bg-ink-800 transition-colors"
                         >
                           <XCircle className="w-4 h-4" />
                         </button>
@@ -213,7 +213,7 @@ export default function ReportsPage() {
       {/* Pagination */}
       {totalPages > 1 && (
         <div className="flex items-center justify-between">
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-mist-500">
             Página {page} de {totalPages} · {data?.total} reportes
           </p>
           <div className="flex gap-2">

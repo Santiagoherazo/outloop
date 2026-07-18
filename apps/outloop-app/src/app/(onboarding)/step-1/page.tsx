@@ -50,46 +50,46 @@ export default function Step1() {
       {/* Header */}
       <div className="text-center mb-8">
         <div className="text-5xl mb-3">📍</div>
-        <h1 className="text-2xl font-bold text-zinc-900">Bienvenido a Outloop</h1>
-        <p className="text-sm text-zinc-500 mt-1">Cuéntanos quién eres — solo toma 2 minutos</p>
+        <h1 className="text-2xl font-bold text-mist-050">Bienvenido a Outloop</h1>
+        <p className="text-sm text-mist-500 mt-1">Cuéntanos quién eres — solo toma 2 minutos</p>
       </div>
 
       {/* Progress */}
       <div className="flex gap-1.5 mb-8">
         {[1, 2, 3, 4].map((n) => (
-          <div key={n} className={`h-1 flex-1 rounded-full ${n === 1 ? 'bg-teal-500' : 'bg-zinc-200'}`} />
+          <div key={n} className={`h-1 flex-1 rounded-full ${n === 1 ? 'bg-accent-500' : 'bg-ink-700'}`} />
         ))}
       </div>
 
       <div className="space-y-5">
         <div>
-          <label className="block text-sm font-semibold text-zinc-700 mb-1.5">¿Cómo te llamas?</label>
+          <label className="block text-sm font-semibold text-mist-300 mb-1.5">¿Cómo te llamas?</label>
           <input
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Tu nombre o apodo"
-            className="w-full h-12 px-4 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+            className="w-full h-12 px-4 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500"
           />
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-zinc-700 mb-1.5">Elige tu username</label>
+          <label className="block text-sm font-semibold text-mist-300 mb-1.5">Elige tu username</label>
           <div className="relative">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 text-sm">@</span>
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-mist-500 text-sm">@</span>
             <input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="santi_dev"
-              className="w-full h-12 pl-7 pr-4 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full h-12 pl-7 pr-4 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500"
             />
           </div>
           {usernameClean && usernameClean !== username && (
-            <p className="text-xs text-zinc-400 mt-1">Se guardará como @{usernameClean}</p>
+            <p className="text-xs text-mist-500 mt-1">Se guardará como @{usernameClean}</p>
           )}
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-zinc-700 mb-2">¿Eres local o visitante en Medellín?</label>
+          <label className="block text-sm font-semibold text-mist-300 mb-2">¿Eres local o visitante en Medellín?</label>
           <div className="grid grid-cols-2 gap-3">
             {[
               { value: true, emoji: '🏠', label: 'Local', desc: 'Vivo aquí' },
@@ -100,13 +100,13 @@ export default function Step1() {
                 onClick={() => setIsLocal(opt.value)}
                 className={`p-4 rounded-2xl border-2 text-left transition-all ${
                   isLocal === opt.value
-                    ? 'border-teal-500 bg-teal-50'
-                    : 'border-zinc-100 hover:border-zinc-300 bg-white'
+                    ? 'border-brand-500 bg-brand-500/10'
+                    : 'border-ink-700 hover:border-mist-500 bg-ink-900'
                 }`}
               >
                 <div className="text-2xl mb-1">{opt.emoji}</div>
-                <div className="text-sm font-semibold text-zinc-800">{opt.label}</div>
-                <div className="text-xs text-zinc-400">{opt.desc}</div>
+                <div className="text-sm font-semibold text-mist-050">{opt.label}</div>
+                <div className="text-xs text-mist-500">{opt.desc}</div>
               </button>
             ))}
           </div>
@@ -114,11 +114,11 @@ export default function Step1() {
 
         {isLocal === false && (
           <div>
-            <label className="block text-sm font-semibold text-zinc-700 mb-1.5">¿De dónde vienes?</label>
+            <label className="block text-sm font-semibold text-mist-300 mb-1.5">¿De dónde vienes?</label>
             <select
               value={homeCountry}
               onChange={(e) => setHomeCountry(e.target.value)}
-              className="w-full h-12 px-4 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 bg-white"
+              className="w-full h-12 px-4 rounded-xl border border-ink-700 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 bg-ink-900"
             >
               <option value="">Selecciona tu país</option>
               {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -126,9 +126,9 @@ export default function Step1() {
           </div>
         )}
 
-        {error && <p className="text-xs text-red-500">{error}</p>}
+        {error && <p className="text-xs text-live-500">{error}</p>}
 
-        <Button onClick={handleNext} size="lg" fullWidth className="gap-2 mt-2">
+        <Button onClick={handleNext} size="lg" variant="accent" fullWidth className="gap-2 mt-2">
           Continuar <ArrowRight className="w-4 h-4" />
         </Button>
       </div>

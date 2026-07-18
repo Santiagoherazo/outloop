@@ -35,13 +35,13 @@ describe('Button', () => {
   it('applies primary variant classes by default', () => {
     render(<Button>Primary</Button>)
     const btn = screen.getByRole('button')
-    expect(btn.className).toContain('bg-teal-600')
+    expect(btn.className).toContain('bg-brand-500')
   })
 
   it('applies danger variant classes', () => {
     render(<Button variant="danger">Delete</Button>)
     const btn = screen.getByRole('button')
-    expect(btn.className).toContain('bg-red-500')
+    expect(btn.className).toContain('bg-live-500')
   })
 
   it('applies fullWidth class', () => {

@@ -3,10 +3,26 @@ import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
+/**
+ * `next` viene de un query param controlado por quien arma la URL de login,
+ * y se usa para construir el redirect final tras el login. Con la
+ * concatenación de string de abajo (`${origin}${redirectTo}`) un valor como
+ * `//evil.com` no cambia de host hoy — pero validamos explícitamente que sea
+ * un path interno en vez de depender solo de ese detalle de implementación
+ * como única defensa contra un open redirect.
+ */
+function sanitizeNext(next: string | null, fallback: string): string {
+  if (!next) return fallback
+  if (!next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) {
+    return fallback
+  }
+  return next
+}
+
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/map'
+  const next = sanitizeNext(searchParams.get('next'), '/map')
 
   if (!code) {
     return NextResponse.redirect(`${origin}/login?error=no_code`)

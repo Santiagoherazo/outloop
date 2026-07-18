@@ -8,7 +8,13 @@ const ONBOARDING_ROUTES = ['/step-1', '/step-2', '/step-3', '/step-4']
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  const isProtected = PROTECTED.some((p) => pathname.startsWith(p))
+  // Treat the root path as protected so the redirect happens here instead of
+  // inside the Home page component render (avoids a Next.js/Turbopack dev bug:
+  // "Failed to execute 'measure' on 'Performance' ... cannot have a negative
+  // time stamp" — https://github.com/vercel/next.js/issues/86060 — triggered
+  // by page components that call redirect() with no other render output).
+  const isRoot = pathname === '/'
+  const isProtected = isRoot || PROTECTED.some((p) => pathname.startsWith(p))
   const isAuthRoute = AUTH_ROUTES.some((p) => pathname.startsWith(p))
   const isOnboarding = ONBOARDING_ROUTES.some((p) => pathname.startsWith(p))
 
@@ -56,6 +62,10 @@ export async function proxy(request: NextRequest) {
 
       if (!profile?.onboarding_completed) {
         return NextResponse.redirect(new URL('/step-1', request.url))
+      }
+
+      if (isRoot) {
+        return NextResponse.redirect(new URL('/map', request.url))
       }
     }
 

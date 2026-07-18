@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { Providers } from './providers'
 import { ApkBanner } from '@/components/ui/ApkBanner'
+import { UpdateGate } from '@/shared/components/UpdateGate'
 
 export const metadata: Metadata = {
   other: {
@@ -25,14 +26,16 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#1D9E75',
+  themeColor: '#070c12',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es">
       <body>
-        <Providers>{children}</Providers>
+        <Providers>
+          <UpdateGate>{children}</UpdateGate>
+        </Providers>
         <ApkBanner />
       </body>
     </html>

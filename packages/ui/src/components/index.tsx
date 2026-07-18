@@ -16,10 +16,10 @@ export function Avatar({ src, displayName, size = 'md', className, showLocalBadg
   const initials = displayName.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)
   return (
     <div className={cn('relative inline-flex shrink-0', className)}>
-      <div className={cn('rounded-full overflow-hidden bg-teal-100 flex items-center justify-center', avatarSizes[size])}>
+      <div className={cn('rounded-full overflow-hidden bg-ink-800 ring-1 ring-ink-700 flex items-center justify-center', avatarSizes[size])}>
         {src
           ? <img src={src} alt={displayName} className="w-full h-full object-cover" />
-          : <span className="font-semibold text-teal-700">{initials}</span>
+          : <span className="font-semibold text-brand-400">{initials}</span>
         }
       </div>
       {showLocalBadge && (
@@ -37,11 +37,11 @@ interface BadgeProps {
 }
 
 const badgeVariants = {
-  default: 'bg-zinc-100 text-zinc-700',
-  success: 'bg-teal-100 text-teal-700',
-  warning: 'bg-amber-100 text-amber-700',
-  danger: 'bg-red-100 text-red-700',
-  info: 'bg-blue-100 text-blue-700',
+  default: 'bg-ink-800 text-mist-300',
+  success: 'bg-brand-500/15 text-brand-400',
+  warning: 'bg-amber-400/15 text-amber-400',
+  danger: 'bg-live-500/15 text-live-500',
+  info: 'bg-sky-400/15 text-sky-400',
 }
 
 export function Badge({ children, variant = 'default', size = 'sm', className }: BadgeProps) {
@@ -70,13 +70,13 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="space-y-1.5">
         {label && (
-          <label htmlFor={inputId} className="block text-sm font-medium text-zinc-700">
+          <label htmlFor={inputId} className="block text-sm font-medium text-mist-300">
             {label}
           </label>
         )}
         <div className="relative">
           {leftIcon && (
-            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none">
+            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-mist-500 pointer-events-none">
               {leftIcon}
             </div>
           )}
@@ -84,19 +84,19 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             ref={ref}
             id={inputId}
             className={cn(
-              'w-full h-11 rounded-xl border bg-white px-3.5 py-2.5 text-sm',
-              'border-zinc-200 placeholder-zinc-400 text-zinc-900',
-              'focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent',
-              'disabled:bg-zinc-50 disabled:text-zinc-400',
-              error && 'border-red-400 focus:ring-red-400',
+              'w-full h-11 rounded-xl border bg-ink-800 px-3.5 py-2.5 text-sm',
+              'border-ink-700 placeholder-mist-500 text-mist-050',
+              'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent',
+              'disabled:bg-ink-900 disabled:text-mist-500',
+              error && 'border-live-500 focus:ring-live-500',
               leftIcon && 'pl-9',
               className
             )}
             {...props}
           />
         </div>
-        {error && <p className="text-xs text-red-500">{error}</p>}
-        {hint && !error && <p className="text-xs text-zinc-400">{hint}</p>}
+        {error && <p className="text-xs text-live-500">{error}</p>}
+        {hint && !error && <p className="text-xs text-mist-500">{hint}</p>}
       </div>
     )
   }
@@ -107,7 +107,7 @@ export function Spinner({ size = 'md', className }: { size?: 'sm' | 'md' | 'lg';
   const s = { sm: 'w-4 h-4 border-2', md: 'w-7 h-7 border-2', lg: 'w-10 h-10 border-[3px]' }
   return (
     <div className={cn('flex justify-center items-center', className)}>
-      <div className={cn('rounded-full border-teal-500 border-t-transparent animate-spin', s[size])} />
+      <div className={cn('rounded-full border-brand-500 border-t-transparent animate-spin', s[size])} />
     </div>
   )
 }
@@ -123,8 +123,8 @@ export function EmptyState({ icon, title, description, action }: EmptyStateProps
   return (
     <div className="text-center py-14 px-6">
       <p className="text-5xl mb-3" role="img">{icon}</p>
-      <p className="text-sm font-semibold text-zinc-700">{title}</p>
-      {description && <p className="text-xs text-zinc-400 mt-1 max-w-xs mx-auto">{description}</p>}
+      <p className="text-sm font-semibold text-mist-050">{title}</p>
+      {description && <p className="text-xs text-mist-500 mt-1 max-w-xs mx-auto">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   )
@@ -142,16 +142,16 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
       <div className={cn(
-        'relative bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl',
+        'relative bg-ink-900 ring-1 ring-ink-700 w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl',
         'max-h-[90vh] overflow-y-auto',
         className
       )}>
         {title && (
           <div className="flex items-center justify-between px-6 pt-6 pb-2">
-            <h2 className="text-base font-semibold text-zinc-900">{title}</h2>
-            <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-zinc-100 text-zinc-500">
+            <h2 className="text-base font-semibold text-mist-050">{title}</h2>
+            <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-ink-800 text-mist-500">
               ✕
             </button>
           </div>
@@ -188,9 +188,9 @@ export function Countdown({ expiresAt, className }: CountdownProps) {
   return (
     <span className={cn(
       'text-xs font-medium',
-      urgency === 'critical' && 'text-red-500',
-      urgency === 'warning' && 'text-amber-500',
-      urgency === 'normal' && 'text-zinc-400',
+      urgency === 'critical' && 'text-live-500',
+      urgency === 'warning' && 'text-amber-400',
+      urgency === 'normal' && 'text-mist-500',
       className
     )}>
       ⏱ {label}

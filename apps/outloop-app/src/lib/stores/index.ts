@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import { Profile, PinCategory } from '@/types'
 
 interface AuthState {
@@ -36,3 +37,47 @@ export const useMapStore = create<MapState>((set) => ({
   newPinCoords: null,
   setNewPinCoords: (coords) => set({ newPinCoords: coords }),
 }))
+
+interface PendingCity {
+  key: string
+  name: string
+}
+
+interface CityState {
+  /** Ciudad cuya data (pins/venues) está cargada ahora mismo. Persiste entre sesiones. */
+  activeCityKey: string
+  setActiveCityKey: (key: string) => void
+  /** Ciudad distinta detectada por GPS, esperando que el usuario confirme sí/no. */
+  pendingCity: PendingCity | null
+  setPendingCity: (city: PendingCity | null) => void
+  /** Última ciudad que el usuario rechazó cambiar + cuándo, para no volver a preguntar de inmediato. */
+  dismissedCityKey: string | null
+  dismissedAt: number | null
+  dismissCity: (key: string) => void
+}
+
+const DISMISS_COOLDOWN_MS = 6 * 60 * 60 * 1000 // 6h — vuelve a preguntar si sigue ahí después de eso
+
+export const useCityStore = create<CityState>()(
+  persist(
+    (set) => ({
+      activeCityKey: 'medellin',
+      setActiveCityKey: (key) => set({ activeCityKey: key, pendingCity: null }),
+      pendingCity: null,
+      setPendingCity: (city) => set({ pendingCity: city }),
+      dismissedCityKey: null,
+      dismissedAt: null,
+      dismissCity: (key) => set({ dismissedCityKey: key, dismissedAt: Date.now(), pendingCity: null }),
+    }),
+    {
+      name: 'outloop-city',
+      partialize: (s) => ({
+        activeCityKey: s.activeCityKey,
+        dismissedCityKey: s.dismissedCityKey,
+        dismissedAt: s.dismissedAt,
+      }),
+    }
+  )
+)
+
+export { DISMISS_COOLDOWN_MS }

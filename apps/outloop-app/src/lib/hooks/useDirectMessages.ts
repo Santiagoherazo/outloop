@@ -157,17 +157,27 @@ export function useSendDirectMessage() {
   })
 }
 
+const MAX_DM_MEDIA_BYTES = 15 * 1024 * 1024 // 15MB
+const ALLOWED_DM_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'audio/webm', 'audio/mp4', 'audio/mpeg']
+
 export function useUploadDmMedia() {
   const [progress, setProgress] = useState(0)
   const [uploading, setUploading] = useState(false)
 
-  const upload = useCallback(async (file: File): Promise<{ url: string; type: 'image' | 'video' | 'audio' }> => {
+  const upload = useCallback(async (file: File, senderId: string): Promise<{ url: string; type: 'image' | 'video' | 'audio' }> => {
+    if (!ALLOWED_DM_TYPES.includes(file.type)) {
+      throw new Error('Formato no soportado.')
+    }
+    if (file.size > MAX_DM_MEDIA_BYTES) {
+      throw new Error(`El archivo es muy pesado (máx. ${Math.round(MAX_DM_MEDIA_BYTES / 1024 / 1024)}MB).`)
+    }
+
     const supabase = createClient()
     setUploading(true)
     setProgress(0)
 
     const ext = file.name.split('.').pop() ?? 'bin'
-    const path = `dm/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
+    const path = `dm/${senderId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
     const type = file.type.startsWith('video') ? 'video'
       : file.type.startsWith('audio') ? 'audio'
       : 'image'

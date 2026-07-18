@@ -1,15 +1,18 @@
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ListUsers, BanUser, GrantPro, VerifyUser } from '../index'
+import { describe, it, expect, vi } from 'vitest'
+import { ListUsers, BanUser, GrantPro, RevokePro, VerifyUser, DeactivateUser, ReactivateUser } from '../index'
 import { User, NotFoundError, ValidationError } from '@outloop/domain'
 import type { IUserRepository } from '@outloop/domain'
 
-const makeUser = (id = 'u1') =>
+const makeUser = (overrides: Record<string, unknown> = {}) =>
   User.create({
-    id, username: 'test', displayName: 'Test User', avatarUrl: null,
+    id: 'u1', username: 'test', displayName: 'Test User', avatarUrl: null,
     bio: null, languages: ['es'], interests: ['tech'], moodTags: [],
     isLocal: true, homeCountry: 'Colombia', verified: false,
-    proUntil: null, goals: [], onboardingCompleted: false, createdAt: new Date(),
+    proUntil: null, goals: [], onboardingCompleted: false,
+    deactivated: false, deactivatedAt: null, deactivationReason: null,
+    createdAt: new Date(),
+    ...overrides,
   })
 
 function makeRepo(overrides: Partial<IUserRepository> = {}): IUserRepository {
@@ -22,6 +25,10 @@ function makeRepo(overrides: Partial<IUserRepository> = {}): IUserRepository {
     list: vi.fn().mockResolvedValue({ data: [makeUser()], total: 1, page: 1, limit: 25, hasMore: false }),
     ban: vi.fn().mockResolvedValue(undefined),
     grantPro: vi.fn().mockResolvedValue(undefined),
+    revokePro: vi.fn().mockResolvedValue(undefined),
+    verify: vi.fn().mockResolvedValue(undefined),
+    deactivate: vi.fn().mockResolvedValue(undefined),
+    reactivate: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   }
 }
@@ -67,11 +74,11 @@ describe('BanUser', () => {
     await expect(useCase.execute('missing', 'spam behavior')).rejects.toThrow(NotFoundError)
   })
 
-  it('calls ban with trimmed reason', async () => {
+  it('calls ban with trimmed reason and actor', async () => {
     const repo = makeRepo()
     const useCase = new BanUser(repo)
-    await useCase.execute('u1', '  spam content  ')
-    expect(repo.ban).toHaveBeenCalledWith('u1', 'spam content')
+    await useCase.execute('u1', '  spam content  ', 'admin-1')
+    expect(repo.ban).toHaveBeenCalledWith('u1', 'spam content', 'admin-1')
   })
 })
 
@@ -92,11 +99,34 @@ describe('GrantPro', () => {
   it('grants pro with correct future date', async () => {
     const repo = makeRepo()
     const useCase = new GrantPro(repo)
-    await useCase.execute('u1', 30)
+    await useCase.execute('u1', 30, 'admin-1')
     expect(repo.grantPro).toHaveBeenCalledTimes(1)
-    const [, untilDate] = (repo.grantPro as any).mock.calls[0]
+    const [, untilDate, actorId] = (repo.grantPro as any).mock.calls[0]
     expect(untilDate).toBeInstanceOf(Date)
     expect(untilDate.getTime()).toBeGreaterThan(Date.now())
+    expect(actorId).toBe('admin-1')
+  })
+})
+
+describe('RevokePro', () => {
+  it('throws NotFoundError when user missing', async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(null) })
+    const useCase = new RevokePro(repo)
+    await expect(useCase.execute('missing')).rejects.toThrow(NotFoundError)
+  })
+
+  it('throws ValidationError when user has no active pro', async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(makeUser({ proUntil: null })) })
+    const useCase = new RevokePro(repo)
+    await expect(useCase.execute('u1')).rejects.toThrow(ValidationError)
+  })
+
+  it('revokes pro for an active pro user', async () => {
+    const future = new Date(Date.now() + 86400000)
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(makeUser({ proUntil: future })) })
+    const useCase = new RevokePro(repo)
+    await useCase.execute('u1', 'admin-1')
+    expect(repo.revokePro).toHaveBeenCalledWith('u1', 'admin-1')
   })
 })
 
@@ -107,10 +137,60 @@ describe('VerifyUser', () => {
     await expect(useCase.execute('missing')).rejects.toThrow(NotFoundError)
   })
 
-  it('marks onboarding completed', async () => {
+  it('marks the user as verified, not onboarding', async () => {
     const repo = makeRepo()
     const useCase = new VerifyUser(repo)
-    await useCase.execute('u1')
-    expect(repo.update).toHaveBeenCalledWith('u1', { onboardingCompleted: true })
+    await useCase.execute('u1', 'admin-1')
+    expect(repo.verify).toHaveBeenCalledWith('u1', 'admin-1')
+    expect(repo.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('DeactivateUser', () => {
+  it('throws NotFoundError for missing user', async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(null) })
+    const useCase = new DeactivateUser(repo)
+    await expect(useCase.execute('missing', null)).rejects.toThrow(NotFoundError)
+  })
+
+  it('throws ValidationError if already deactivated', async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(makeUser({ deactivated: true })) })
+    const useCase = new DeactivateUser(repo)
+    await expect(useCase.execute('u1', null)).rejects.toThrow(ValidationError)
+  })
+
+  it('deactivates with a trimmed reason', async () => {
+    const repo = makeRepo()
+    const useCase = new DeactivateUser(repo)
+    await useCase.execute('u1', '  se fue del país  ', 'admin-1')
+    expect(repo.deactivate).toHaveBeenCalledWith('u1', 'se fue del país', 'admin-1')
+  })
+
+  it('allows a null reason', async () => {
+    const repo = makeRepo()
+    const useCase = new DeactivateUser(repo)
+    await useCase.execute('u1', null, 'admin-1')
+    expect(repo.deactivate).toHaveBeenCalledWith('u1', null, 'admin-1')
+  })
+})
+
+describe('ReactivateUser', () => {
+  it('throws NotFoundError for missing user', async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(null) })
+    const useCase = new ReactivateUser(repo)
+    await expect(useCase.execute('missing')).rejects.toThrow(NotFoundError)
+  })
+
+  it('throws ValidationError if not deactivated', async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(makeUser({ deactivated: false })) })
+    const useCase = new ReactivateUser(repo)
+    await expect(useCase.execute('u1')).rejects.toThrow(ValidationError)
+  })
+
+  it('reactivates a deactivated user', async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(makeUser({ deactivated: true })) })
+    const useCase = new ReactivateUser(repo)
+    await useCase.execute('u1', 'admin-1')
+    expect(repo.reactivate).toHaveBeenCalledWith('u1', 'admin-1')
   })
 })

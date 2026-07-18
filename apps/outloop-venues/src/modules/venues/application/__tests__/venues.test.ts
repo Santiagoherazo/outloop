@@ -8,6 +8,7 @@ const makeVenue = (id = 'v1') =>
   Venue.create({
     id, name: 'Pergamino', category: 'cafe',
     coordinates: Coordinates.create(6.2088, -75.5676),
+    city: 'medellin',
     address: 'Av. El Poblado #40B-18', neighborhood: 'El Poblado',
     discountPct: 10, partnerTier: 'basic', active: false,
     photoUrls: [], hours: '8am - 8pm', description: 'Café artesanal',

@@ -1,63 +1,23 @@
 -- ══════════════════════════════════════════════════════════════════
--- OUTLOOP — Reset completo + reinstalación v2
--- ⚠️  ELIMINA todos los datos. Solo para desarrollo / staging.
--- Mete este script completo y corre todo de una vez.
+-- OUTLOOP — Reset / actualización para producción
+-- Aplica el esquema más reciente sobre una base de datos EXISTENTE sin
+-- borrar tablas ni datos: usa el mismo cuerpo que setup.sql, pero cada
+-- pieza no-idempotente por naturaleza (políticas RLS, la suscripción a
+-- Realtime, los cron jobs) queda envuelta para poder re-ejecutar este
+-- archivo las veces que haga falta sin reinstalar desde cero.
+-- Para una base de datos nueva/vacía, usa setup.sql en su lugar.
 -- ══════════════════════════════════════════════════════════════════
 
--- ─── 1. Cron jobs ─────────────────────────────────────────────────
-do $$ begin perform cron.unschedule('expire-pins');              exception when others then null; end $$;
-do $$ begin perform cron.unschedule('expire-ephemeral-content'); exception when others then null; end $$;
-
--- ─── 2. Realtime — sacar tablas (IF EXISTS no existe para esto) ───
-do $$ begin alter publication supabase_realtime drop table public.stories;           exception when others then null; end $$;
-do $$ begin alter publication supabase_realtime drop table public.friend_locations;  exception when others then null; end $$;
-do $$ begin alter publication supabase_realtime drop table public.direct_messages;   exception when others then null; end $$;
-do $$ begin alter publication supabase_realtime drop table public.pin_invites;       exception when others then null; end $$;
-do $$ begin alter publication supabase_realtime drop table public.friendships;       exception when others then null; end $$;
-do $$ begin alter publication supabase_realtime drop table public.pin_members;       exception when others then null; end $$;
-do $$ begin alter publication supabase_realtime drop table public.pins;              exception when others then null; end $$;
-do $$ begin alter publication supabase_realtime drop table public.pin_messages;      exception when others then null; end $$;
-
--- ─── 3. Triggers (envueltos en DO para tolerar tabla inexistente) ─
-do $$ begin drop trigger if exists on_auth_user_created on auth.users;       exception when others then null; end $$;
-do $$ begin drop trigger if exists after_member_join    on public.pin_members;  exception when others then null; end $$;
-do $$ begin drop trigger if exists on_story_view        on public.story_views;  exception when others then null; end $$;
-do $$ begin drop trigger if exists protect_profile_admin_columns_trigger on public.profiles; exception when others then null; end $$;
-
--- ─── 4. Funciones ─────────────────────────────────────────────────
-drop function if exists public.handle_new_user()            cascade;
-drop function if exists public.check_pin_capacity()         cascade;
-drop function if exists public.handle_story_view()          cascade;
-drop function if exists public.is_admin(uuid)               cascade;
-drop function if exists public.protect_profile_admin_columns() cascade;
-
--- ─── 5. Tablas en orden inverso de dependencias ───────────────────
-drop table if exists public.reports          cascade;
-drop table if exists public.admin_users      cascade;
-drop table if exists public.story_views      cascade;
-drop table if exists public.stories          cascade;
-drop table if exists public.friend_locations cascade;
-drop table if exists public.direct_messages  cascade;
-drop table if exists public.pin_invites      cascade;
-drop table if exists public.friendships      cascade;
-drop table if exists public.icebreakers      cascade;
-drop table if exists public.pin_messages     cascade;
-drop table if exists public.pin_members      cascade;
-drop table if exists public.pins             cascade;
-drop table if exists public.venues           cascade;
-drop table if exists public.profiles         cascade;
-
--- ══════════════════════════════════════════════════════════════════
--- REINSTALACIÓN COMPLETA
--- ══════════════════════════════════════════════════════════════════
-
--- ─── Extensions ───────────────────────────────────────────────────
+-- ─── 1. Extensions ────────────────────────────────────────────────
 create extension if not exists "uuid-ossp";
 create extension if not exists pg_cron;
 
--- ─── Tablas ───────────────────────────────────────────────────────
+-- ══════════════════════════════════════════════════════════════════
+-- 2. TABLAS (orden: sin dependencias primero)
+-- ══════════════════════════════════════════════════════════════════
 
-create table public.profiles (
+-- profiles
+create table if not exists public.profiles (
   id                   uuid references auth.users(id) on delete cascade primary key,
   username             text unique,
   display_name         text not null default '',
@@ -75,31 +35,66 @@ create table public.profiles (
   banned               boolean     default false,
   ban_reason           text,
   banned_at            timestamptz,
+  deactivated          boolean     not null default false,
+  deactivated_at       timestamptz,
+  deactivation_reason  text,
   created_at           timestamptz default now()
 );
 
-create table public.venues (
+-- `deactivated*` se agregaron después del setup inicial — en bases ya
+-- existentes el `create table if not exists` de arriba no las crea.
+alter table public.profiles add column if not exists deactivated boolean not null default false;
+alter table public.profiles add column if not exists deactivated_at timestamptz;
+alter table public.profiles add column if not exists deactivation_reason text;
+
+-- venues
+create table if not exists public.venues (
   id            uuid primary key default uuid_generate_v4(),
-  name          text not null,
-  category      text not null default 'cafe',
+  name          text not null check (length(name) between 1 and 100),
+  category      text not null default 'cafe'
+                  check (category in ('cafe','bar','restaurant','coworking','arte','deporte')),
   lat           double precision not null,
   lng           double precision not null,
-  address       text,
+  address       text check (address is null or length(address) <= 200),
   neighborhood  text,
   discount_pct  integer     default 10,
   partner_tier  text        default 'basic' check (partner_tier in ('basic','premium')),
   active        boolean     default false,
   photo_urls    text[]      default '{}',
-  hours         text,
-  description   text,
+  hours         text check (hours is null or length(hours) <= 100),
+  description   text check (description is null or length(description) <= 800),
   created_at    timestamptz default now()
 );
 
-create table public.pins (
+-- El check de `category` se agregó después del setup inicial — en
+-- bases ya existentes el `create table if not exists` de arriba no
+-- lo aplica, así que se retrofitea acá.
+alter table public.venues drop constraint if exists venues_category_check;
+alter table public.venues add constraint venues_category_check
+  check (category in ('cafe','bar','restaurant','coworking','arte','deporte'));
+
+-- Límites de longitud (retrofit, mismo motivo que arriba). Sin esto,
+-- `venues.*` era uno de los vectores del XSS almacenado corregido en
+-- MapView.tsx, además de higiene de input general.
+alter table public.venues drop constraint if exists venues_name_check;
+alter table public.venues add constraint venues_name_check
+  check (length(name) between 1 and 100);
+alter table public.venues drop constraint if exists venues_address_check;
+alter table public.venues add constraint venues_address_check
+  check (address is null or length(address) <= 200);
+alter table public.venues drop constraint if exists venues_hours_check;
+alter table public.venues add constraint venues_hours_check
+  check (hours is null or length(hours) <= 100);
+alter table public.venues drop constraint if exists venues_description_check;
+alter table public.venues add constraint venues_description_check
+  check (description is null or length(description) <= 800);
+
+-- pins
+create table if not exists public.pins (
   id             uuid primary key default uuid_generate_v4(),
   creator_id     uuid references public.profiles(id) on delete cascade not null,
-  title          text not null,
-  description    text,
+  title          text not null check (length(title) between 1 and 80),
+  description    text check (description is null or length(description) <= 500),
   category       text not null check (category in ('tech','arte','naturaleza','social','food','nuevos_comienzos')),
   lat            double precision not null,
   lng            double precision not null,
@@ -108,15 +103,28 @@ create table public.pins (
   max_members    integer     not null default 6 check (max_members between 2 and 12),
   expires_at     timestamptz not null,
   status         text        not null default 'active' check (status in ('active','full','expired','cancelled')),
-  meeting_point  text,
+  meeting_point  text check (meeting_point is null or length(meeting_point) <= 200),
   created_at     timestamptz default now()
 );
-create index pins_status_expires on public.pins(status, expires_at);
-create index pins_category       on public.pins(category);
-create index pins_creator        on public.pins(creator_id);
-create index pins_location       on public.pins(lat, lng);
 
-create table public.pin_members (
+-- Retrofit para bases ya existentes (pins.title es el campo del hallazgo
+-- de XSS almacenado en MapView.tsx).
+alter table public.pins drop constraint if exists pins_title_check;
+alter table public.pins add constraint pins_title_check
+  check (length(title) between 1 and 80);
+alter table public.pins drop constraint if exists pins_description_check;
+alter table public.pins add constraint pins_description_check
+  check (description is null or length(description) <= 500);
+alter table public.pins drop constraint if exists pins_meeting_point_check;
+alter table public.pins add constraint pins_meeting_point_check
+  check (meeting_point is null or length(meeting_point) <= 200);
+create index if not exists pins_status_expires on public.pins(status, expires_at);
+create index if not exists pins_category       on public.pins(category);
+create index if not exists pins_creator        on public.pins(creator_id);
+create index if not exists pins_location       on public.pins(lat, lng);
+
+-- pin_members
+create table if not exists public.pin_members (
   pin_id               uuid references public.pins(id) on delete cascade,
   user_id              uuid references public.profiles(id) on delete cascade,
   joined_at            timestamptz default now(),
@@ -126,10 +134,11 @@ create table public.pin_members (
   rating_group         integer     check (rating_group between 1 and 5),
   primary key (pin_id, user_id)
 );
-create index pin_members_user on public.pin_members(user_id);
-create index pin_members_pin  on public.pin_members(pin_id);
+create index if not exists pin_members_user on public.pin_members(user_id);
+create index if not exists pin_members_pin  on public.pin_members(pin_id);
 
-create table public.pin_messages (
+-- pin_messages
+create table if not exists public.pin_messages (
   id          uuid primary key default uuid_generate_v4(),
   pin_id      uuid references public.pins(id) on delete cascade not null,
   sender_id   uuid references public.profiles(id) on delete cascade not null,
@@ -137,16 +146,18 @@ create table public.pin_messages (
   type        text default 'text' check (type in ('text','system','icebreaker')),
   created_at  timestamptz default now()
 );
-create index messages_pin on public.pin_messages(pin_id, created_at);
+create index if not exists messages_pin on public.pin_messages(pin_id, created_at);
 
-create table public.icebreakers (
+-- icebreakers
+create table if not exists public.icebreakers (
   pin_id        uuid references public.pins(id) on delete cascade primary key,
   content       text not null,
   generated_at  timestamptz default now(),
   model_used    text default 'gemini-1.5-flash'
 );
 
-create table public.friendships (
+-- friendships
+create table if not exists public.friendships (
   id            uuid primary key default uuid_generate_v4(),
   requester_id  uuid references public.profiles(id) on delete cascade not null,
   addressee_id  uuid references public.profiles(id) on delete cascade not null,
@@ -156,11 +167,12 @@ create table public.friendships (
   constraint no_self_friendship check (requester_id != addressee_id),
   constraint unique_friendship  unique (requester_id, addressee_id)
 );
-create index friendships_requester on public.friendships(requester_id);
-create index friendships_addressee on public.friendships(addressee_id);
-create index friendships_status    on public.friendships(status);
+create index if not exists friendships_requester on public.friendships(requester_id);
+create index if not exists friendships_addressee on public.friendships(addressee_id);
+create index if not exists friendships_status    on public.friendships(status);
 
-create table public.pin_invites (
+-- pin_invites
+create table if not exists public.pin_invites (
   id          uuid primary key default uuid_generate_v4(),
   pin_id      uuid references public.pins(id) on delete cascade not null,
   inviter_id  uuid references public.profiles(id) on delete cascade not null,
@@ -170,10 +182,11 @@ create table public.pin_invites (
   constraint no_self_invite    check (inviter_id != invitee_id),
   constraint unique_pin_invite unique (pin_id, invitee_id)
 );
-create index pin_invites_invitee on public.pin_invites(invitee_id, status);
-create index pin_invites_pin     on public.pin_invites(pin_id);
+create index if not exists pin_invites_invitee on public.pin_invites(invitee_id, status);
+create index if not exists pin_invites_pin     on public.pin_invites(pin_id);
 
-create table public.direct_messages (
+-- direct_messages
+create table if not exists public.direct_messages (
   id           uuid primary key default uuid_generate_v4(),
   sender_id    uuid references public.profiles(id) on delete cascade not null,
   receiver_id  uuid references public.profiles(id) on delete cascade not null,
@@ -186,11 +199,12 @@ create table public.direct_messages (
   constraint dm_has_content check (content is not null or media_url is not null),
   constraint no_self_dm     check (sender_id != receiver_id)
 );
-create index dm_receiver on public.direct_messages(receiver_id, created_at desc);
-create index dm_sender   on public.direct_messages(sender_id,   created_at desc);
-create index dm_expires  on public.direct_messages(expires_at) where expires_at is not null;
+create index if not exists dm_receiver on public.direct_messages(receiver_id, created_at desc);
+create index if not exists dm_sender   on public.direct_messages(sender_id,   created_at desc);
+create index if not exists dm_expires  on public.direct_messages(expires_at) where expires_at is not null;
 
-create table public.friend_locations (
+-- friend_locations
+create table if not exists public.friend_locations (
   user_id       uuid references public.profiles(id) on delete cascade primary key,
   lat           double precision not null,
   lng           double precision not null,
@@ -198,7 +212,8 @@ create table public.friend_locations (
   updated_at    timestamptz default now()
 );
 
-create table public.stories (
+-- stories
+create table if not exists public.stories (
   id          uuid primary key default uuid_generate_v4(),
   author_id   uuid references public.profiles(id) on delete cascade not null,
   media_url   text not null,
@@ -208,22 +223,26 @@ create table public.stories (
   view_count  integer     default 0,
   created_at  timestamptz default now()
 );
-create index stories_author  on public.stories(author_id);
-create index stories_expires on public.stories(expires_at);
+create index if not exists stories_author  on public.stories(author_id);
+create index if not exists stories_expires on public.stories(expires_at);
 
-create table public.story_views (
+-- story_views
+create table if not exists public.story_views (
   story_id   uuid references public.stories(id) on delete cascade,
   viewer_id  uuid references public.profiles(id) on delete cascade,
   viewed_at  timestamptz default now(),
   primary key (story_id, viewer_id)
 );
 
-create table public.admin_users (
+-- admin_users
+create table if not exists public.admin_users (
   user_id    uuid references auth.users(id) on delete cascade primary key,
+  granted_by uuid references auth.users(id) on delete set null,
   created_at timestamptz default now()
 );
 
-create table public.reports (
+-- reports
+create table if not exists public.reports (
   id           uuid primary key default uuid_generate_v4(),
   reporter_id  uuid references public.profiles(id) on delete cascade not null,
   target_id    uuid references public.profiles(id) on delete cascade not null,
@@ -234,10 +253,57 @@ create table public.reports (
   created_at   timestamptz default now(),
   constraint no_self_report check (reporter_id != target_id)
 );
-create index reports_status on public.reports(status, created_at desc);
+create index if not exists reports_status on public.reports(status, created_at desc);
 
--- ─── Funciones ────────────────────────────────────────────────────
+-- Historial de acciones de moderación/estado de cuenta hechas desde el
+-- admin (ban, verificación, Pro otorgado/quitado, desactivación,
+-- reactivación). Nunca se borran datos de un usuario: si una cuenta se
+-- da de baja, queda registrada acá en vez de desaparecer.
+create table if not exists public.user_status_history (
+  id         uuid primary key default uuid_generate_v4(),
+  user_id    uuid references public.profiles(id) on delete cascade not null,
+  action     text not null check (action in (
+               'banned', 'verified', 'pro_granted', 'pro_revoked',
+               'deactivated', 'reactivated'
+             )),
+  reason     text,
+  actor_id   uuid references auth.users(id) on delete set null,
+  created_at timestamptz default now()
+);
+create index if not exists user_status_history_user on public.user_status_history(user_id, created_at desc);
 
+-- Sistema de módulos activables/configurables. El equipo de Outloop
+-- controla `enabled` (interruptor global) y `config` (ajustes globales:
+-- límites, features internas, etc.) desde el panel admin. Si un módulo
+-- tiene `user_configurable = true`, cada usuario puede además prender/
+-- apagar su propia preferencia y guardar su config en
+-- user_module_settings — pero solo tiene efecto si el módulo sigue
+-- habilitado globalmente (ver función public.is_module_enabled_for más abajo).
+create table if not exists public.modules (
+  key                text primary key,
+  name               text not null,
+  description        text,
+  enabled            boolean not null default true,
+  user_configurable  boolean not null default false,
+  config             jsonb not null default '{}'::jsonb,
+  updated_at         timestamptz default now(),
+  updated_by         uuid references auth.users(id) on delete set null
+);
+
+create table if not exists public.user_module_settings (
+  user_id     uuid references auth.users(id) on delete cascade not null,
+  module_key  text references public.modules(key) on delete cascade not null,
+  enabled     boolean not null default true,
+  settings    jsonb not null default '{}'::jsonb,
+  updated_at  timestamptz default now(),
+  primary key (user_id, module_key)
+);
+
+-- ══════════════════════════════════════════════════════════════════
+-- 3. FUNCIONES
+-- ══════════════════════════════════════════════════════════════════
+
+-- Auto-crear perfil al registrarse (incluye onboarding_completed = false)
 create or replace function public.handle_new_user()
 returns trigger as $$
 begin
@@ -256,6 +322,7 @@ begin
 end;
 $$ language plpgsql security definer;
 
+-- Auto-marcar pin como 'full' al llegar al máximo
 create or replace function public.check_pin_capacity()
 returns trigger as $$
 declare
@@ -272,6 +339,7 @@ begin
 end;
 $$ language plpgsql security definer;
 
+-- Incrementar contador de vistas en historia
 create or replace function public.handle_story_view()
 returns trigger as $$
 begin
@@ -280,30 +348,105 @@ begin
 end;
 $$ language plpgsql security definer;
 
+-- Verificar si un usuario es admin
 create or replace function public.is_admin(check_user_id uuid)
 returns boolean as $$
   select exists (select 1 from public.admin_users where user_id = check_user_id);
 $$ language sql security definer;
 
--- ─── Triggers ─────────────────────────────────────────────────────
+-- Combina el flag global (modules.enabled) con la preferencia del
+-- usuario (user_module_settings.enabled), cuando el módulo la permite.
+-- Si el módulo está apagado globalmente, nadie lo ve, sin excepción.
+-- Si está prendido globalmente pero no es user_configurable, todos lo
+-- ven igual. Si es user_configurable, el usuario decide (por defecto
+-- prendido si nunca ha guardado una preferencia).
+create or replace function public.is_module_enabled_for(p_user_id uuid, p_key text)
+returns boolean as $$
+declare
+  v_enabled boolean;
+  v_user_configurable boolean;
+  v_user_pref boolean;
+begin
+  select enabled, user_configurable into v_enabled, v_user_configurable
+  from public.modules where key = p_key;
 
+  if v_enabled is null or v_enabled = false then
+    return false;
+  end if;
+
+  if v_user_configurable = false then
+    return true;
+  end if;
+
+  select enabled into v_user_pref
+  from public.user_module_settings
+  where user_id = p_user_id and module_key = p_key;
+
+  return coalesce(v_user_pref, true);
+end;
+$$ language plpgsql security definer set search_path = public;
+
+-- Evita que se borre el último admin de la plataforma — un panel admin
+-- sin ningún admin quedaría inaccesible para siempre (nadie podría
+-- volver a otorgar el rol, ya que otorgarlo requiere ya ser admin).
+create or replace function public.protect_last_admin()
+returns trigger as $$
+begin
+  if (select count(*) from public.admin_users) <= 1 then
+    raise exception 'No puedes eliminar al último administrador de la plataforma';
+  end if;
+  return old;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+-- ══════════════════════════════════════════════════════════════════
+-- 4. TRIGGERS
+-- ══════════════════════════════════════════════════════════════════
+
+drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
+-- BACKFILL: el trigger de arriba solo crea el perfil para usuarios que
+-- se registran DESPUÉS de que el trigger existe. Si este script corre
+-- sobre una base que ya tenía usuarios en auth.users (por ejemplo,
+-- gente que se registró antes de tener este setup, o después de un
+-- reset.sql que borró profiles sin tocar auth.users), esos usuarios
+-- quedan sin fila en profiles. Eso rompe el onboarding con el error de
+-- Supabase "Cannot coerce the result to a single JSON object", porque
+-- el UPDATE final del onboarding no encuentra ninguna fila que tocar.
+-- Este insert es idempotente (on conflict do nothing) y seguro de
+-- correr siempre, incluso si no hay usuarios huérfanos.
+insert into public.profiles (id, display_name, avatar_url, onboarding_completed)
+select
+  u.id,
+  coalesce(u.raw_user_meta_data->>'full_name',
+           u.raw_user_meta_data->>'name',
+           split_part(u.email, '@', 1),
+           'Usuario'),
+  u.raw_user_meta_data->>'avatar_url',
+  false
+from auth.users u
+left join public.profiles p on p.id = u.id
+where p.id is null
+on conflict (id) do nothing;
+
+drop trigger if exists after_member_join on public.pin_members;
 create trigger after_member_join
   after insert on public.pin_members
   for each row execute procedure public.check_pin_capacity();
 
+drop trigger if exists on_story_view on public.story_views;
 create trigger on_story_view
   after insert on public.story_views
   for each row execute procedure public.handle_story_view();
 
 -- SEGURIDAD: evita que un usuario se auto-verifique, se auto-otorgue Pro
--- o se auto-desbanee editando su propio perfil (la policy "Users can
--- update own profile" no restringe columnas por sí sola). Solo
--- service_role (backend) o un usuario en admin_users puede modificar
--- estas columnas; cualquier otro intento se revierte en silencio.
+-- o se auto-desbanee editando su propio perfil (la policy de "update own
+-- profile" en la sección 5 no restringe columnas por sí sola). Solo
+-- service_role (backend) o un usuario presente en admin_users puede
+-- modificar estas columnas; cualquier otro intento se revierte en silencio.
 create or replace function public.protect_profile_admin_columns()
 returns trigger
 language plpgsql
@@ -319,21 +462,32 @@ begin
     return new;
   end if;
 
-  new.verified   := old.verified;
-  new.pro_until  := old.pro_until;
-  new.banned     := old.banned;
-  new.ban_reason := old.ban_reason;
-  new.banned_at  := old.banned_at;
+  new.verified            := old.verified;
+  new.pro_until           := old.pro_until;
+  new.banned              := old.banned;
+  new.ban_reason          := old.ban_reason;
+  new.banned_at           := old.banned_at;
+  new.deactivated         := old.deactivated;
+  new.deactivated_at      := old.deactivated_at;
+  new.deactivation_reason := old.deactivation_reason;
 
   return new;
 end;
 $$;
 
+drop trigger if exists protect_profile_admin_columns_trigger on public.profiles;
 create trigger protect_profile_admin_columns_trigger
   before update on public.profiles
   for each row execute procedure public.protect_profile_admin_columns();
 
--- ─── RLS ──────────────────────────────────────────────────────────
+drop trigger if exists protect_last_admin_trigger on public.admin_users;
+create trigger protect_last_admin_trigger
+  before delete on public.admin_users
+  for each row execute procedure public.protect_last_admin();
+
+-- ══════════════════════════════════════════════════════════════════
+-- 5. ROW LEVEL SECURITY
+-- ══════════════════════════════════════════════════════════════════
 
 alter table public.profiles        enable row level security;
 alter table public.venues          enable row level security;
@@ -349,118 +503,1156 @@ alter table public.stories          enable row level security;
 alter table public.story_views      enable row level security;
 alter table public.admin_users      enable row level security;
 alter table public.reports          enable row level security;
+alter table public.user_status_history enable row level security;
+alter table public.modules              enable row level security;
+alter table public.user_module_settings enable row level security;
 
-create policy "Profiles are public"          on public.profiles for select using (true);
-create policy "Users can insert own profile" on public.profiles for insert with check (auth.uid() = id);
-create policy "Users can update own profile" on public.profiles for update using (auth.uid() = id);
-create policy "Admins can update any profile" on public.profiles for update using (public.is_admin(auth.uid()));
+-- profiles
+drop policy if exists "Profiles are public" on public.profiles;
+create policy "Profiles are public"
+  on public.profiles for select using (true);
+drop policy if exists "Users can insert own profile" on public.profiles;
+create policy "Users can insert own profile"
+  on public.profiles for insert with check (auth.uid() = id);
+drop policy if exists "Users can update own profile" on public.profiles;
+create policy "Users can update own profile"
+  on public.profiles for update using (auth.uid() = id);
+drop policy if exists "Admins can update any profile" on public.profiles;
+create policy "Admins can update any profile"
+  on public.profiles for update using (public.is_admin(auth.uid()));
 
-create policy "Active venues are public" on public.venues for select using (active = true);
+-- venues (públicos solo los activos; admin puede ver todos)
+drop policy if exists "Active venues are public" on public.venues;
+create policy "Active venues are public"
+  on public.venues for select using (active = true);
 
-create policy "Active pins are public"           on public.pins for select using (status in ('active','full'));
-create policy "Authenticated users can create pins" on public.pins for insert with check (auth.uid() = creator_id);
-create policy "Creators can update own pins"     on public.pins for update using (auth.uid() = creator_id);
-create policy "Creators can delete own pins"     on public.pins for delete using (auth.uid() = creator_id);
+-- pins
+drop policy if exists "Active pins are public" on public.pins;
+create policy "Active pins are public"
+  on public.pins for select using (status in ('active','full'));
+drop policy if exists "Authenticated users can create pins" on public.pins;
+create policy "Authenticated users can create pins"
+  on public.pins for insert with check (auth.uid() = creator_id);
+drop policy if exists "Creators can update own pins" on public.pins;
+create policy "Creators can update own pins"
+  on public.pins for update using (auth.uid() = creator_id);
+drop policy if exists "Creators can delete own pins" on public.pins;
+create policy "Creators can delete own pins"
+  on public.pins for delete using (auth.uid() = creator_id);
 
-create policy "Anyone can see pin members"        on public.pin_members for select using (true);
-create policy "Authenticated can join pins"       on public.pin_members for insert with check (auth.uid() = user_id);
-create policy "Members can update own membership" on public.pin_members for update using (auth.uid() = user_id);
+-- pin_members
+drop policy if exists "Anyone can see pin members" on public.pin_members;
+create policy "Anyone can see pin members"
+  on public.pin_members for select using (true);
+drop policy if exists "Authenticated can join pins" on public.pin_members;
+create policy "Authenticated can join pins"
+  on public.pin_members for insert with check (auth.uid() = user_id);
+drop policy if exists "Members can update own membership" on public.pin_members;
+create policy "Members can update own membership"
+  on public.pin_members for update using (auth.uid() = user_id);
 
-create policy "Members can read messages" on public.pin_messages for select using (
-  exists (select 1 from public.pin_members where pin_id = pin_messages.pin_id and user_id = auth.uid() and status = 'active')
-);
-create policy "Members can send messages" on public.pin_messages for insert with check (
-  auth.uid() = sender_id and
-  exists (select 1 from public.pin_members where pin_id = pin_messages.pin_id and user_id = auth.uid() and status = 'active')
-);
+-- pin_messages
+drop policy if exists "Members can read messages" on public.pin_messages;
+create policy "Members can read messages"
+  on public.pin_messages for select using (
+    exists (select 1 from public.pin_members
+            where pin_id = pin_messages.pin_id
+              and user_id = auth.uid() and status = 'active')
+  );
+drop policy if exists "Members can send messages" on public.pin_messages;
+create policy "Members can send messages"
+  on public.pin_messages for insert with check (
+    auth.uid() = sender_id and
+    exists (select 1 from public.pin_members
+            where pin_id = pin_messages.pin_id
+              and user_id = auth.uid() and status = 'active')
+  );
 
-create policy "Members can read icebreakers" on public.icebreakers for select using (
-  exists (select 1 from public.pin_members where pin_id = icebreakers.pin_id and user_id = auth.uid() and status = 'active')
-);
+-- icebreakers
+drop policy if exists "Members can read icebreakers" on public.icebreakers;
+create policy "Members can read icebreakers"
+  on public.icebreakers for select using (
+    exists (select 1 from public.pin_members
+            where pin_id = icebreakers.pin_id
+              and user_id = auth.uid() and status = 'active')
+  );
 
-create policy "Users can see own friendships"  on public.friendships for select using (auth.uid() = requester_id or auth.uid() = addressee_id);
-create policy "Users can send friend requests" on public.friendships for insert with check (auth.uid() = requester_id);
-create policy "Addressee can update friendship" on public.friendships for update using (auth.uid() = addressee_id);
-create policy "Either party can delete friendship" on public.friendships for delete using (auth.uid() = requester_id or auth.uid() = addressee_id);
+-- friendships
+drop policy if exists "Users can see own friendships" on public.friendships;
+create policy "Users can see own friendships"
+  on public.friendships for select using (
+    auth.uid() = requester_id or auth.uid() = addressee_id
+  );
+drop policy if exists "Users can send friend requests" on public.friendships;
+create policy "Users can send friend requests"
+  on public.friendships for insert with check (auth.uid() = requester_id);
+drop policy if exists "Addressee can update friendship" on public.friendships;
+create policy "Addressee can update friendship"
+  on public.friendships for update using (auth.uid() = addressee_id);
+drop policy if exists "Either party can delete friendship" on public.friendships;
+create policy "Either party can delete friendship"
+  on public.friendships for delete using (
+    auth.uid() = requester_id or auth.uid() = addressee_id
+  );
 
-create policy "Users can see own pin invites" on public.pin_invites for select using (auth.uid() = inviter_id or auth.uid() = invitee_id);
-create policy "Members can send pin invites"  on public.pin_invites for insert with check (
-  auth.uid() = inviter_id and
-  exists (select 1 from public.pin_members where pin_id = pin_invites.pin_id and user_id = auth.uid() and status = 'active')
-);
-create policy "Invitee can update invite" on public.pin_invites for update using (auth.uid() = invitee_id);
+-- pin_invites
+drop policy if exists "Users can see own pin invites" on public.pin_invites;
+create policy "Users can see own pin invites"
+  on public.pin_invites for select using (
+    auth.uid() = inviter_id or auth.uid() = invitee_id
+  );
+drop policy if exists "Members can send pin invites" on public.pin_invites;
+create policy "Members can send pin invites"
+  on public.pin_invites for insert with check (
+    auth.uid() = inviter_id and
+    exists (select 1 from public.pin_members
+            where pin_id = pin_invites.pin_id
+              and user_id = auth.uid() and status = 'active')
+  );
+drop policy if exists "Invitee can update invite" on public.pin_invites;
+create policy "Invitee can update invite"
+  on public.pin_invites for update using (auth.uid() = invitee_id);
 
-create policy "DM participants can read"  on public.direct_messages for select using (auth.uid() = sender_id or auth.uid() = receiver_id);
-create policy "Send DMs to friends only"  on public.direct_messages for insert with check (
-  auth.uid() = sender_id and
-  exists (select 1 from public.friendships where status = 'accepted'
-    and ((requester_id = auth.uid() and addressee_id = receiver_id)
-      or (addressee_id = auth.uid() and requester_id = receiver_id)))
-);
-create policy "Sender can delete own DMs" on public.direct_messages for delete using (auth.uid() = sender_id);
-create policy "Receiver can mark seen"    on public.direct_messages for update using (auth.uid() = receiver_id);
+-- direct_messages
+drop policy if exists "DM participants can read" on public.direct_messages;
+create policy "DM participants can read"
+  on public.direct_messages for select using (
+    auth.uid() = sender_id or auth.uid() = receiver_id
+  );
+drop policy if exists "Send DMs to friends only" on public.direct_messages;
+create policy "Send DMs to friends only"
+  on public.direct_messages for insert with check (
+    auth.uid() = sender_id and
+    exists (
+      select 1 from public.friendships where status = 'accepted'
+        and ((requester_id = auth.uid() and addressee_id = receiver_id)
+          or (addressee_id = auth.uid() and requester_id = receiver_id))
+    )
+  );
+drop policy if exists "Sender can delete own DMs" on public.direct_messages;
+create policy "Sender can delete own DMs"
+  on public.direct_messages for delete using (auth.uid() = sender_id);
+drop policy if exists "Receiver can mark seen" on public.direct_messages;
+create policy "Receiver can mark seen"
+  on public.direct_messages for update using (auth.uid() = receiver_id);
 
-create policy "Users manage own location"     on public.friend_locations for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-create policy "Friends can see shared locations" on public.friend_locations for select using (auth.uid() = user_id or auth.uid() = any(sharing_with));
+-- friend_locations
+drop policy if exists "Users manage own location" on public.friend_locations;
+create policy "Users manage own location"
+  on public.friend_locations for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+drop policy if exists "Friends can see shared locations" on public.friend_locations;
+create policy "Friends can see shared locations"
+  on public.friend_locations for select using (
+    auth.uid() = user_id or auth.uid() = any(sharing_with)
+  );
 
-create policy "Author manages own stories" on public.stories for all using (auth.uid() = author_id);
-create policy "Friends can see stories"    on public.stories for select using (
-  auth.uid() = author_id or
-  exists (select 1 from public.friendships where status = 'accepted'
-    and ((requester_id = auth.uid() and addressee_id = author_id)
-      or (addressee_id = auth.uid() and requester_id = author_id)))
-);
+-- stories
+drop policy if exists "Author manages own stories" on public.stories;
+create policy "Author manages own stories"
+  on public.stories for all using (auth.uid() = author_id);
+drop policy if exists "Friends can see stories" on public.stories;
+create policy "Friends can see stories"
+  on public.stories for select using (
+    auth.uid() = author_id or
+    exists (
+      select 1 from public.friendships where status = 'accepted'
+        and ((requester_id = auth.uid() and addressee_id = author_id)
+          or (addressee_id = auth.uid() and requester_id = author_id))
+    )
+  );
 
-create policy "Record own story view"       on public.story_views for insert with check (auth.uid() = viewer_id);
-create policy "Author and viewer see views" on public.story_views for select using (
-  auth.uid() = viewer_id or
-  exists (select 1 from public.stories where id = story_id and author_id = auth.uid())
-);
+-- story_views
+drop policy if exists "Record own story view" on public.story_views;
+create policy "Record own story view"
+  on public.story_views for insert with check (auth.uid() = viewer_id);
+drop policy if exists "Author and viewer can see views" on public.story_views;
+create policy "Author and viewer can see views"
+  on public.story_views for select using (
+    auth.uid() = viewer_id or
+    exists (select 1 from public.stories where id = story_id and author_id = auth.uid())
+  );
 
-create policy "Admins can see admin table" on public.admin_users for select using (auth.uid() = user_id);
+-- admin_users: cualquier admin puede ver la lista completa (para el
+-- panel de gestión), pero solo un admin puede otorgar o revocar el
+-- rol a otra persona — nadie puede auto-otorgárselo.
+drop policy if exists "Admins can see all admins" on public.admin_users;
+create policy "Admins can see all admins"
+  on public.admin_users for select using (public.is_admin(auth.uid()));
+drop policy if exists "Admins can grant admin role" on public.admin_users;
+create policy "Admins can grant admin role"
+  on public.admin_users for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Admins can revoke admin role" on public.admin_users;
+create policy "Admins can revoke admin role"
+  on public.admin_users for delete using (public.is_admin(auth.uid()));
 
-create policy "Users can submit reports" on public.reports for insert with check (auth.uid() = reporter_id);
-create policy "Users can see own reports" on public.reports for select using (auth.uid() = reporter_id);
+-- reports
+drop policy if exists "Users can submit reports" on public.reports;
+create policy "Users can submit reports"
+  on public.reports for insert with check (auth.uid() = reporter_id);
+drop policy if exists "Users can see own reports" on public.reports;
+create policy "Users can see own reports"
+  on public.reports for select using (auth.uid() = reporter_id);
 
--- ─── Realtime ─────────────────────────────────────────────────────
+-- user_status_history: solo lectura/escritura de admins (o service_role
+-- desde el backend); ningún usuario ve su propio historial de moderación.
+drop policy if exists "Admins can view user status history" on public.user_status_history;
+create policy "Admins can view user status history"
+  on public.user_status_history for select using (public.is_admin(auth.uid()));
+drop policy if exists "Admins can insert user status history" on public.user_status_history;
+create policy "Admins can insert user status history"
+  on public.user_status_history for insert with check (public.is_admin(auth.uid()) or auth.role() = 'service_role');
 
-alter publication supabase_realtime add table public.pin_messages;
-alter publication supabase_realtime add table public.pins;
-alter publication supabase_realtime add table public.pin_members;
-alter publication supabase_realtime add table public.friendships;
-alter publication supabase_realtime add table public.pin_invites;
-alter publication supabase_realtime add table public.direct_messages;
-alter publication supabase_realtime add table public.friend_locations;
-alter publication supabase_realtime add table public.stories;
+-- modules: cualquier usuario autenticado puede LEER (la app necesita
+-- saber qué está prendido para decidir qué mostrar), pero solo un
+-- admin puede escribir.
+drop policy if exists "Anyone authenticated can read modules" on public.modules;
+create policy "Anyone authenticated can read modules"
+  on public.modules for select using (auth.role() = 'authenticated' or auth.role() = 'service_role');
+drop policy if exists "Admins can update modules" on public.modules;
+create policy "Admins can update modules"
+  on public.modules for update using (public.is_admin(auth.uid()));
+drop policy if exists "Admins can insert modules" on public.modules;
+create policy "Admins can insert modules"
+  on public.modules for insert with check (public.is_admin(auth.uid()));
 
--- ─── Cron ─────────────────────────────────────────────────────────
+-- user_module_settings: cada quien lee/edita solo su propia fila.
+drop policy if exists "Users manage own module settings" on public.user_module_settings;
+create policy "Users manage own module settings"
+  on public.user_module_settings for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+drop policy if exists "Admins can read all module settings" on public.user_module_settings;
+create policy "Admins can read all module settings"
+  on public.user_module_settings for select using (public.is_admin(auth.uid()));
 
+-- ══════════════════════════════════════════════════════════════════
+-- 6. REALTIME
+-- ══════════════════════════════════════════════════════════════════
+
+do $$ begin
+  alter publication supabase_realtime add table public.pin_messages;
+exception when others then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.pins;
+exception when others then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.pin_members;
+exception when others then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.friendships;
+exception when others then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.pin_invites;
+exception when others then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.direct_messages;
+exception when others then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.friend_locations;
+exception when others then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.stories;
+exception when others then null; end $$;
+
+-- ══════════════════════════════════════════════════════════════════
+-- 7. CRON JOBS
+-- ══════════════════════════════════════════════════════════════════
+
+do $$ begin perform cron.unschedule('expire-pins'); exception when others then null; end $$;
 select cron.schedule(
   'expire-pins',
   '* * * * *',
   $cron$
-    update public.pins set status = 'expired'
-    where status in ('active','full') and expires_at < now();
+    update public.pins
+    set status = 'expired'
+    where status in ('active','full')
+      and expires_at < now();
   $cron$
 );
 
+do $$ begin perform cron.unschedule('expire-ephemeral-content'); exception when others then null; end $$;
 select cron.schedule(
   'expire-ephemeral-content',
   '0 * * * *',
   $cron$
-    delete from public.direct_messages where expires_at is not null and expires_at < now();
-    delete from public.stories where expires_at < now();
+    delete from public.direct_messages
+      where expires_at is not null and expires_at < now();
+    delete from public.stories
+      where expires_at < now();
   $cron$
 );
 
--- ─── Seed ─────────────────────────────────────────────────────────
+-- ══════════════════════════════════════════════════════════════════
+-- 8. SEED — Venues Medellín (activos por defecto)
+-- ══════════════════════════════════════════════════════════════════
 
 insert into public.venues (name, category, lat, lng, address, neighborhood, discount_pct, partner_tier, active, hours, description)
 values
-  ('Pergamino Café',  'cafe',       6.2088, -75.5676, 'Av. El Poblado #40B-18', 'El Poblado', 10, 'premium', true, 'Lun–Dom 7am–9pm',   'El mejor café de especialidad en Medellín'),
-  ('Café Velvet',     'cafe',       6.2476, -75.5803, 'Cra. 73 #44-55',         'Laureles',   15, 'premium', true, 'Lun–Dom 8am–8pm',   'Ambiente acogedor y excelente espresso'),
+  ('Pergamino Café',  'cafe',       6.2088, -75.5676, 'Av. El Poblado #40B-18', 'El Poblado', 10, 'premium', true, 'Lun–Dom 7am–9pm',  'El mejor café de especialidad en Medellín'),
+  ('Café Velvet',     'cafe',       6.2476, -75.5803, 'Cra. 73 #44-55',         'Laureles',   15, 'premium', true, 'Lun–Dom 8am–8pm',  'Ambiente acogedor y excelente espresso'),
   ('Urbania Café',    'cafe',       6.2502, -75.5827, 'Cra. 76 #48-50',         'Laureles',   10, 'basic',   true, 'Lun–Sáb 8am–7pm',  'Coworking y café en el corazón de Laureles'),
   ('Huasi',           'restaurant', 6.2455, -75.5780, 'Cra. 70 #44B-22',        'Laureles',   12, 'basic',   true, 'Mar–Dom 12pm–10pm', 'Cocina latinoamericana contemporánea'),
-  ('Bonuar',          'restaurant', 6.2091, -75.5673, 'Calle 10 #41-27',        'El Poblado', 10, 'basic',   true, 'Lun–Dom 12pm–11pm', 'Brunch y coctelería artesanal');
+  ('Bonuar',          'restaurant', 6.2091, -75.5673, 'Calle 10 #41-27',        'El Poblado', 10, 'basic',   true, 'Lun–Dom 12pm–11pm', 'Brunch y coctelería artesanal')
+on conflict do nothing;
 
--- ✅ Reset e instalación completos. Verifica con diagnostico.sql
+-- ══════════════════════════════════════════════════════════════════
+-- 9. SEED — Módulos (activables/configurables desde el panel admin)
+-- ══════════════════════════════════════════════════════════════════
+-- Los que ya existen y funcionan hoy en la app quedan `enabled = true`.
+-- Los inspirados en el nuevo diseño (Live, Rooms, Feed, Gamificación)
+-- quedan `enabled = false` hasta que se construyan de verdad — el
+-- registro ya existe para que el admin los vea listados y los prenda
+-- cuando estén listos, sin necesitar otra migración.
+
+insert into public.modules (key, name, description, enabled, user_configurable, config) values
+  ('map',            'Mapa',                'Mapa principal con pines/eventos geolocalizados',        true,  false, '{}'),
+  ('friends',        'Amigos y Chat',        'Lista de amigos, solicitudes, chat directo y grupal',    true,  false, '{}'),
+  ('stories',        'Stories',              'Historias efímeras de 24h en el perfil',                 true,  true,  '{"expire_hours": 24}'),
+  ('location_share',  'Compartir ubicación', 'Compartir ubicación en vivo con amigos',                 true,  true,  '{}'),
+  ('icebreaker_ai',   'Icebreaker con IA',   'Genera un mensaje de icebreaker con Gemini en el chat grupal de un pin', true, false, '{"cooldown_seconds": 300}'),
+  ('live',            'Live Streaming',      'Transmisión en vivo con reacciones y espectadores',      false, false, '{}'),
+  ('rooms',           'Rooms (voz/video)',   'Llamadas grupales de voz/video estilo Clubhouse',        false, false, '{"max_participants": 20}'),
+  ('feed',            'Feed / Reels',        'Feed de posts estilo Instagram (Friends / Discovery)',   false, false, '{}'),
+  ('gamification',    'Gamificación / Puntos', 'Sistema de puntos, "Voices" y ranking ("Your cred")',  false, true,  '{}'),
+  ('random_matching', 'Emparejamiento aleatorio', 'Arma grupos pequeños automáticamente por horario/afinidad. SIEMPRE gratis — es motor de tracción, no se monetiza (ver MODELO_DE_NEGOCIO.md §2.2).', false, false, '{}'),
+  ('interactions',    'Interacciones (Rutas y Mini Battles)',
+    'Rutas de varias paradas y mini battles entre grupos. Arranca gratis por ciudad y se activa el cobro por zona cuando ya hay uso real (ver MODELO_DE_NEGOCIO.md §2.3). El control es 100% por config, sin migraciones nuevas: agrega/edita la zona en JSON o por campos desde /modules.',
+    false, false,
+    '{"free_trial_days": 30, "zones": {"medellin": {"billing_enabled": false}}}')
+on conflict (key) do nothing;
+
+-- ══════════════════════════════════════════════════════════════════
+-- 10. STORAGE — buckets, límites por archivo y RLS de storage.objects
+-- ══════════════════════════════════════════════════════════════════
+-- Cada quien solo puede escribir dentro de su propia carpeta (path
+-- prefijado con su auth.uid()). La lectura es pública en los 3 (las
+-- fotos/videos se muestran vía URL pública directa en toda la app).
+-- Detalle completo de por qué en SECURITY_AUDIT.md.
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values
+  ('avatars', 'avatars', true, 5242880, array['image/jpeg','image/png','image/webp']),
+  ('stories-media', 'stories-media', true, 31457280, array['image/jpeg','image/png','image/webp','video/mp4','video/quicktime']),
+  ('dm-media', 'dm-media', true, 15728640, array['image/jpeg','image/png','image/webp','video/mp4','video/quicktime','audio/webm','audio/mp4','audio/mpeg'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Avatars are publicly readable" on storage.objects;
+create policy "Avatars are publicly readable"
+  on storage.objects for select using (bucket_id = 'avatars');
+drop policy if exists "Story media is publicly readable" on storage.objects;
+create policy "Story media is publicly readable"
+  on storage.objects for select using (bucket_id = 'stories-media');
+drop policy if exists "DM media is publicly readable" on storage.objects;
+create policy "DM media is publicly readable"
+  on storage.objects for select using (bucket_id = 'dm-media');
+
+drop policy if exists "Users can upload own avatar" on storage.objects;
+create policy "Users can upload own avatar"
+  on storage.objects for insert
+  with check (bucket_id = 'avatars' and name like 'avatars/' || auth.uid()::text || '.%');
+drop policy if exists "Users can update own avatar" on storage.objects;
+create policy "Users can update own avatar"
+  on storage.objects for update
+  using (bucket_id = 'avatars' and name like 'avatars/' || auth.uid()::text || '.%');
+drop policy if exists "Users can upload own story media" on storage.objects;
+create policy "Users can upload own story media"
+  on storage.objects for insert
+  with check (bucket_id = 'stories-media' and name like 'stories/' || auth.uid()::text || '/%');
+drop policy if exists "Users can upload own dm media" on storage.objects;
+create policy "Users can upload own dm media"
+  on storage.objects for insert
+  with check (bucket_id = 'dm-media' and name like 'dm/' || auth.uid()::text || '/%');
+
+-- Nota: el bucket `apk` (distribución del instalador Android) no se
+-- toca acá a propósito — solo lo escribe el job de CI con la
+-- service_role key, que bypasea RLS.
+
+-- ══════════════════════════════════════════════════════════════════
+-- 11. SOPORTE — tickets de soporte y sugerencias de los usuarios
+-- ══════════════════════════════════════════════════════════════════
+
+create table if not exists public.support_tickets (
+  id             uuid primary key default uuid_generate_v4(),
+  user_id        uuid references public.profiles(id) on delete cascade not null,
+  type           text not null default 'other'
+                   check (type in ('bug', 'suggestion', 'complaint', 'account', 'other')),
+  subject        text not null,
+  message        text not null,
+  status         text not null default 'open'
+                   check (status in ('open', 'in_progress', 'resolved', 'closed')),
+  admin_response text,
+  resolved_at    timestamptz,
+  created_at     timestamptz default now()
+);
+
+create index if not exists support_tickets_status on public.support_tickets(status, created_at desc);
+create index if not exists support_tickets_user on public.support_tickets(user_id, created_at desc);
+
+alter table public.support_tickets enable row level security;
+
+-- Los usuarios crean y ven solo sus propios tickets
+drop policy if exists "Users can submit support tickets" on public.support_tickets;
+create policy "Users can submit support tickets"
+  on public.support_tickets for insert with check (auth.uid() = user_id);
+drop policy if exists "Users can see own support tickets" on public.support_tickets;
+create policy "Users can see own support tickets"
+  on public.support_tickets for select using (auth.uid() = user_id);
+
+-- Los admins ven y actualizan todos los tickets
+drop policy if exists "Admins can see all support tickets" on public.support_tickets;
+create policy "Admins can see all support tickets"
+  on public.support_tickets for select using (public.is_admin(auth.uid()));
+drop policy if exists "Admins can update support tickets" on public.support_tickets;
+create policy "Admins can update support tickets"
+  on public.support_tickets for update using (public.is_admin(auth.uid()));
+
+-- Registrado en el sistema de módulos activables (para poder prender/
+-- apagar Soporte desde el panel admin sin tocar código)
+insert into public.modules (key, name, description, enabled, user_configurable)
+values ('support', 'Soporte', 'Contacto con soporte y buzón de sugerencias', true, false)
+on conflict (key) do nothing;
+
+
+-- ══════════════════════════════════════════════════════════════════
+-- 12. BILLING — Planes y suscripciones (usuarios + venues)
+-- ══════════════════════════════════════════════════════════════════
+-- Modelo agnóstico de pasarela de pago. Hoy la activación es manual
+-- desde el panel admin (transferencia, efectivo, etc); `payment_method`
+-- y `external_reference` quedan listos para cuando se conecte una
+-- pasarela real (Stripe/Wompi/ePayco) sin migrar el esquema de nuevo.
+--
+-- `plans.tier` es el efecto que produce el plan al activarse:
+--   - audience 'user'  → 'free' | 'pro'      (sincroniza profiles.pro_until)
+--   - audience 'venue' → 'basic' | 'premium' (sincroniza venues.partner_tier)
+-- Esa sincronización la hace el trigger `sync_subscription_effect` de
+-- abajo, así que sea cual sea el punto de entrada (admin manual hoy,
+-- webhook de una pasarela mañana) el estado real del usuario/venue
+-- nunca queda desincronizado de su suscripción.
+
+create table if not exists public.plans (
+  key            text primary key,
+  audience       text not null check (audience in ('user','venue')),
+  name           text not null,
+  description    text,
+  price_cents    integer not null default 0 check (price_cents >= 0),
+  currency       text not null default 'COP',
+  billing_period text not null default 'monthly' check (billing_period in ('monthly','yearly','one_time')),
+  tier           text,
+  features       jsonb not null default '[]'::jsonb,
+  active         boolean not null default true,
+  sort_order     integer not null default 0,
+  created_at     timestamptz default now(),
+  updated_at     timestamptz default now()
+);
+
+-- `commission_pct` se agregó después del setup inicial — en bases ya
+-- existentes el `create table if not exists` de arriba no la crea.
+alter table public.plans add column if not exists commission_pct numeric(5,2);
+
+create table if not exists public.subscriptions (
+  id                   uuid primary key default uuid_generate_v4(),
+  subscriber_type      text not null check (subscriber_type in ('user','venue')),
+  user_id              uuid references public.profiles(id) on delete cascade,
+  venue_id             uuid references public.venues(id) on delete cascade,
+  plan_key             text references public.plans(key) on delete restrict not null,
+  status               text not null default 'active'
+                         check (status in ('active','trialing','past_due','canceled','expired')),
+  starts_at            timestamptz not null default now(),
+  current_period_end   timestamptz,
+  canceled_at          timestamptz,
+  payment_method       text not null default 'manual',
+  external_reference   text,
+  notes                text,
+  created_by           uuid references auth.users(id) on delete set null,
+  created_at           timestamptz default now(),
+  updated_at           timestamptz default now(),
+  constraint subscription_subscriber_matches_type check (
+    (subscriber_type = 'user'  and user_id is not null and venue_id is null) or
+    (subscriber_type = 'venue' and venue_id is not null and user_id is null)
+  )
+);
+
+create unique index if not exists subscriptions_active_user_unique
+  on public.subscriptions (user_id)
+  where subscriber_type = 'user' and status in ('active','trialing','past_due');
+create unique index if not exists subscriptions_active_venue_unique
+  on public.subscriptions (venue_id)
+  where subscriber_type = 'venue' and status in ('active','trialing','past_due');
+create index if not exists subscriptions_status on public.subscriptions(status, current_period_end);
+
+-- Sincroniza el efecto del plan (Pro de usuario / tier de venue) cada
+-- vez que se crea o actualiza una suscripción. Al cancelar/expirar,
+-- revierte al estado base (sin Pro / tier básico).
+create or replace function public.sync_subscription_effect()
+returns trigger as $$
+declare
+  v_tier text;
+begin
+  select tier into v_tier from public.plans where key = new.plan_key;
+
+  -- Si el plan no tiene un efecto automático configurado (tier is null —
+  -- el caso normal para interactions_*, venue_ruta_destino, venue_experience_host,
+  -- venue_comision_reservas), no tocamos profiles/venues: esas suscripciones
+  -- se consultan directo en `subscriptions` desde donde haga falta, sin
+  -- pisar el estado de Pro o el partner_tier manual de otro flujo.
+  if v_tier is null then
+    return new;
+  end if;
+
+  if new.status in ('active', 'trialing', 'past_due') then
+    if new.subscriber_type = 'user' then
+      update public.profiles
+        set pro_until = case when v_tier = 'pro' then coalesce(new.current_period_end, now() + interval '100 years') else pro_until end
+        where id = new.user_id;
+    elsif new.subscriber_type = 'venue' then
+      update public.venues
+        set partner_tier = v_tier
+        where id = new.venue_id;
+    end if;
+  else
+    -- canceled / expired: revierte al estado base
+    if new.subscriber_type = 'user' and v_tier = 'pro' then
+      update public.profiles set pro_until = null where id = new.user_id;
+    elsif new.subscriber_type = 'venue' then
+      update public.venues set partner_tier = 'basic' where id = new.venue_id;
+    end if;
+  end if;
+
+  return new;
+end;
+$$ language plpgsql security definer set search_path = public;
+
+drop trigger if exists on_subscription_change on public.subscriptions;
+create trigger on_subscription_change
+  after insert or update of status, plan_key, current_period_end on public.subscriptions
+  for each row execute function public.sync_subscription_effect();
+
+alter table public.plans         enable row level security;
+alter table public.subscriptions enable row level security;
+
+-- plans: lectura pública de planes activos (para mostrar precios en
+-- la app / portal de venues); los admins ven y editan todo.
+drop policy if exists "Anyone authenticated can read active plans" on public.plans;
+create policy "Anyone authenticated can read active plans"
+  on public.plans for select using (active = true or public.is_admin(auth.uid()));
+drop policy if exists "Admins can insert plans" on public.plans;
+create policy "Admins can insert plans"
+  on public.plans for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Admins can update plans" on public.plans;
+create policy "Admins can update plans"
+  on public.plans for update using (public.is_admin(auth.uid()));
+drop policy if exists "Admins can delete plans" on public.plans;
+create policy "Admins can delete plans"
+  on public.plans for delete using (public.is_admin(auth.uid()));
+
+-- subscriptions: cada quien ve solo la suya (usuario dueño, o admin);
+-- solo los admins crean/editan (activación manual desde el panel).
+drop policy if exists "Users can read own subscription" on public.subscriptions;
+create policy "Users can read own subscription"
+  on public.subscriptions for select using (auth.uid() = user_id or public.is_admin(auth.uid()));
+drop policy if exists "Admins can insert subscriptions" on public.subscriptions;
+create policy "Admins can insert subscriptions"
+  on public.subscriptions for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Admins can update subscriptions" on public.subscriptions;
+create policy "Admins can update subscriptions"
+  on public.subscriptions for update using (public.is_admin(auth.uid()));
+drop policy if exists "Admins can delete subscriptions" on public.subscriptions;
+create policy "Admins can delete subscriptions"
+  on public.subscriptions for delete using (public.is_admin(auth.uid()));
+
+-- Seed de planes base — se pueden editar/agregar más desde el panel
+-- admin (/billing) sin volver a tocar SQL.
+-- Capas del modelo de negocio (ver MODELO_DE_NEGOCIO.md):
+--  · Planes P2P + Emparejamiento aleatorio → SIEMPRE gratis, no tienen fila
+--    acá a propósito (no se monetizan ni se planea hacerlo).
+--  · Interacciones (Rutas y Mini Battles) → prueba gratis por ciudad, luego
+--    suscripción — la venta es el servicio de organización, NO el consumo
+--    en el punto seguro (eso lo paga cada quien directo, Outloop no lo
+--    intermedia).
+--  · Experiences curadas → cupo individual o grupal, ver `experiences` /
+--    `experience_bookings` (sección 14) — no es una suscripción, es venta
+--    por evento.
+--  · Puntos seguros / aliados (B2B) → nunca se le cobra al usuario final;
+--    el venue paga por ser destino de ruta, por ser sede de una Experience,
+--    o por comisión sobre reservas (`commission_pct`).
+insert into public.plans (key, audience, name, description, price_cents, currency, billing_period, tier, features, commission_pct, active, sort_order) values
+  ('interactions_trial', 'user',  'Interacciones — prueba gratis',
+    'Prueba gratuita del módulo de Rutas y Mini Battles, por ciudad. El gasto del plan en el punto seguro lo paga cada usuario aparte.',
+    0, 'COP', 'one_time', null,
+    '["Rutas de varias paradas en puntos seguros","Mini battles entre grupos/mesas","Duración limitada — ver config del módulo \"interactions\""]'::jsonb,
+    null, true, 0),
+  ('interactions_pro', 'user', 'Interacciones — suscripción',
+    'Suscripción al servicio de organización de Rutas y Mini Battles una vez la ciudad ya tiene uso real (fase 2). El gasto del plan en el punto seguro se paga aparte.',
+    14900, 'COP', 'monthly', null,
+    '["Rutas de varias paradas en puntos seguros","Mini battles entre grupos/mesas","Prioridad de cupos"]'::jsonb,
+    null, true, 1),
+  ('venue_ruta_destino', 'venue', 'Aliado — destino de ruta',
+    'El venue paga por aparecer como parada/destino en las Rutas del módulo de Interacciones.',
+    49900, 'COP', 'monthly', null, '["Aparece como destino en rutas activas","Mayor tráfico dirigido desde la app"]'::jsonb,
+    null, true, 2),
+  ('venue_experience_host', 'venue', 'Aliado — sede de Experience',
+    'El venue paga por ser sede de una Experience curada diseñada por Outloop.',
+    0, 'COP', 'one_time', null, '["Sede de una Experience curada","Visibilidad en la Experience durante la venta de cupos"]'::jsonb,
+    null, true, 3),
+  ('venue_comision_reservas', 'venue', 'Aliado — comisión por reservas',
+    'Sin costo fijo: Outloop cobra una comisión sobre cada reserva que le lleva al venue (rutas o Experiences).',
+    0, 'COP', 'monthly', null, '["Sin costo fijo","Comisión solo sobre reservas efectivas"]'::jsonb,
+    10.00, true, 4),
+  -- Planes sobre el pin ("outloop"), NO sobre crearlo/unirse a él ni el
+  -- emparejamiento — eso sigue y debe seguir siendo gratis (ver principio
+  -- rector de MODELO_DE_NEGOCIO.md). Cobran por visibilidad/curación
+  -- adicional, no por acceso a otras personas.
+  ('pin_destacado', 'user', 'Pin destacado',
+    'Tu pin aparece primero en el feed y el mapa de pins cercanos mientras esté activo, con una insignia de destacado. No cambia quién puede unirse ni el emparejamiento — solo la visibilidad del pin.',
+    8900, 'COP', 'one_time', null,
+    '["Primer lugar en el feed y el mapa mientras el pin está activo","Insignia \"Destacado\" visible para todos"]'::jsonb,
+    null, true, 5),
+  ('pin_icebreaker_pro', 'user', 'Icebreaker IA sin límite',
+    'El módulo gratis "icebreaker_ai" tiene un cooldown de 5 minutos por pin. Este plan lo quita y da prompts más elaborados para el chat grupal del pin.',
+    4900, 'COP', 'monthly', null,
+    '["Sin cooldown entre icebreakers","Prompts más elaborados para el chat grupal"]'::jsonb,
+    null, true, 6)
+on conflict (key) do nothing;
+
+-- ══════════════════════════════════════════════════════════════════
+-- 13. RELEASES — Versionado y auto-actualización de la app
+-- ══════════════════════════════════════════════════════════════════
+-- Fuente de verdad única para "¿hay una versión nueva?" en cualquier
+-- shell de la app (web de escritorio, web móvil/PWA, APK Android vía
+-- Capacitor). El panel admin (/releases) publica una fila nueva; el
+-- cliente decide qué hacer según `mandatory`, `size_bytes` y la
+-- ventana de horas de bajo uso (`offpeak_start_hour/end_hour`):
+--   - mandatory = true  → se aplica de inmediato (crítica para el
+--     funcionamiento: cambios de esquema, seguridad, etc.)
+--   - liviana (< light_update_max_mb) → se aplica casi de inmediato
+--   - pesada y no obligatoria → se descarga en segundo plano y se
+--     instala en la próxima ventana de horas de bajo uso
+create table if not exists public.app_releases (
+  id                  uuid primary key default uuid_generate_v4(),
+  platform            text not null check (platform in ('web','android','ios')),
+  version             text not null,
+  build_number        integer not null default 1,
+  min_supported_version text,
+  mandatory           boolean not null default false,
+  download_url        text,
+  size_bytes           bigint not null default 0,
+  release_notes       text,
+  offpeak_start_hour  smallint not null default 2  check (offpeak_start_hour between 0 and 23),
+  offpeak_end_hour    smallint not null default 5  check (offpeak_end_hour between 0 and 23),
+  active              boolean not null default true,
+  published_at        timestamptz default now(),
+  created_at          timestamptz default now(),
+  updated_at          timestamptz default now(),
+  unique (platform, version)
+);
+
+create index if not exists app_releases_platform_active
+  on public.app_releases (platform, active, published_at desc);
+
+alter table public.app_releases enable row level security;
+
+-- Cualquiera (incluso anónimo, para la pantalla de carga antes de
+-- login) puede leer releases activos; solo admins publican/editan.
+drop policy if exists "Anyone can read active releases" on public.app_releases;
+create policy "Anyone can read active releases"
+  on public.app_releases for select using (active = true or public.is_admin(auth.uid()));
+drop policy if exists "Admins can insert releases" on public.app_releases;
+create policy "Admins can insert releases"
+  on public.app_releases for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Admins can update releases" on public.app_releases;
+create policy "Admins can update releases"
+  on public.app_releases for update using (public.is_admin(auth.uid()));
+drop policy if exists "Admins can delete releases" on public.app_releases;
+create policy "Admins can delete releases"
+  on public.app_releases for delete using (public.is_admin(auth.uid()));
+
+-- Registrado en el sistema de módulos activables, mismo patrón que el
+-- resto de la plataforma, por si se quiere apagar la verificación de
+-- actualizaciones sin tocar código.
+insert into public.modules (key, name, description, enabled, user_configurable, config)
+values ('app_updates', 'Actualizaciones automáticas', 'Chequeo y aplicación automática de nuevas versiones de la app', true, false,
+  '{"light_update_max_mb": 15}'::jsonb)
+on conflict (key) do nothing;
+
+-- Seed: versión actual publicada para cada plataforma (ajusta el
+-- download_url real de tu APK / store listing antes de producción).
+insert into public.app_releases (platform, version, build_number, mandatory, download_url, size_bytes, release_notes, active) values
+  ('web',     '1.0.0', 1, false, null, 0, 'Versión inicial', true),
+  ('android', '1.0.0', 1, false, 'https://play.google.com/store/apps/details?id=com.outloop.app', 25000000, 'Versión inicial', true)
+on conflict (platform, version) do nothing;
+
+
+-- ══════════════════════════════════════════════════════════════════
+-- 14. EXPERIENCES — eventos curados de pago (cupo individual/grupal)
+-- ══════════════════════════════════════════════════════════════════
+-- Ver MODELO_DE_NEGOCIO.md §2.4. Es venta por evento, no suscripción:
+-- Outloop diseña un formato fijo (trivia, cena temática, actividad
+-- grupal) en un punto seguro, y se vende por cupo individual (te unes
+-- a un grupo ya formado) o cupo grupal (tu grupo reserva la Experience
+-- completa). El cobro hoy es manual, igual que en `subscriptions`.
+create table if not exists public.experiences (
+  id                     uuid primary key default uuid_generate_v4(),
+  title                  text not null,
+  description            text,
+  venue_id               uuid references public.venues(id) on delete set null,
+  format                 text not null default 'both' check (format in ('individual','group','both')),
+  price_individual_cents integer not null default 0 check (price_individual_cents >= 0),
+  price_group_cents      integer check (price_group_cents >= 0),
+  group_min_size         integer not null default 2 check (group_min_size >= 1),
+  capacity               integer not null check (capacity > 0),
+  starts_at              timestamptz not null,
+  ends_at                timestamptz,
+  active                 boolean not null default true,
+  created_at             timestamptz default now(),
+  updated_at             timestamptz default now()
+);
+
+create table if not exists public.experience_bookings (
+  id             uuid primary key default uuid_generate_v4(),
+  experience_id  uuid references public.experiences(id) on delete cascade not null,
+  booking_type   text not null check (booking_type in ('individual','group')),
+  user_id        uuid references public.profiles(id) on delete cascade not null,
+  party_size     integer not null default 1 check (party_size >= 1),
+  amount_cents   integer not null default 0 check (amount_cents >= 0),
+  status         text not null default 'confirmed' check (status in ('pending','confirmed','canceled','refunded')),
+  payment_method text not null default 'manual',
+  notes          text,
+  created_at     timestamptz default now()
+);
+
+create index if not exists experiences_active_starts on public.experiences (active, starts_at);
+create index if not exists experience_bookings_experience on public.experience_bookings (experience_id);
+create index if not exists experience_bookings_user on public.experience_bookings (user_id);
+
+alter table public.experiences        enable row level security;
+alter table public.experience_bookings enable row level security;
+
+-- experiences: lectura pública de las activas (vitrina en la app);
+-- solo admins crean/editan (el venue "vende" a través del admin por ahora).
+drop policy if exists "Anyone can read active experiences" on public.experiences;
+create policy "Anyone can read active experiences"
+  on public.experiences for select using (active = true or public.is_admin(auth.uid()));
+drop policy if exists "Admins can manage experiences" on public.experiences;
+create policy "Admins can manage experiences"
+  on public.experiences for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Admins can update experiences" on public.experiences;
+create policy "Admins can update experiences"
+  on public.experiences for update using (public.is_admin(auth.uid()));
+drop policy if exists "Admins can delete experiences" on public.experiences;
+create policy "Admins can delete experiences"
+  on public.experiences for delete using (public.is_admin(auth.uid()));
+
+-- bookings: cada quien ve las suyas; admins ven y gestionan todas.
+drop policy if exists "Users can read own bookings" on public.experience_bookings;
+create policy "Users can read own bookings"
+  on public.experience_bookings for select using (auth.uid() = user_id or public.is_admin(auth.uid()));
+drop policy if exists "Users can create own bookings" on public.experience_bookings;
+create policy "Users can create own bookings"
+  on public.experience_bookings for insert with check (auth.uid() = user_id or public.is_admin(auth.uid()));
+drop policy if exists "Admins can update bookings" on public.experience_bookings;
+create policy "Admins can update bookings"
+  on public.experience_bookings for update using (public.is_admin(auth.uid()));
+
+-- Seed: un par de Experiences piloto para tener algo visible en la
+-- vitrina/app y en el admin sin tener que crearlas a mano.
+insert into public.experiences
+  (title, description, venue_id, format, price_individual_cents, price_group_cents, group_min_size, capacity, starts_at, ends_at, active)
+select
+  'Trivia de viernes: Medellín para foráneos',
+  'Trivia temática sobre cultura paisa, con equipos mixtos de locales y visitantes. Incluye una bebida de cortesía.',
+  v.id, 'both', 35000, 120000, 4, 24,
+  (now() + interval '7 days' + time '19:00')::timestamptz,
+  (now() + interval '7 days' + time '21:00')::timestamptz,
+  true
+from public.venues v where v.name = 'Bonuar'
+on conflict do nothing;
+
+insert into public.experiences
+  (title, description, venue_id, format, price_individual_cents, price_group_cents, group_min_size, capacity, starts_at, ends_at, active)
+select
+  'Cena temática: sabores latinoamericanos',
+  'Cena de varios tiempos con maridaje, pensada para grupos de viajeros y locales que quieren conocerse. Cupo grupal disponible para reservar la mesa completa.',
+  v.id, 'both', 89000, 320000, 3, 16,
+  (now() + interval '14 days' + time '20:00')::timestamptz,
+  (now() + interval '14 days' + time '22:30')::timestamptz,
+  true
+from public.venues v where v.name = 'Huasi'
+on conflict do nothing;
+
+-- 14b. GRUPOS RECURRENTES — a diferencia de una Experience (evento
+-- puntual con cupo suelto), un grupo se reúne repetidamente (ej. club de
+-- running todos los sábados) y se cobra una membresía periódica. No
+-- reutilizamos `subscriptions` porque esa tabla asume que cada usuario
+-- tiene UNA sola suscripción activa a la vez (índice único en user_id) —
+-- alguien puede tener Pro Y ser parte de dos grupos distintos a la vez,
+-- así que la membresía de grupo vive en su propia tabla.
+create table if not exists public.experience_groups (
+  id           uuid primary key default uuid_generate_v4(),
+  title        text not null,
+  description  text,
+  venue_id     uuid references public.venues(id) on delete set null,
+  cadence      text not null check (cadence in ('weekly','biweekly','monthly')),
+  weekday      smallint check (weekday between 0 and 6), -- 0 = domingo
+  meeting_time time,
+  capacity     integer not null default 0 check (capacity >= 0),
+  price_cents  integer not null default 0 check (price_cents >= 0), -- membresía mensual
+  currency     text not null default 'COP',
+  active       boolean not null default true,
+  created_at   timestamptz default now(),
+  updated_at   timestamptz default now()
+);
+
+create table if not exists public.group_memberships (
+  id           uuid primary key default uuid_generate_v4(),
+  group_id     uuid references public.experience_groups(id) on delete cascade not null,
+  user_id      uuid references public.profiles(id) on delete cascade not null,
+  status       text not null default 'active' check (status in ('active','canceled')),
+  joined_at    timestamptz default now(),
+  canceled_at  timestamptz,
+  notes        text,
+  created_by   uuid references auth.users(id) on delete set null,
+  created_at   timestamptz default now()
+);
+
+create unique index if not exists group_memberships_active_unique
+  on public.group_memberships (group_id, user_id) where status = 'active';
+
+create index if not exists experience_groups_active on public.experience_groups (active);
+create index if not exists group_memberships_group on public.group_memberships (group_id);
+create index if not exists group_memberships_user  on public.group_memberships (user_id);
+
+alter table public.experience_groups  enable row level security;
+alter table public.group_memberships  enable row level security;
+
+drop policy if exists "Anyone can read active groups" on public.experience_groups;
+create policy "Anyone can read active groups"
+  on public.experience_groups for select using (active = true or public.is_admin(auth.uid()));
+drop policy if exists "Admins can manage groups" on public.experience_groups;
+create policy "Admins can manage groups"
+  on public.experience_groups for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Admins can update groups" on public.experience_groups;
+create policy "Admins can update groups"
+  on public.experience_groups for update using (public.is_admin(auth.uid()));
+drop policy if exists "Admins can delete groups" on public.experience_groups;
+create policy "Admins can delete groups"
+  on public.experience_groups for delete using (public.is_admin(auth.uid()));
+
+drop policy if exists "Users can read own memberships" on public.group_memberships;
+create policy "Users can read own memberships"
+  on public.group_memberships for select using (auth.uid() = user_id or public.is_admin(auth.uid()));
+drop policy if exists "Users can create own memberships" on public.group_memberships;
+create policy "Users can create own memberships"
+  on public.group_memberships for insert with check (auth.uid() = user_id or public.is_admin(auth.uid()));
+drop policy if exists "Admins can update memberships" on public.group_memberships;
+create policy "Admins can update memberships"
+  on public.group_memberships for update using (public.is_admin(auth.uid()));
+
+insert into public.experience_groups
+  (title, description, venue_id, cadence, weekday, meeting_time, capacity, price_cents, currency, active)
+select
+  'Running Club El Poblado', 'Trote suave de 5-8km todos los sábados, terminando con café. Para locales y viajeros que quieran mantener la rutina mientras están en la ciudad.',
+  v.id, 'weekly', 6, '07:00', 30, 25000, 'COP', true
+from public.venues v where v.name = 'Bonuar'
+on conflict do nothing;
+
+insert into public.experience_groups
+  (title, description, venue_id, cadence, weekday, meeting_time, capacity, price_cents, currency, active)
+select
+  'Club de conversación en inglés', 'Encuentro quincenal para practicar inglés en un ambiente relajado, con temas guiados por un facilitador.',
+  v.id, 'biweekly', 3, '18:30', 20, 15000, 'COP', true
+from public.venues v where v.name = 'Huasi'
+on conflict do nothing;
+
+
+-- ══════════════════════════════════════════════════════════════════
+-- 15. CIUDADES — carga del mapa segmentada por ciudad
+-- ══════════════════════════════════════════════════════════════════
+-- Tabla de referencia liviana para poder detectar "¿en qué ciudad está
+-- el usuario?" a partir de su GPS (distancia al centro de cada ciudad
+-- activa, sin depender de un servicio de geocoding pago) y para poder
+-- agregar ciudades nuevas solo con una fila — sin migraciones ni
+-- deploy — el mismo principio de "arquitectura para pivotar rápido"
+-- que ya usan `modules`, `plans` y `experiences`.
+create table if not exists public.cities (
+  key         text primary key,
+  name        text not null,
+  center_lat  double precision not null,
+  center_lng  double precision not null,
+  radius_km   numeric not null default 15 check (radius_km > 0),
+  active      boolean not null default true,
+  created_at  timestamptz default now()
+);
+
+alter table public.cities enable row level security;
+
+drop policy if exists "Anyone can read active cities" on public.cities;
+create policy "Anyone can read active cities"
+  on public.cities for select using (active = true or public.is_admin(auth.uid()));
+drop policy if exists "Admins can manage cities" on public.cities;
+create policy "Admins can manage cities"
+  on public.cities for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Admins can update cities" on public.cities;
+create policy "Admins can update cities"
+  on public.cities for update using (public.is_admin(auth.uid()));
+drop policy if exists "Admins can delete cities" on public.cities;
+create policy "Admins can delete cities"
+  on public.cities for delete using (public.is_admin(auth.uid()));
+
+insert into public.cities (key, name, center_lat, center_lng, radius_km) values
+  ('medellin', 'Medellín', 6.2442, -75.5636, 20)
+on conflict (key) do nothing;
+
+-- `venues` y `pins` quedan etiquetados por ciudad para que el mapa
+-- solo pida (y el cliente solo cachee) la data de la ciudad activa.
+-- Default 'medellin' para no romper filas ya existentes.
+alter table public.venues add column if not exists city text not null default 'medellin' references public.cities(key);
+alter table public.pins   add column if not exists city text not null default 'medellin' references public.cities(key);
+
+create index if not exists venues_city on public.venues (city, active);
+create index if not exists pins_city   on public.pins   (city, status, expires_at);
+
+-- ══════════════════════════════════════════════════════════════════
+-- 16. POLÍTICAS LEGALES — editables desde el panel admin (/policies)
+-- ══════════════════════════════════════════════════════════════════
+-- Antes, textos como la política de privacidad vivían hardcodeados en
+-- el código de la app (apps/outloop-app), así que cualquier cambio
+-- necesitaba un deploy. Ahora viven en esta tabla: el panel admin las
+-- edita en caliente y la app solo las renderiza, mismo principio de
+-- "arquitectura para pivotar rápido" que `modules`, `plans` y `cities`.
+create table if not exists public.legal_policies (
+  slug        text primary key,
+  title       text not null,
+  disclaimer  text,
+  sections    jsonb not null default '[]'::jsonb,
+  updated_at  timestamptz default now(),
+  updated_by  uuid references auth.users(id) on delete set null
+);
+
+alter table public.legal_policies enable row level security;
+
+-- Cualquier persona (incluso sin sesión) puede leer las políticas
+-- publicadas — son textos legales que deben poder verse sin login.
+-- Solo los admins pueden crear o editar.
+drop policy if exists "Anyone can read legal policies" on public.legal_policies;
+create policy "Anyone can read legal policies"
+  on public.legal_policies for select using (true);
+drop policy if exists "Admins can insert legal policies" on public.legal_policies;
+create policy "Admins can insert legal policies"
+  on public.legal_policies for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Admins can update legal policies" on public.legal_policies;
+create policy "Admins can update legal policies"
+  on public.legal_policies for update using (public.is_admin(auth.uid()));
+
+-- Semilla: contenido actual de la política de privacidad (el mismo
+-- texto que antes estaba hardcodeado en /privacy), para que el panel
+-- admin ya tenga algo real que editar desde el primer momento.
+insert into public.legal_policies (slug, title, disclaimer, sections) values (
+  'privacy',
+  'Privacidad y datos',
+  'Este texto es una plantilla informativa generada para Outloop y describe, en términos generales, los datos que la app recolecta según su funcionamiento actual. No sustituye asesoría legal — antes de publicarlo, pídele a un abogado que lo revise y lo ajuste a la normativa aplicable (Ley 1581 de 2012 y demás regulación vigente en Colombia).',
+  '[{"title": "1. ¿Qué datos recolectamos?", "body": ["Datos de cuenta: correo electrónico, nombre para mostrar, nombre de usuario y contraseña (cifrada).", "Datos de perfil: foto de perfil, biografía, idiomas, intereses, objetivos en la app (networking, amigos, experiencias, conexión) y si eres local o visitante.", "Ubicación: tu ubicación aproximada en tiempo real mientras usas el mapa, para mostrarte outloops y negocios aliados cercanos. No almacenamos tu historial de ubicaciones.", "Contenido que generas: los outloops que creas, mensajes de chat con amigos, mensajes dentro de un outloop, reportes que envíes y tickets de soporte.", "Datos técnicos: tipo de dispositivo, sistema operativo y datos de uso básicos para diagnosticar errores."]}, {"title": "2. ¿Para qué usamos tus datos?", "body": ["Mostrarte outloops y negocios aliados relevantes cerca de tu ubicación.", "Permitirte conectar, chatear y coordinar encuentros con otras personas de la comunidad.", "Verificar tu identidad y proteger la comunidad (moderación de reportes, prevención de abuso).", "Responder tus solicitudes de soporte y sugerencias.", "Mejorar la app a partir de patrones de uso agregados y anónimos."]}, {"title": "3. ¿Con quién compartimos tus datos?", "body": ["Con otros usuarios: tu nombre, foto y perfil son visibles para otras personas de la comunidad, según la privacidad configurada.", "Con negocios aliados: si visitas un negocio aliado para reclamar un descuento, podemos confirmarle que eres usuario verificado de Outloop — no compartimos tu ubicación en tiempo real con negocios.", "No vendemos tus datos personales a terceros ni los usamos con fines publicitarios externos.", "Podemos divulgar información si la ley lo exige o para proteger la seguridad de la comunidad."]}, {"title": "4. Tus derechos", "body": ["De acuerdo con la Ley 1581 de 2012 (Habeas Data) de Colombia, tienes derecho a conocer, actualizar, rectificar y solicitar la eliminación de tus datos personales.", "Puedes editar tu perfil directamente desde la app en cualquier momento.", "Puedes solicitar la eliminación completa de tu cuenta y datos asociados escribiendo a soporte desde la app.", "Puedes revocar tu autorización para el tratamiento de tus datos, lo que puede implicar la desactivación de tu cuenta."]}, {"title": "5. Seguridad", "body": ["Tus datos se almacenan cifrados en reposo y en tránsito.", "El acceso administrativo a datos de usuarios está restringido a personal autorizado de Outloop.", "Puedes activar la verificación en dos pasos (2FA) desde tu perfil para reforzar la seguridad de tu cuenta."]}, {"title": "6. Contacto", "body": ["Para cualquier solicitud sobre tus datos personales, escríbenos desde la sección de Soporte dentro de la app."]}]'::jsonb
+)
+on conflict (slug) do nothing;
+
+-- ══════════════════════════════════════════════════════════════════
+-- 17. CATEGORÍAS DINÁMICAS — editables desde /categories en el admin
+-- ══════════════════════════════════════════════════════════════════
+create table if not exists public.categories (
+  key         text not null,
+  scope       text not null check (scope in ('pin','venue')),
+  label       text not null,
+  emoji       text not null default '🏷️',
+  color       text not null default '#3C3489',
+  sort_order  integer not null default 0,
+  active      boolean not null default true,
+  created_at  timestamptz default now(),
+  updated_at  timestamptz default now(),
+  primary key (key, scope)
+);
+
+create index if not exists categories_scope_active on public.categories (scope, active, sort_order);
+
+alter table public.categories enable row level security;
+
+drop policy if exists "Anyone can read active categories" on public.categories;
+create policy "Anyone can read active categories"
+  on public.categories for select using (active = true or public.is_admin(auth.uid()));
+drop policy if exists "Admins can insert categories" on public.categories;
+create policy "Admins can insert categories"
+  on public.categories for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Admins can update categories" on public.categories;
+create policy "Admins can update categories"
+  on public.categories for update using (public.is_admin(auth.uid()));
+
+insert into public.categories (key, scope, label, emoji, color, sort_order) values
+  ('tech',             'pin', 'Tech & Networking', '💻', '#1D9E75', 1),
+  ('arte',             'pin', 'Arte & Cultura',    '🎨', '#534AB7', 2),
+  ('naturaleza',       'pin', 'Naturaleza',        '🌿', '#639922', 3),
+  ('social',           'pin', 'Social',            '🎉', '#EF9F27', 4),
+  ('food',             'pin', 'Food & Coffee',     '☕', '#D85A30', 5),
+  ('nuevos_comienzos', 'pin', 'Nuevos Comienzos',  '🌱', '#378ADD', 6),
+  ('cafe',             'venue', 'Café',            '☕', '#BA7517', 1),
+  ('bar',              'venue', 'Bar',             '🍸', '#993556', 2),
+  ('restaurant',       'venue', 'Restaurante',     '🍽️', '#D85A30', 3),
+  ('coworking',        'venue', 'Coworking',       '💼', '#185FA5', 4),
+  ('arte',             'venue', 'Arte & Cultura',  '🎨', '#534AB7', 5),
+  ('deporte',          'venue', 'Deporte',         '⚽', '#1F9D6F', 6)
+on conflict (key, scope) do nothing;
+
+alter table public.pins   drop constraint if exists pins_category_check;
+alter table public.venues drop constraint if exists venues_category_check;
+
+alter table public.pins   add column if not exists category_scope text generated always as ('pin')   stored;
+alter table public.venues add column if not exists category_scope text generated always as ('venue') stored;
+
+alter table public.pins   drop constraint if exists pins_category_fkey;
+alter table public.pins
+  add constraint pins_category_fkey
+  foreign key (category, category_scope) references public.categories (key, scope);
+
+alter table public.venues drop constraint if exists venues_category_fkey;
+alter table public.venues
+  add constraint venues_category_fkey
+  foreign key (category, category_scope) references public.categories (key, scope);
+
+-- ══════════════════════════════════════════════════════════════════
+-- 18. COMUNIDADES DE INTERÉS — gestión total desde /communities
+-- ══════════════════════════════════════════════════════════════════
+create table if not exists public.communities (
+  id                uuid primary key default uuid_generate_v4(),
+  name              text not null,
+  description       text,
+  category_key      text,
+  emoji             text not null default '✨',
+  status            text not null default 'pending' check (status in ('pending','approved','rejected')),
+  rejection_reason  text,
+  capacity          integer check (capacity is null or capacity > 0),
+  city              text references public.cities(key),
+  creator_id        uuid references public.profiles(id) on delete cascade not null,
+  approved_by       uuid references auth.users(id) on delete set null,
+  approved_at       timestamptz,
+  created_at        timestamptz default now(),
+  updated_at        timestamptz default now()
+);
+
+create table if not exists public.community_members (
+  community_id  uuid references public.communities(id) on delete cascade not null,
+  user_id       uuid references public.profiles(id) on delete cascade not null,
+  role          text not null default 'member' check (role in ('owner','member')),
+  joined_at     timestamptz default now(),
+  primary key (community_id, user_id)
+);
+
+create index if not exists communities_status     on public.communities (status);
+create index if not exists communities_city       on public.communities (city);
+create index if not exists communities_creator    on public.communities (creator_id);
+create index if not exists community_members_user on public.community_members (user_id);
+
+alter table public.communities       enable row level security;
+alter table public.community_members enable row level security;
+
+drop policy if exists "Anyone can read approved communities" on public.communities;
+create policy "Anyone can read approved communities"
+  on public.communities for select
+  using (status = 'approved' or creator_id = auth.uid() or public.is_admin(auth.uid()));
+
+drop policy if exists "Users can propose communities" on public.communities;
+create policy "Users can propose communities"
+  on public.communities for insert
+  with check (creator_id = auth.uid() and status = 'pending');
+
+drop policy if exists "Creator can edit own pending community" on public.communities;
+create policy "Creator can edit own pending community"
+  on public.communities for update
+  using (
+    public.is_admin(auth.uid())
+    or (creator_id = auth.uid() and status = 'pending')
+  );
+
+drop policy if exists "Admins can delete communities" on public.communities;
+create policy "Admins can delete communities"
+  on public.communities for delete using (public.is_admin(auth.uid()));
+
+drop policy if exists "Anyone can read members of visible communities" on public.community_members;
+create policy "Anyone can read members of visible communities"
+  on public.community_members for select
+  using (
+    public.is_admin(auth.uid())
+    or exists (
+      select 1 from public.communities c
+      where c.id = community_id
+        and (c.status = 'approved' or c.creator_id = auth.uid())
+    )
+  );
+
+drop policy if exists "Users can join approved communities" on public.community_members;
+create policy "Users can join approved communities"
+  on public.community_members for insert
+  with check (
+    public.is_admin(auth.uid())
+    or (
+      user_id = auth.uid()
+      and exists (select 1 from public.communities c where c.id = community_id and c.status = 'approved')
+    )
+  );
+
+drop policy if exists "Users can leave, admins can remove anyone" on public.community_members;
+create policy "Users can leave, admins can remove anyone"
+  on public.community_members for delete
+  using (
+    public.is_admin(auth.uid())
+    or user_id = auth.uid()
+  );
+
+create or replace function public.handle_community_approved()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if new.status = 'approved' and old.status is distinct from 'approved' then
+    insert into public.community_members (community_id, user_id, role)
+    values (new.id, new.creator_id, 'owner')
+    on conflict (community_id, user_id) do nothing;
+    new.approved_at := coalesce(new.approved_at, now());
+  end if;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists on_community_approved on public.communities;
+create trigger on_community_approved
+  before update on public.communities
+  for each row execute function public.handle_community_approved();
+
+insert into public.modules (key, name, description, enabled, user_configurable)
+values (
+  'communities',
+  'Comunidades de interés',
+  'Grupos de hobbies creados por la comunidad (club de lectura, tarde de tejido, etc.), sujetos a aprobación del admin.',
+  true,
+  false
+)
+on conflict (key) do nothing;
+
+-- ══════════════════════════════════════════════════════════════════
+-- ⚠️  IMPORTANTE — Primer administrador
+-- ══════════════════════════════════════════════════════════════════
+-- Nadie puede otorgarse el rol de admin a sí mismo (requiere ya ser
+-- admin para poder insertar en admin_users). Regístrate normal en la
+-- app primero, y luego corre esto UNA VEZ, reemplazando el email:
+--
+-- insert into public.admin_users (user_id)
+-- select id from auth.users where email = 'tu-email@ejemplo.com'
+-- on conflict do nothing;
+--
+-- Después de eso, ya puedes otorgar/revocar admins desde el propio
+-- panel admin (/admin-users), sin volver a tocar el SQL Editor.
+
+-- ✅ Setup v3 completo (categorías dinámicas + comunidades). Verifica con diagnostico.sql

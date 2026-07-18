@@ -43,18 +43,18 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-900 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-ink-900 flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
           <div className="text-5xl mb-3">📍</div>
           <h1 className="text-2xl font-bold text-white">Outloop Admin</h1>
-          <p className="text-sm text-zinc-400 mt-1">Acceso solo para administradores</p>
+          <p className="text-sm text-mist-500 mt-1">Acceso solo para administradores</p>
         </div>
 
-        <div className="bg-zinc-800 rounded-3xl border border-zinc-700 p-6">
+        <div className="bg-ink-800 rounded-3xl border border-ink-700 p-6">
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-1.5">Email</label>
+              <label className="block text-xs font-medium text-mist-500 mb-1.5">Email</label>
               <input
                 type="email"
                 value={email}
@@ -62,11 +62,11 @@ export default function AdminLoginPage() {
                 required
                 autoComplete="email"
                 placeholder="admin@outloop.app"
-                className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-600 text-white text-sm placeholder-zinc-600 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
+                className="w-full px-4 py-3 rounded-xl bg-ink-900 border border-ink-700 text-white text-sm placeholder-mist-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-1.5">Contraseña</label>
+              <label className="block text-xs font-medium text-mist-500 mb-1.5">Contraseña</label>
               <input
                 type="password"
                 value={password}
@@ -74,12 +74,12 @@ export default function AdminLoginPage() {
                 required
                 autoComplete="current-password"
                 placeholder="••••••••"
-                className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-600 text-white text-sm placeholder-zinc-600 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
+                className="w-full px-4 py-3 rounded-xl bg-ink-900 border border-ink-700 text-white text-sm placeholder-mist-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               />
             </div>
 
             {error && (
-              <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
+              <div className="bg-live-500/10 border border-live-500/20 rounded-xl px-4 py-3">
                 <p className="text-sm text-red-400">{error}</p>
               </div>
             )}
@@ -96,7 +96,7 @@ export default function AdminLoginPage() {
           </form>
         </div>
 
-        <p className="text-center text-xs text-zinc-600 mt-6">
+        <p className="text-center text-xs text-mist-300 mt-6">
           Panel de administración interno · Solo acceso autorizado
         </p>
       </div>

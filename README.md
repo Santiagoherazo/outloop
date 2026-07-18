@@ -83,10 +83,10 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 
 ```
 supabase/migrations/
-├── setup.sql        # Instalación completa (fresh DB) — 14 tablas
-├── reset.sql        # Reset completo + reinstalación (idempotente)
-├── diagnostico.sql  # 16 bloques de verificación (incluye un test funcional autorreversible)
-└── 20260704_fix_profile_privilege_escalation.sql   # Fix incremental para bases YA desplegadas (no destructivo)
+├── setup.sql              # Instalación completa (fresh DB) — 16 tablas, RLS, triggers, cron, seed
+├── reset.sql               # Actualización para producción (idempotente, NO borra tablas/datos)
+├── diagnostico.sql         # 22 bloques de verificación (incluye tests funcionales autorreversibles)
+└── grant-first-admin.sql   # Bootstrap del primer administrador (correr una sola vez, por ambiente)
 ```
 
 Ver `SECURITY_AUDIT.md` para el detalle del fix de seguridad incluido en `setup.sql`/`reset.sql`, y `DOCUMENTATION.md` para la referencia completa de arquitectura y módulos de todo el código.

@@ -4,8 +4,8 @@
   "description": "Conecta con personas que vibran igual en Medellín",
   "start_url": "/map",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#1D9E75",
+  "background_color": "#070c12",
+  "theme_color": "#070c12",
   "orientation": "portrait",
   "icons": [
     {

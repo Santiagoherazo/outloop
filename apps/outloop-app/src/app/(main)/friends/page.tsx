@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import type { Story, PinCategory } from '@/types'
+import type { Story } from '@/types'
+import { useCategories } from '@/lib/hooks/useCategories'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import {
   useFriends, useFriendRequests,
@@ -20,6 +21,8 @@ import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useShareLocation, useStopSharingLocation, useAutoShareLocation } from '@/lib/hooks/useFriendLocations'
 import { useMapStore } from '@/lib/stores'
+import { useModules } from '@/lib/hooks/useModules'
+import { BottomNav } from '@/components/ui/BottomNav'
 
 type Tab = 'chats' | 'friends' | 'requests' | 'invites'
 
@@ -27,7 +30,9 @@ export default function FriendsPage() {
   const { userId, profile } = useCurrentUser()
   const [tab, setTab] = useState<Tab>('chats')
   const [sharingLocation, setSharingLocation] = useState(false)
+  const { isEnabled } = useModules()
   const router = useRouter()
+  const { getMeta } = useCategories('pin')
 
   const { data: friends = [], isLoading: lF } = useFriends(userId ?? undefined)
   const { data: requests = [], isLoading: lR } = useFriendRequests(userId ?? undefined)
@@ -71,65 +76,75 @@ export default function FriendsPage() {
   ]
 
   return (
-    <div className="min-h-screen bg-zinc-50 flex flex-col">
-      {/* Header */}
-      <div className="bg-white border-b border-zinc-100 sticky top-0 z-10">
-        <div className="flex items-center gap-3 px-4 py-3">
-          <button onClick={() => router.back()} className="p-2 rounded-xl hover:bg-zinc-100">
-            <ArrowLeft className="w-5 h-5 text-zinc-600" />
-          </button>
-          <h1 className="text-base font-semibold flex-1">Amigos</h1>
-          {totalNotifs > 0 && (
-            <span className="bg-teal-500 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
-              {totalNotifs}
-            </span>
-          )}
-          {/* Compartir ubicación */}
-          {friends.length > 0 && userLocation && (
+    <div className="min-h-screen bg-ink-950 flex flex-col">
+      {/* Header flotante — sin barra sólida, mismos iconos circulares que Perfil */}
+      <div className="flex items-center justify-between px-4 pt-4 pb-1">
+        <button onClick={() => router.back()} className="w-9 h-9 rounded-full bg-ink-900 border border-ink-800 flex items-center justify-center">
+          <ArrowLeft className="w-4 h-4 text-mist-500" />
+        </button>
+        <div className="flex items-center gap-2">
+          {friends.length > 0 && userLocation && isEnabled('location_share') && (
             <button
               onClick={handleToggleLocation}
+              title={sharingLocation ? 'Dejar de compartir ubicación' : 'Compartir ubicación'}
+              aria-label={sharingLocation ? 'Dejar de compartir ubicación' : 'Compartir ubicación'}
               className={cn(
-                'flex items-center gap-1.5 text-xs font-medium rounded-full px-3 py-1.5 transition-colors',
+                'flex items-center gap-1.5 text-xs font-medium rounded-full px-3 py-2 transition-colors border',
                 sharingLocation
-                  ? 'bg-teal-500 text-white'
-                  : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                  ? 'bg-cyan-500 border-cyan-500 text-ink-950'
+                  : 'bg-ink-900 border-ink-800 text-mist-300 hover:text-mist-050'
               )}
             >
               {sharingLocation
-                ? <><NavigationOff className="w-3.5 h-3.5" /> Dejar de compartir</>
-                : <><Navigation className="w-3.5 h-3.5" /> Compartir ubicación</>
+                ? <NavigationOff className="w-3.5 h-3.5" />
+                : <Navigation className="w-3.5 h-3.5" />
               }
             </button>
           )}
+          {totalNotifs > 0 && (
+            <span className="bg-live-500 text-mist-050 text-xs font-bold rounded-full w-9 h-9 flex items-center justify-center">
+              {totalNotifs}
+            </span>
+          )}
         </div>
+      </div>
 
-        {/* Tabs */}
-        <div className="flex">
+      <div className="px-4 pt-2">
+        <h1 className="text-xl font-semibold text-mist-050 tracking-tight">Amigos</h1>
+      </div>
+
+      {/* Selector en cápsula — mismo patrón "Room / Chat" del mockup */}
+      <div className="px-4 pt-3">
+        <div className="inline-flex items-center gap-1 bg-ink-900 border border-ink-800 rounded-full p-1">
           {TABS.map(t => (
-            <button key={t.key} onClick={() => setTab(t.key)}
-              className={cn('flex-1 py-3 text-xs font-medium transition-colors relative',
-                tab === t.key ? 'text-teal-600' : 'text-zinc-500')}>
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={cn(
+                'flex items-center gap-1.5 text-xs font-medium rounded-full px-3.5 py-2 transition-colors',
+                tab === t.key ? 'bg-mist-050 text-ink-950' : 'text-mist-500 hover:text-mist-300'
+              )}
+            >
               {t.label}
               {!!t.badge && t.badge > 0 && (
-                <span className={cn('ml-1 text-[10px] font-bold rounded-full px-1.5 py-0.5',
-                  tab === t.key ? 'bg-teal-100 text-teal-700' : 'bg-zinc-100 text-zinc-500')}>
+                <span className={cn('text-[10px] font-bold rounded-full px-1.5 py-0.5',
+                  tab === t.key ? 'bg-white/20 text-white' : 'bg-ink-800 text-mist-500')}>
                   {t.badge}
                 </span>
               )}
-              {tab === t.key && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-teal-500 rounded-t-full" />}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Stories — solo en la tab chats */}
-      {tab === 'chats' && profile && (
-        <div className="bg-white border-b border-zinc-100">
+      {/* Stories — solo en la tab chats, y solo si el módulo sigue activo */}
+      {tab === 'chats' && profile && isEnabled('stories') && (
+        <div className="mt-3">
           <StoriesBar myUserId={userId!} myProfile={profile} />
         </div>
       )}
 
-      <div className="flex-1 p-4 max-w-md mx-auto w-full space-y-3">
+      <div className="flex-1 p-4 max-w-md mx-auto w-full space-y-3 pb-28">
 
         {/* CHATS */}
         {tab === 'chats' && (
@@ -143,28 +158,28 @@ export default function FriendsPage() {
               <button
                 key={friend.id}
                 onClick={() => router.push(`/friends/chat/${friend.id}`)}
-                className="w-full bg-white rounded-2xl p-4 flex items-center gap-3 hover:bg-zinc-50 transition-colors"
+                className="w-full bg-ink-900 border border-ink-800 rounded-3xl p-4 flex items-center gap-3 hover:border-mist-500/60 transition-colors"
               >
                 <div className="relative">
                   <Avatar profile={friend} size="md" showLocalBadge />
                   {unread > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-teal-500 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
+                    <span className="absolute -top-1 -right-1 bg-cyan-500 text-ink-950 text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
                       {unread}
                     </span>
                   )}
                 </div>
                 <div className="flex-1 min-w-0 text-left">
-                  <p className={cn('text-sm truncate', unread > 0 ? 'font-semibold text-zinc-900' : 'font-medium text-zinc-700')}>
+                  <p className={cn('text-sm truncate', unread > 0 ? 'font-semibold text-mist-050' : 'font-medium text-mist-300')}>
                     {friend.display_name}
                   </p>
-                  <p className="text-xs text-zinc-400 truncate mt-0.5">
+                  <p className="text-xs text-mist-500 truncate mt-0.5">
                     {last_message.media_type === 'image' && '📷 Foto'}
                     {last_message.media_type === 'video' && '🎥 Video'}
                     {last_message.content && last_message.content}
                     {last_message.expires_at && ' ⏳'}
                   </p>
                 </div>
-                <MessageCircle className={cn('w-4 h-4 flex-shrink-0', unread > 0 ? 'text-teal-500' : 'text-zinc-300')} />
+                <MessageCircle className={cn('w-4 h-4 flex-shrink-0', unread > 0 ? 'text-cyan-400' : 'text-ink-700')} />
               </button>
             ))}
           </>
@@ -182,18 +197,16 @@ export default function FriendsPage() {
               const hasStory = storiesMap.has(f.id)
               const hasUnviewedStory = hasStory && (storiesMap.get(f.id) ?? []).some((s: Story) => !s.viewed)
               return (
-                <div key={f.id} className="bg-white rounded-2xl p-4 flex items-center gap-3">
+                <div key={f.id} className="bg-ink-900 border border-ink-800 rounded-3xl p-4 flex items-center gap-3">
                   <button onClick={() => router.push(`/profile/${f.id}`)}>
-                    <div className={cn('rounded-full', hasUnviewedStory && 'ring-2 ring-teal-500 ring-offset-2')}>
-                      <Avatar profile={f} size="md" showLocalBadge />
-                    </div>
+                    <Avatar profile={f} size="md" showLocalBadge active={hasUnviewedStory} />
                   </button>
                   <div className="flex-1 min-w-0">
                     <button onClick={() => router.push(`/profile/${f.id}`)}
-                      className="text-sm font-semibold text-zinc-900 hover:text-teal-600 block text-left truncate">
+                      className="text-sm font-semibold text-mist-050 hover:text-cyan-400 block text-left truncate">
                       {f.display_name}
                     </button>
-                    <p className="text-xs text-zinc-400 mt-0.5">
+                    <p className="text-xs text-mist-500 mt-0.5">
                       {f.is_local ? '🏠 Local' : `✈️ ${f.home_country ?? 'Visitante'}`}
                     </p>
                   </div>
@@ -204,7 +217,7 @@ export default function FriendsPage() {
                     <MessageCircle className="w-3.5 h-3.5" /> Mensaje
                   </Button>
                   <Button onClick={() => removeFriend.mutate(f.id)} loading={removeFriend.isPending}
-                    variant="ghost" size="sm" className="text-zinc-400 hover:text-red-500 flex-shrink-0">
+                    variant="ghost" size="sm" className="text-mist-500 hover:text-live-500 flex-shrink-0">
                     <UserX className="w-4 h-4" />
                   </Button>
                 </div>
@@ -222,19 +235,19 @@ export default function FriendsPage() {
                 desc="Cuando alguien te agregue, aparecerá aquí" />
             )}
             {requests.map(req => (
-              <div key={req.id} className="bg-white rounded-2xl p-4">
+              <div key={req.id} className="bg-ink-900 border border-ink-800 rounded-3xl p-4">
                 <div className="flex items-center gap-3 mb-3">
                   <button onClick={() => router.push(`/profile/${req.requester?.id}`)}>
                     <Avatar profile={req.requester!} size="md" showLocalBadge />
                   </button>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-zinc-900">{req.requester?.display_name}</p>
-                    <p className="text-xs text-zinc-400">Quiere ser tu amigo en Outloop</p>
+                    <p className="text-sm font-semibold text-mist-050">{req.requester?.display_name}</p>
+                    <p className="text-xs text-mist-500">Quiere ser tu amigo en Outloop</p>
                   </div>
                 </div>
                 <div className="flex gap-2">
                   <Button onClick={() => acceptFriend.mutate(req.requester_id)}
-                    loading={acceptFriend.isPending} size="sm" className="flex-1 gap-1.5">
+                    loading={acceptFriend.isPending} variant="accent" size="sm" className="flex-1 gap-1.5">
                     <UserCheck className="w-3.5 h-3.5" /> Aceptar
                   </Button>
                   <Button onClick={() => removeFriend.mutate(req.requester_id)}
@@ -256,22 +269,28 @@ export default function FriendsPage() {
                 desc="Cuando un amigo te invite a un outloop, aparecerá aquí" />
             )}
             {invites.map(inv => (
-              <div key={inv.id} className="bg-white rounded-2xl p-4">
+              <div key={inv.id} className="bg-ink-900 border border-ink-800 rounded-3xl p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <Avatar profile={inv.inviter!} size="xs" />
-                  <p className="text-xs text-zinc-500">
-                    <span className="font-medium text-zinc-800">{inv.inviter?.display_name}</span> te invitó a un outloop
+                  <p className="text-xs text-mist-500">
+                    <span className="font-medium text-mist-300">{inv.inviter?.display_name}</span> te invitó a un outloop
                   </p>
                 </div>
                 {inv.pin && (
-                  <div className="bg-zinc-50 rounded-xl p-3 mb-3">
-                    <div className="flex items-center gap-2 mb-1">
-                      <CategoryBadge category={inv.pin.category as PinCategory} size="sm" />
+                  <div
+                    style={{ '--hc': getMeta(inv.pin.category).color } as React.CSSProperties}
+                    className="hero-surface relative overflow-hidden rounded-2xl p-3 mb-3 border border-ink-700/60"
+                  >
+                    <span className="absolute -right-2 -bottom-2 text-5xl leading-none opacity-15 select-none pointer-events-none" aria-hidden>
+                      {getMeta(inv.pin.category).emoji}
+                    </span>
+                    <div className="relative flex items-center gap-2 mb-1">
+                      <CategoryBadge category={inv.pin.category} size="sm" />
                       <Countdown expiresAt={inv.pin.expires_at} />
                     </div>
-                    <p className="text-sm font-semibold text-zinc-900">{inv.pin.title}</p>
+                    <p className="relative text-sm font-semibold text-mist-050">{inv.pin.title}</p>
                     {inv.pin.venue_name && (
-                      <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1">
+                      <p className="relative text-xs text-mist-300 mt-1 flex items-center gap-1">
                         <MapPin className="w-3 h-3" />{inv.pin.venue_name}
                       </p>
                     )}
@@ -280,7 +299,7 @@ export default function FriendsPage() {
                 <div className="flex gap-2">
                   <Button
                     onClick={() => respondInvite.mutate({ inviteId: inv.id, pinId: inv.pin_id, accept: true })}
-                    loading={respondInvite.isPending} size="sm" className="flex-1">
+                    loading={respondInvite.isPending} variant="accent" size="sm" className="flex-1">
                     ✅ Aceptar y unirme
                   </Button>
                   <Button
@@ -294,6 +313,8 @@ export default function FriendsPage() {
           </>
         )}
       </div>
+
+      <BottomNav notifCount={totalNotifs} />
     </div>
   )
 }
@@ -301,7 +322,7 @@ export default function FriendsPage() {
 function Spinner() {
   return (
     <div className="flex justify-center py-10">
-      <div className="w-7 h-7 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+      <div className="w-7 h-7 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
     </div>
   )
 }
@@ -310,8 +331,8 @@ function Empty({ icon, title, desc }: { icon: string; title: string; desc: strin
   return (
     <div className="text-center py-12">
       <p className="text-4xl mb-3">{icon}</p>
-      <p className="text-sm font-medium text-zinc-600">{title}</p>
-      <p className="text-xs text-zinc-400 mt-1">{desc}</p>
+      <p className="text-sm font-medium text-mist-300">{title}</p>
+      <p className="text-xs text-mist-500 mt-1">{desc}</p>
     </div>
   )
 }

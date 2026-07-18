@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/Button'
+import { AppLogo } from '@/components/ui/AppLogo'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
@@ -47,66 +48,64 @@ export default function SignupPage() {
 
   if (emailSent) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-teal-50 to-white flex items-center justify-center p-4">
+      <div className="min-h-screen bg-ink-950 flex items-center justify-center p-4">
         <div className="w-full max-w-sm text-center">
           <div className="text-5xl mb-4">📬</div>
-          <h2 className="text-xl font-bold text-zinc-900 mb-2">Revisa tu email</h2>
-          <p className="text-sm text-zinc-500 mb-6">
-            Te enviamos un link de confirmación a <span className="font-medium text-zinc-700">{email}</span>.
+          <h2 className="text-xl font-bold text-mist-050 mb-2">Revisa tu email</h2>
+          <p className="text-sm text-mist-500 mb-6">
+            Te enviamos un link de confirmación a <span className="font-medium text-mist-300">{email}</span>.
             Ábrelo y luego vuelve a iniciar sesión.
           </p>
-          <a href="/login" className="text-teal-600 font-medium text-sm hover:underline">Ir al login →</a>
+          <a href="/login" className="text-cyan-400 font-medium text-sm hover:underline">Ir al login →</a>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-50 to-white flex items-center justify-center p-4">
+    <div className="min-h-screen bg-ink-950 flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <div className="text-5xl mb-3">📍</div>
-          <h1 className="text-3xl font-bold text-zinc-900">Outloop</h1>
-          <p className="text-sm text-zinc-500 mt-1">Conecta con personas que vibran igual</p>
+        <div className="mb-8">
+          <AppLogo />
         </div>
 
-        <div className="bg-white rounded-3xl shadow-sm border border-zinc-100 p-6">
-          <h2 className="text-lg font-semibold text-zinc-800 mb-5">Crear cuenta gratis</h2>
+        <div className="bg-ink-900 rounded-3xl border border-ink-700 p-6">
+          <h2 className="text-lg font-semibold text-mist-050 mb-5">Crear cuenta gratis</h2>
 
           <form onSubmit={handleSubmit} className="space-y-3">
             <input type="text" placeholder="Tu nombre" value={displayName}
               onChange={e => setDisplayName(e.target.value)} required
-              className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              className="w-full px-4 py-3 rounded-2xl bg-ink-800 border border-ink-700 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500" />
             <input type="email" placeholder="Email" value={email}
               onChange={e => setEmail(e.target.value)} required
-              className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              className="w-full px-4 py-3 rounded-2xl bg-ink-800 border border-ink-700 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500" />
             <input type="password" placeholder="Contraseña (mín. 6 caracteres)" value={password}
               onChange={e => setPassword(e.target.value)} required minLength={6}
-              className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              className="w-full px-4 py-3 rounded-2xl bg-ink-800 border border-ink-700 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500" />
 
             <div>
-              <p className="text-xs font-medium text-zinc-600 mb-2">¿Eres local o visitante en Medellín?</p>
+              <p className="text-xs font-medium text-mist-300 mb-2">¿Eres local o visitante en Medellín?</p>
               <div className="grid grid-cols-2 gap-2">
                 {[
                   { value: true, label: '🏠 Soy local', desc: 'Vivo en Medellín' },
                   { value: false, label: '✈️ Soy visitante', desc: 'Nómada / turista' },
                 ].map(opt => (
                   <button key={String(opt.value)} type="button" onClick={() => setIsLocal(opt.value)}
-                    className={`p-3 rounded-xl border-2 text-left transition-all ${isLocal === opt.value ? 'border-teal-500 bg-teal-50' : 'border-zinc-100 hover:border-zinc-200'}`}>
-                    <div className="text-sm font-medium text-zinc-800">{opt.label}</div>
-                    <div className="text-[11px] text-zinc-400 mt-0.5">{opt.desc}</div>
+                    className={`p-3 rounded-2xl border-2 text-left transition-all ${isLocal === opt.value ? 'border-brand-500 bg-brand-500/10' : 'border-ink-700 bg-ink-800 hover:border-mist-500'}`}>
+                    <div className="text-sm font-medium text-mist-050">{opt.label}</div>
+                    <div className="text-[11px] text-mist-500 mt-0.5">{opt.desc}</div>
                   </button>
                 ))}
               </div>
             </div>
 
-            {error && <p className="text-xs text-red-500">{error}</p>}
-            <Button type="submit" loading={loading} size="lg" className="w-full">Crear mi cuenta</Button>
+            {error && <p className="text-xs text-live-500">{error}</p>}
+            <Button type="submit" loading={loading} size="lg" variant="accent" className="w-full">Crear mi cuenta</Button>
           </form>
 
-          <p className="text-center text-xs text-zinc-400 mt-4">
+          <p className="text-center text-xs text-mist-500 mt-4">
             ¿Ya tienes cuenta?{' '}
-            <Link href="/login" className="text-teal-600 font-medium hover:underline">Entrar</Link>
+            <Link href="/login" className="text-cyan-400 font-medium hover:underline">Entrar</Link>
           </p>
         </div>
       </div>

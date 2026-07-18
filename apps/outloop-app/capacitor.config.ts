@@ -17,17 +17,17 @@ const config: CapacitorConfig = {
     },
     SplashScreen: {
       launchShowDuration: 1500,
-      backgroundColor: '#1D9E75',
+      backgroundColor: '#070c12',
       showSpinner: false,
     },
   },
   android: {
     allowMixedContent: false,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#070c12',
   },
   ios: {
     contentInset: 'always',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#070c12',
   },
 }
 

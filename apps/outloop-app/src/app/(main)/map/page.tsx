@@ -4,85 +4,101 @@ import dynamic from 'next/dynamic'
 
 const MapView = dynamic(
   () => import('@/components/map/MapView').then(m => m.MapView),
-  { ssr: false, loading: () => <div className="w-full h-full bg-zinc-100" /> }
+  { ssr: false, loading: () => <div className="w-full h-full bg-ink-900" /> }
 )
 import { BottomSheet } from '@/components/map/BottomSheet'
 import { CategoryFilter } from '@/components/ui/CategoryBadge'
 import { NewPinForm } from '@/components/pin/NewPinForm'
 import { usePins } from '@/lib/hooks/usePins'
+import { useVenues } from '@/lib/hooks/useVenues'
 import { useFriendRequests, usePinInvites } from '@/lib/hooks/useFriends'
 import { useGeolocation } from '@/lib/hooks/useGeolocation'
+import { useCityDetection } from '@/lib/hooks/useCityDetection'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
-import { useMapStore } from '@/lib/stores'
+import { useMapStore, useCityStore } from '@/lib/stores'
 import { PinCategory } from '@/types'
-import { Plus, User, RefreshCw, Users } from 'lucide-react'
+import { Plus, RefreshCw, Search } from 'lucide-react'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
+import { BottomNav } from '@/components/ui/BottomNav'
+import { Avatar } from '@/components/ui/Avatar'
+import { CityChangePrompt } from '@/components/map/CityChangePrompt'
 
 export default function MapPage() {
   useGeolocation() // arranca GPS + centra mapa automáticamente
+  useCityDetection() // compara el GPS contra las ciudades activas y arma el prompt sí/no
 
-  const { userId } = useCurrentUser()
+  const { userId, profile } = useCurrentUser()
+  const activeCityKey = useCityStore((s) => s.activeCityKey)
 
   const {
     selectedCategory, setSelectedCategory,
     showNewPinModal, setShowNewPinModal, setNewPinCoords,
   } = useMapStore()
 
-  const { data: pins = [], isLoading, refetch, isFetching } = usePins(selectedCategory)
+  const { data: pins = [], isLoading, refetch, isFetching } = usePins(selectedCategory, activeCityKey)
+  const { data: venues = [] } = useVenues(activeCityKey)
   const { data: friendRequests = [] } = useFriendRequests(userId ?? undefined)
   const { data: pinInvites = [] } = usePinInvites(userId ?? undefined)
   const notifCount = friendRequests.length + pinInvites.length
 
   return (
-    <div className="relative w-full h-screen overflow-hidden bg-zinc-100">
+    <div className="relative w-full h-screen overflow-hidden bg-ink-950">
 
       {/* Mapa — ocupa toda la pantalla */}
       <div className="absolute inset-0">
         <MapView
           pins={pins}
+          venues={venues}
           onMapClick={(coords) => { setNewPinCoords(coords); setShowNewPinModal(true) }}
         />
       </div>
 
-      {/* Top bar */}
-      <div className="absolute top-0 left-0 right-0 z-10 p-4 pointer-events-none">
-        <div className="flex items-start gap-2">
-          <div className="pointer-events-auto bg-white rounded-2xl px-4 py-2.5 shadow-md flex items-center gap-2">
-            <span className="text-lg">📍</span>
-            <span className="text-base font-bold text-zinc-900">Outloop</span>
+      {/* Header estilo "Discover" del mockup — degradado navy para legibilidad sobre el mapa */}
+      <div className="absolute top-0 left-0 right-0 z-10 pointer-events-none bg-gradient-to-b from-ink-950/90 via-ink-950/50 to-transparent pb-8">
+        <div className="pointer-events-auto flex items-start justify-between px-4 pt-4">
+          <div>
+            <h1 className="text-2xl font-bold text-mist-050 tracking-tight leading-none">Discover</h1>
+            <p className="text-cyan-400 font-medium text-sm mt-1">Work The Room</p>
           </div>
 
-          <button
-            onClick={() => refetch()}
-            className={cn(
-              'pointer-events-auto bg-white rounded-2xl p-2.5 shadow-md text-zinc-500 transition-all',
-              isFetching && 'animate-spin text-teal-600'
-            )}
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => refetch()}
+              className={cn(
+                'w-10 h-10 rounded-full bg-ink-900/80 backdrop-blur-md border border-ink-800 flex items-center justify-center text-mist-300 transition-all',
+                isFetching && 'animate-spin text-cyan-400'
+              )}
+              aria-label="Actualizar outloops cercanos"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
 
-          <div className="flex-1" />
+            <Link href="/profile" className="relative">
+              {profile ? (
+                <Avatar profile={profile} size="sm" />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-ink-900/80 backdrop-blur-md border border-ink-800" />
+              )}
+              {notifCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-live-500 text-mist-050 text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center border-2 border-ink-950">
+                  {notifCount > 9 ? '9+' : notifCount}
+                </span>
+              )}
+            </Link>
+          </div>
+        </div>
 
-          <Link href="/friends"
-            className="pointer-events-auto relative bg-white rounded-2xl p-2.5 shadow-md text-zinc-500 hover:text-zinc-800 transition-colors">
-            <Users className="w-5 h-5" />
-            {notifCount > 0 && (
-              <span className="absolute -top-1 -right-1 bg-teal-500 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
-                {notifCount > 9 ? '9+' : notifCount}
-              </span>
-            )}
-          </Link>
-
-          <Link href="/profile"
-            className="pointer-events-auto bg-white rounded-2xl p-2.5 shadow-md text-zinc-500 hover:text-zinc-800 transition-colors">
-            <User className="w-5 h-5" />
-          </Link>
+        {/* Barra de búsqueda — mismo patrón "Search Event" del mockup */}
+        <div className="pointer-events-auto px-4 mt-3.5">
+          <div className="flex items-center gap-2.5 bg-ink-900/70 backdrop-blur-md border border-ink-700/70 rounded-full px-4 py-2.5 text-mist-500">
+            <Search className="w-4 h-4 flex-shrink-0" />
+            <span className="text-sm">Buscar outloop</span>
+          </div>
         </div>
 
         {/* Filtros de categoría */}
-        <div className="mt-3 pointer-events-auto">
+        <div className="pointer-events-auto px-4 mt-3">
           <CategoryFilter
             selected={selectedCategory}
             onChange={(cat) => setSelectedCategory(cat as PinCategory | null)}
@@ -90,16 +106,18 @@ export default function MapPage() {
         </div>
       </div>
 
-      {/* FAB crear outloop */}
+      {/* FAB crear outloop — amarillo de acento, encima del BottomSheet */}
       <button
         onClick={() => setShowNewPinModal(true)}
-        className="absolute bottom-48 right-4 z-20 bg-teal-600 text-white rounded-2xl w-14 h-14 flex items-center justify-center shadow-lg hover:bg-teal-700 active:scale-95 transition-all"
+        className="absolute bottom-64 right-4 z-20 bg-accent-500 text-ink-950 rounded-full w-14 h-14 flex items-center justify-center shadow-lg shadow-black/40 hover:bg-accent-400 active:scale-95 transition-all"
         aria-label="Crear outloop"
       >
-        <Plus className="w-6 h-6" />
+        <Plus className="w-6 h-6" strokeWidth={2.5} />
       </button>
 
       <BottomSheet pins={pins} loading={isLoading} />
+      <BottomNav notifCount={notifCount} />
+      <CityChangePrompt />
 
       {showNewPinModal && (
         <NewPinForm onClose={() => { setShowNewPinModal(false); setNewPinCoords(null) }} />

@@ -19,6 +19,9 @@ function toUser(row: Record<string, unknown>): User {
     proUntil: row.pro_until ? new Date(row.pro_until as string) : null,
     goals: (row.goals as UserGoalValue[]) ?? [],
     onboardingCompleted: (row.onboarding_completed as boolean) ?? false,
+    deactivated: (row.deactivated as boolean) ?? false,
+    deactivatedAt: row.deactivated_at ? new Date(row.deactivated_at as string) : null,
+    deactivationReason: (row.deactivation_reason as string) ?? null,
     createdAt: new Date(row.created_at as string),
   })
 }
@@ -87,4 +90,8 @@ export class SupabaseUserRepository implements IUserRepository {
   }
   async ban() { throw new Error('Not implemented in onboarding scope') }
   async grantPro() { throw new Error('Not implemented in onboarding scope') }
+  async revokePro() { throw new Error('Not implemented in onboarding scope') }
+  async verify() { throw new Error('Not implemented in onboarding scope') }
+  async deactivate() { throw new Error('Not implemented in onboarding scope') }
+  async reactivate() { throw new Error('Not implemented in onboarding scope') }
 }

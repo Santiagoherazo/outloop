@@ -77,11 +77,24 @@ export function usePostStory() {
   })
 }
 
-export async function uploadStoryMedia(file: File): Promise<{ url: string; type: 'image' | 'video' }> {
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024   // 8MB
+const MAX_VIDEO_BYTES = 30 * 1024 * 1024  // 30MB
+const ALLOWED_STORY_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime']
+
+export async function uploadStoryMedia(file: File, userId: string): Promise<{ url: string; type: 'image' | 'video' }> {
+  if (!ALLOWED_STORY_TYPES.includes(file.type)) {
+    throw new Error('Formato no soportado. Usa JPG, PNG, WEBP, MP4 o MOV.')
+  }
+  const isVideo = file.type.startsWith('video')
+  const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES
+  if (file.size > maxBytes) {
+    throw new Error(`El archivo es muy pesado (máx. ${Math.round(maxBytes / 1024 / 1024)}MB).`)
+  }
+
   const supabase = createClient()
   const ext = file.name.split('.').pop() ?? 'bin'
-  const path = `stories/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
-  const type = file.type.startsWith('video') ? 'video' : 'image'
+  const path = `stories/${userId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
+  const type = isVideo ? 'video' : 'image'
 
   const { error } = await supabase.storage
     .from('stories-media')

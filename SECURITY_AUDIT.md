@@ -34,7 +34,7 @@ supabase.from('profiles').update({ verified: true, pro_until: '2099-01-01' }).eq
 
 **Verificado:** corrí este `update` exacto contra una réplica real del schema, autenticado como usuario no-admin. Antes del fix: la columna cambiaba. Después del fix: el `UPDATE` retorna éxito (sin error, para no romper la UI) pero la columna queda intacta.
 
-**Fix aplicado:** trigger `protect_profile_admin_columns()` (`BEFORE UPDATE` en `profiles`) que revierte esas 5 columnas a su valor anterior salvo que la sesión sea `service_role` o el usuario esté en `admin_users`. Aplicado en `setup.sql`, `reset.sql`, y como migración independiente `20260704_fix_profile_privilege_escalation.sql` para bases ya desplegadas (no destructiva, segura de correr en producción).
+**Fix aplicado:** trigger `protect_profile_admin_columns()` (`BEFORE UPDATE` en `profiles`) que revierte esas 5 columnas a su valor anterior salvo que la sesión sea `service_role` o el usuario esté en `admin_users`. Aplicado directamente en `setup.sql`/`reset.sql` — no como migración incremental aparte: en esta versión consolidada el schema vive en un único archivo por operación (instalación / reset), sin parches sueltos.
 
 ### 🟠 ALTO — Bug funcional relacionado: ban/Pro/verify no funcionaban (corregido)
 
@@ -42,11 +42,11 @@ Al investigar el hallazgo anterior encontré que faltaba, además, la policy con
 
 **Verificado:** simulé una sesión de admin baneando a otro usuario antes y después del fix. Antes: 0 filas. Después: 1 fila, `banned = true`.
 
-**Fix aplicado:** nueva policy `"Admins can update any profile" using (public.is_admin(auth.uid()))` en `setup.sql`, `reset.sql` y la migración independiente.
+**Fix aplicado:** nueva policy `"Admins can update any profile" using (public.is_admin(auth.uid()))` en `setup.sql`/`reset.sql`.
 
 ### ✅ Corregido en la verificación exhaustiva — 2 bugs pre-existentes
 
-Al correr la suite de tests completa se detectaron 2 fallos reales, ya corregidos y re-verificados (96/96 tests pasando):
+Al correr la suite de tests completa se detectaron 2 fallos reales, ya corregidos y re-verificados (174/174 tests pasando):
 
 1. **`CompleteOnboarding` (outloop-app):** validaba el formato del username con una regex *antes* de normalizarlo (trim + lowercase), así que un username válido en mayúsculas se rechazaba en vez de normalizarse. Fix: se normaliza una sola vez al inicio y se valida/guarda ese valor normalizado en todo el método (`modules/onboarding/application/index.ts`).
 2. **`dashboard.test.ts` (outloop-admin):** no era un bug de la aplicación — `GetDashboardStats.execute()` sí llama al repositorio una sola vez. El bug estaba en el test: el mock se declaraba una vez a nivel de módulo y nunca se reseteaba entre casos (`beforeEach` estaba importado pero nunca usado), así que el conteo de llamadas se acumulaba entre tests. Fix: se agregó `beforeEach(() => vi.clearAllMocks())`.
@@ -114,9 +114,32 @@ postcss <8.5.10 — XSS vía "</style>" sin escapar en el output de CSS Stringif
 
 `npm audit fix --force` "arregla" esto degradando `next` a `9.3.3` — una versión de hace años, rompería toda la app. Next 16.3.0 (el primero que trae el postcss corregido) sigue en canary/preview, sin release estable al momento de esta auditoría. Es una vulnerabilidad de la *herramienta de build* (requiere que un atacante controle el CSS que se compila), no del runtime de tu app — riesgo real bajo. **No apliqué ningún cambio**; recomiendo solo actualizar `next` a la primera versión estable ≥16.3.0 cuando salga.
 
-### 🟢 INFORMATIVO — No pude auditar las policies de Supabase Storage
+### ✅ Corregido — `outloop-admin` y `outloop-venues` no generaban ningún estilo de Tailwind
 
-Los buckets (`avatars`, `apk`, `dm-media`, `stories-media` — listados como públicos en `README.md`) no tienen sus policies versionadas en `supabase/migrations/` — deben estar configuradas manualmente en el dashboard de Supabase, fuera de este repo. No puedo confirmar si están correctamente restringidas (tamaño de archivo, tipo MIME, quién puede subir/leer) sin acceso a ese dashboard. Vale la pena revisar en particular el bucket `apk` (distribución del instalador Android) y `avatars`/`dm-media`/`stories-media` (contenido subido por usuarios) — si son "públicos" en el sentido de que cualquiera con la URL puede leer, confirma que al menos la escritura esté restringida a su propio dueño. Recomendación: exportar esas policies a un archivo de migración (`supabase/migrations/storage_policies.sql`) para que queden versionadas y auditables como el resto del schema.
+**Síntoma reportado:** "el panel administrativo, ni el otro panel tienen estilos".
+
+**Causa (2 bugs distintos, apilados):**
+1. A ninguna de las dos apps le faltaba `postcss.config.mjs` — sin ese archivo, Next.js nunca ejecuta el plugin de Tailwind sobre el CSS. El CSS compilado de `outloop-admin` tenía literalmente **63 bytes** (solo el CSS a mano que escribí yo, nada de Tailwind).
+2. Con el `postcss.config.mjs` agregado, el CSS subió a 19KB — pero las clases usadas **dentro de `@outloop/ui`** (Button, Modal, Input, Spinner, etc., que es lo que arma la mayoría de la UI de estas dos apps) seguían sin aparecer, porque Tailwind v4 no escanea paquetes fuera de la carpeta de la app a menos que se le diga explícitamente. Se agregó `@source "../../../../packages/ui/src";` en el `globals.css` de ambas apps.
+
+**Verificado:** confirmé con una clase exclusiva del `Spinner` de `@outloop/ui` (`border-t-transparent`, que no existe en ningún otro lado del código) que apareciera en el CSS compilado — antes 0 apariciones, después 1. El CSS final quedó en ~24-27KB en ambas apps.
+
+### ✅ Nuevo — Gestión de administradores desde el panel (`/admin-users`)
+
+Antes, otorgar o revocar el rol de admin solo era posible desde el SQL Editor de Supabase (como superuser) — la única policy de `admin_users` ni siquiera dejaba ver la lista completa de admins. Ahora hay una página en `outloop-admin` para buscar un usuario por nombre/username y otorgarle el rol, o revocárselo a otro admin — con un trigger de base de datos que impide borrar al último admin (dejaría el panel inaccesible para siempre). Nadie puede auto-otorgarse el rol (la policy de INSERT exige ya ser admin). Probado end-to-end contra Postgres real: el borrado del último admin falla, el de un admin cuando hay 2+ funciona, un no-admin no ve la lista ni puede insertarse.
+
+**Importante para ti:** como nadie puede auto-otorgarse el rol, necesitas correr `grant-first-admin.sql` una vez por ambiente — ver el propio archivo para el detalle.
+
+### ✅ Corregido — Sistema de subida de fotos sin validar ni versionar
+
+**Se evaluó la arquitectura** (subida directa del navegador a Supabase Storage vs. un endpoint propio) y se decidió **mantener la subida directa** — es la arquitectura correcta para este caso: un endpoint intermedio solo agregaría latencia (doble transferencia de bytes) y superficie de ataque, sin ganar nada que Supabase Storage no resuelva ya de forma nativa.
+
+Los problemas reales no eran de arquitectura sino de que faltaba la validación real:
+1. **Sin validación de tipo/tamaño** en ninguno de los 4 puntos de subida (avatar del perfil, avatar de onboarding, stories, media de DM) — se agregó validación en el cliente (rápido, buena UX) **y** a nivel del propio bucket de Storage (`file_size_limit`, `allowed_mime_types` — esto es lo que de verdad no se puede saltar, ni modificando el cliente).
+2. **Paths sin el ID del usuario** en stories (`stories/{timestamp}-random}.ext`) y DM (`dm/{timestamp}-{random}.ext`) — hacía imposible escribir una policy de RLS que dijera "cada quien solo escribe en su propia carpeta". Se corrigieron a `stories/{userId}/...` y `dm/{userId}/...`.
+3. **Ninguna policy de RLS estaba versionada** en el repo (ver hallazgo anterior de esta misma auditoría) — ahora están dentro de `setup.sql`/`reset.sql`, probadas contra Postgres real: un usuario puede subir a su propia carpeta, no puede subir a la de otro, y la lectura sigue siendo pública (como ya funcionaba).
+
+**Pendiente de tu decisión:** el bucket `dm-media` es público — cualquiera con la URL puede ver una foto de un chat directo aunque no sea uno de los 2 participantes (esto no empeoró, ya era así). Si quieres que sea privado de verdad, la migración documenta el cambio necesario (bucket privado + signed URLs), pero es un cambio más grande que no apliqué sin confirmar.
 
 ### 🟢 Verificado sin hallazgos
 
@@ -134,29 +157,42 @@ Los buckets (`avatars`, `apk`, `dm-media`, `stories-media` — listados como pú
 |---|---|
 | `supabase/migrations/setup.sql` | + policy `Admins can update any profile`, + trigger `protect_profile_admin_columns_trigger` |
 | `supabase/migrations/reset.sql` | mismos cambios, + drops idempotentes para poder re-ejecutar el script |
-| `supabase/migrations/20260704_fix_profile_privilege_escalation.sql` | **nuevo** — aplica el mismo fix sin borrar datos, para bases ya en producción |
 | `apps/outloop-app/src/modules/onboarding/application/index.ts` | fix: normaliza username antes de validar (ver sección de bugs corregidos) |
 | `apps/outloop-admin/src/modules/dashboard/application/__tests__/dashboard.test.ts` | fix: `beforeEach(() => vi.clearAllMocks())` para no acumular llamadas entre tests |
 | `apps/outloop-app/src/app/(auth)/login/page.tsx`, `.../signup/page.tsx` | fix: `redirectTo` del OAuth usa `NEXT_PUBLIC_APP_URL` en vez de `location.origin` |
+| `apps/outloop-admin/postcss.config.mjs`, `apps/outloop-venues/postcss.config.mjs` | **nuevo** — sin esto, Tailwind nunca corría en ninguna de las dos apps |
+| `apps/outloop-admin/src/app/globals.css`, `apps/outloop-venues/src/app/globals.css` | + `@source` apuntando a `packages/ui/src` — sin esto, las clases usadas dentro de `@outloop/ui` no se generaban |
+| `supabase/migrations/setup.sql` / `reset.sql` | + `granted_by` en `admin_users`, + función/trigger `protect_last_admin`, + policies de insert/select/delete correctas, + límites de tamaño/tipo por bucket y RLS de `storage.objects` |
+| `supabase/migrations/grant-first-admin.sql` | **nuevo** — script de bootstrap del primer admin, separado del schema |
+| `apps/outloop-admin/src/app/admin-users/`, `src/modules/admin-users/` | **nuevo** — panel para otorgar/revocar el rol de admin |
+| `apps/outloop-app/src/lib/hooks/useStories.ts`, `useDirectMessages.ts` | fix: el path de subida ahora incluye el `userId` (necesario para que la policy de RLS pueda restringir por carpeta) + validación de tipo/tamaño |
+| `apps/outloop-app/src/app/(main)/profile/page.tsx`, `(onboarding)/step-4/page.tsx` | fix: validación de tipo/tamaño antes de subir el avatar |
 | `apps/outloop-app/src/app/(main)/friends/page.tsx` | fix: activa `useAutoShareLocation` para que la ubicación compartida no se congele |
 | `apps/outloop-app/src/app/(auth)/callback/` | eliminado — duplicado exacto de `auth/callback`, nunca enlazado |
 | `apps/outloop-app/.github/` | eliminado — 2 workflows anidados que GitHub Actions no ejecuta (ya consolidados en el `ci.yml` raíz) |
 
 ## Verificación exhaustiva realizada (todo corrido de verdad, no solo revisado)
 
-- ✅ `npm install` limpio desde cero
+- ✅ `npm install` limpio desde cero (raíz del monorepo, con workspaces)
 - ✅ Type-check de las 5 unidades (`turbo run type-check`) — 0 errores
-- ✅ 96/96 tests pasando en las 5 unidades (`turbo run test`)
-- ✅ Build de producción de las 3 apps (`turbo run build`, con las mismas env vars placeholder que usa `.github/workflows/ci.yml`) — 3/3 exitoso
-- ✅ `docker compose config` — sintaxis y resolución de variables correctas
-- ✅ `setup.sql` corrido contra una instancia real de Postgres — 14 tablas, 35 policies, 5 funciones, 4 triggers, seed de 5 venues, todo coincide con lo documentado en `diagnostico.sql`
-- ✅ `reset.sql` corrido 2 veces seguidas contra la misma base — confirmado idempotente
-- ✅ Test funcional en vivo del fix de privilege escalation — el intento de auto-escalación queda revertido, dentro de una transacción que se revierte sola
+- ✅ **174/174 tests pasando** en las 5 unidades (`turbo run test`, 14 archivos de test)
+- ✅ Build de producción de las 3 apps (`turbo run build`, con env vars placeholder) — 3/3 exitoso
+- ✅ `setup.sql` corrido contra una instancia real de PostgreSQL 16 (con `pg_cron` real y un stub mínimo de los esquemas `auth`/`storage` que en producción provee Supabase) — exit code 0, sin errores: **16 tablas, 7 funciones, 5 triggers, 42 policies en `public` + 7 en `storage.objects`**, seed de 5 venues + 9 módulos + 3 buckets, coincide exactamente con lo documentado en la sección 8 de `DOCUMENTATION.md`
+- ✅ `diagnostico.sql` corrido después de `setup.sql` — exit code 0, los 22 bloques pasan (los que requieren datos de usuarios se auto-omiten con aviso, como se espera en una instalación recién creada)
+- ✅ `reset.sql` corrido 2 veces seguidas contra la misma base — ambas exit code 0, confirmado idempotente de verdad
+- ✅ `diagnostico.sql` corrido de nuevo después del reset — sigue en verde
+- ✅ `docker-compose.yml` — YAML válido, 3 servicios (`app`/`admin`/`venues`) correctamente definidos, referencian los `.env.local.example` reales de cada app. *(No se ejecutó `docker compose up` end-to-end: este entorno de verificación no tiene un daemon de Docker disponible.)*
+- ✅ `grant-first-admin.sql` corrido de punta a punta con un usuario de prueba real (`auth.users` + `profiles` autogenerado por el trigger `handle_new_user`) — el primer admin queda otorgado correctamente
+- ✅ **Test funcional en vivo del fix de privilege escalation**, con un rol de Postgres sin privilegios de superusuario (no como `postgres`, para que RLS realmente aplique) suplantando la sesión de un usuario no-admin vía `request.jwt.claim.sub`:
+  - intento de auto-otorgarse admin (`insert into admin_users`) → **bloqueado por la policy de RLS** (`ERROR: new row violates row-level security policy`)
+  - intento de auto-verificarse / auto-otorgarse Pro / auto-desbanearse (`update profiles set verified=true, pro_until=..., banned=false`) → el `UPDATE` retorna éxito (1 fila, para no romper la UI) pero las columnas protegidas **quedan intactas**, exactamente como se documenta arriba
+  - el mismo usuario, ahora con rol admin, actualizando el perfil de **otro** usuario (`banned = true`) → **funciona correctamente**, confirmando el fix del bug complementario
 
 ## Pendiente de tu decisión (no lo toqué sin tu ok)
 
 1. Restringir (o confirmar que se puede restringir) el CORS wildcard de `apps/outloop-app/vercel.json` en `/api/*`.
 2. Mover el rate limit de `/api/icebreaker` de memoria a Postgres/KV.
 3. Sanitizar/delimitar input de usuario en el prompt de Gemini.
-4. Versionar las policies de Storage como migración.
-5. Monitorear el release estable de Next ≥16.3.0 para resolver el aviso de `npm audit` sin downgrade.
+4. Monitorear el release estable de Next ≥16.3.0 para resolver el aviso de `npm audit` sin downgrade.
+5. Hacer privado el bucket `dm-media` + usar signed URLs, si quieres que las fotos de chats directos no sean públicas con la URL.
+6. **Nuevo (sin auditar todavía):** la superficie agregada al fusionar `outloop-monorepo-features.zip` — MFA (`useMFA.ts`, `(main)/security`), tickets de soporte (`useSupport.ts`, `(main)/support`, `outloop-admin/support`) y venues en el mapa (`useVenues.ts`) — no pasó por una revisión de seguridad dedicada como sí la tuvo el resto del proyecto en la Fase 2 de arriba. Antes de producción vale la pena revisar puntualmente: que `support_tickets` no permita a un usuario leer tickets de otro (la policy ya está en `setup.sql`/`reset.sql`, pero no se hizo la prueba funcional en vivo como sí se hizo con el fix de `profiles`), y que el flujo de MFA no tenga forma de bypasearse si `challenge`/`verify` fallan silenciosamente en el cliente.

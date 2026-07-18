@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Mismo verde-teal usado en capacitor.config.ts (SplashScreen.backgroundColor)
-         y en los botones primarios de la web app (teal-600/700 de Tailwind). -->
-    <color name="colorPrimary">#1D9E75</color>
-    <color name="colorPrimaryDark">#15795A</color>
-    <color name="colorAccent">#14B8A6</color>
+    <!-- Mismo navy oscuro usado en capacitor.config.ts (SplashScreen.backgroundColor)
+         y en el canvas de la web app (--color-ink-950 de globals.css). El acento
+         primario ahora es el amarillo (antes era el teal de marca). -->
+    <color name="colorPrimary">#070C12</color>
+    <color name="colorPrimaryDark">#000000</color>
+    <color name="colorAccent">#FFD23F</color>
 </resources>

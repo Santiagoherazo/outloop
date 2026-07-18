@@ -5,16 +5,16 @@ import { createClient } from '@/lib/supabase/client'
 import { Pin, PinCategory, PinDuration } from '@/types'
 import { getExpiryDate } from '@/lib/utils'
 
-export function usePins(category?: PinCategory | null) {
+export function usePins(category?: PinCategory | null, city?: string) {
   return useQuery({
-    queryKey: ['pins', category],
+    queryKey: ['pins', category, city],
     queryFn: async (): Promise<Pin[]> => {
       const supabase = createClient()
       let query = supabase
         .from('pins')
         .select(`
           id, title, description, category,
-          lat, lng, venue_name, max_members,
+          lat, lng, city, venue_name, max_members,
           expires_at, status, meeting_point, created_at, creator_id,
           creator:profiles!pins_creator_id_fkey(
             id, display_name, avatar_url, is_local, home_country
@@ -27,6 +27,7 @@ export function usePins(category?: PinCategory | null) {
         .limit(50)
 
       if (category) query = query.eq('category', category)
+      if (city) query = query.eq('city', city)
 
       const { data, error } = await query
       if (error) throw error
@@ -76,6 +77,7 @@ interface CreatePinInput {
   category: PinCategory
   lat: number
   lng: number
+  city?: string
   venue_name?: string
   max_members: number
   duration: PinDuration
@@ -122,19 +124,38 @@ export function useCreatePin() {
 
       const expiresAt = getExpiryDate(input.duration).toISOString()
 
+      // Validación client-side, en espejo del `check` a nivel de DB
+      // (supabase/migrations/setup.sql). No reemplaza el constraint del
+      // servidor —que es la barrera real— pero evita depender solo del
+      // 400 crudo de Postgres y le da al usuario feedback inmediato.
+      const title = input.title.trim()
+      const description = input.description?.trim() || null
+      const meetingPoint = input.meeting_point?.trim() || null
+
+      if (title.length < 1 || title.length > 80) {
+        throw new Error('El título debe tener entre 1 y 80 caracteres')
+      }
+      if (description && description.length > 500) {
+        throw new Error('La descripción no puede superar los 500 caracteres')
+      }
+      if (meetingPoint && meetingPoint.length > 200) {
+        throw new Error('El punto de encuentro no puede superar los 200 caracteres')
+      }
+
       const { data, error } = await supabase
         .from('pins')
         .insert({
           creator_id: user.id,
-          title: input.title,
-          description: input.description || null,
+          title,
+          description,
           category: input.category,
           lat: input.lat,
           lng: input.lng,
+          city: input.city ?? 'medellin',
           venue_name: input.venue_name || null,
           max_members: input.max_members,
           expires_at: expiresAt,
-          meeting_point: input.meeting_point || null,
+          meeting_point: meetingPoint,
           status: 'active',
         })
         .select()

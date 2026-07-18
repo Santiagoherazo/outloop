@@ -32,8 +32,10 @@ export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
     if (!file) return
     setUploading(true)
     try {
-      const { url, type } = await uploadStoryMedia(file)
+      const { url, type } = await uploadStoryMedia(file, myUserId)
       await postStory.mutateAsync({ mediaUrl: url, mediaType: type })
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo subir la historia.')
     } finally {
       setUploading(false)
       e.target.value = ''
@@ -54,23 +56,23 @@ export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
             disabled={uploading}
           >
             <div className={cn(
-              'w-14 h-14 rounded-full ring-2 ring-offset-2',
-              storiesMap.has(myUserId) ? 'ring-teal-500' : 'ring-zinc-300'
+              'w-14 h-14 rounded-full',
+              storiesMap.has(myUserId) ? 'presence-ring' : 'ring-2 ring-offset-2 ring-offset-ink-900 ring-ink-700'
             )}>
               <Avatar profile={myProfile} size="lg" className="w-14 h-14" />
             </div>
             {!storiesMap.has(myUserId) && (
-              <div className="absolute -bottom-0.5 -right-0.5 bg-teal-500 rounded-full w-5 h-5 flex items-center justify-center border-2 border-white">
-                <Plus className="w-3 h-3 text-white" />
+              <div className="absolute -bottom-0.5 -right-0.5 bg-accent-500 rounded-full w-5 h-5 flex items-center justify-center border-2 border-ink-900">
+                <Plus className="w-3 h-3 text-ink-950" />
               </div>
             )}
             {uploading && (
-              <div className="absolute inset-0 bg-black/30 rounded-full flex items-center justify-center">
-                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              <div className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center">
+                <div className="w-5 h-5 border-2 border-mist-050 border-t-transparent rounded-full animate-spin" />
               </div>
             )}
           </button>
-          <span className="text-[10px] text-zinc-500 w-14 text-center truncate">
+          <span className="text-[10px] text-mist-500 w-14 text-center truncate">
             {storiesMap.has(myUserId) ? 'Mi historia' : 'Agregar'}
           </span>
         </div>
@@ -84,13 +86,13 @@ export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
             <div key={authorId} className="flex flex-col items-center gap-1 shrink-0">
               <button onClick={() => setViewingAuthorId(authorId)}>
                 <div className={cn(
-                  'w-14 h-14 rounded-full ring-2 ring-offset-2',
-                  hasUnviewed ? 'ring-teal-500' : 'ring-zinc-200'
+                  'w-14 h-14 rounded-full',
+                  hasUnviewed ? 'presence-ring' : 'ring-2 ring-offset-2 ring-offset-ink-900 ring-ink-700'
                 )}>
                   <Avatar profile={author} size="lg" className="w-14 h-14" />
                 </div>
               </button>
-              <span className="text-[10px] text-zinc-500 w-14 text-center truncate">
+              <span className="text-[10px] text-mist-500 w-14 text-center truncate">
                 {author.display_name.split(' ')[0]}
               </span>
             </div>

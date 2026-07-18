@@ -74,3 +74,31 @@ export function formatDistance(km: number): string {
 }
 
 export const MEDELLIN_CENTER: [number, number] = [-75.5636, 6.2442]
+
+export interface CityLike {
+  key: string
+  name: string
+  center_lat: number
+  center_lng: number
+  radius_km: number
+}
+
+/**
+ * Encuentra la ciudad activa más cercana a unas coordenadas, siempre que
+ * caiga dentro de su `radius_km` — así se detecta "cambio de ciudad" sin
+ * depender de un servicio de geocoding pago. Si no cae dentro de ninguna,
+ * devuelve la más cercana igual (mejor esfuerzo) junto con su distancia,
+ * para que quien llama decida si vale la pena preguntar.
+ */
+export function nearestCity(
+  lat: number, lng: number, cities: CityLike[]
+): { city: CityLike; distanceKm: number; withinRadius: boolean } | null {
+  if (cities.length === 0) return null
+  let best = cities[0]
+  let bestDistance = getDistanceKm(lat, lng, best.center_lat, best.center_lng)
+  for (const c of cities.slice(1)) {
+    const d = getDistanceKm(lat, lng, c.center_lat, c.center_lng)
+    if (d < bestDistance) { best = c; bestDistance = d }
+  }
+  return { city: best, distanceKm: bestDistance, withinRadius: bestDistance <= best.radius_km }
+}

@@ -2,6 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { IUserRepository, PaginatedResult, UserGoalValue } from '@outloop/domain'
 import { User } from '@outloop/domain'
+import { toIlikePattern } from '@/shared/supabase/postgrestFilter'
 
 function toUser(row: Record<string, unknown>): User {
   return User.create({
@@ -19,6 +20,9 @@ function toUser(row: Record<string, unknown>): User {
     proUntil: row.pro_until ? new Date(row.pro_until as string) : null,
     goals: (row.goals as UserGoalValue[]) ?? [],
     onboardingCompleted: (row.onboarding_completed as boolean) ?? false,
+    deactivated: (row.deactivated as boolean) ?? false,
+    deactivatedAt: row.deactivated_at ? new Date(row.deactivated_at as string) : null,
+    deactivationReason: (row.deactivation_reason as string) ?? null,
     createdAt: new Date(row.created_at as string),
   })
 }
@@ -133,12 +137,18 @@ export class SupabaseUserRepository implements IUserRepository {
     let query = this.supabase.from('profiles').select('*', { count: 'exact' })
 
     if (opts?.search) {
+      // toIlikePattern escapa `,`/`(`/`)` (separadores estructurales del
+      // filtro de PostgREST) y `%`/`_` (comodines de ilike) antes de
+      // interpolar el input del admin — evita que un valor de búsqueda
+      // altere la estructura del .or() que se arma acá.
+      const pattern = toIlikePattern(opts.search)
       query = query.or(
-        `display_name.ilike.%${opts.search}%,username.ilike.%${opts.search}%`
+        `display_name.ilike.${pattern},username.ilike.${pattern}`
       )
     }
     if (opts?.verified !== undefined) query = query.eq('verified', opts.verified)
     if (opts?.isLocal !== undefined) query = query.eq('is_local', opts.isLocal)
+    if (opts?.deactivated !== undefined) query = query.eq('deactivated', opts.deactivated)
 
     const { data, count, error } = await query
       .order('created_at', { ascending: false })
@@ -155,19 +165,79 @@ export class SupabaseUserRepository implements IUserRepository {
     }
   }
 
-  async ban(id: string, reason: string): Promise<void> {
+  /** Deja constancia en `user_status_history` de cualquier cambio de estado
+   * de cuenta hecho desde el admin. No bloquea la acción principal si falla
+   * el registro del historial: se loguea el error pero no se revierte nada. */
+  private async logHistory(
+    userId: string,
+    action: 'banned' | 'verified' | 'pro_granted' | 'pro_revoked' | 'deactivated' | 'reactivated',
+    actorId?: string | null,
+    reason?: string | null
+  ): Promise<void> {
+    const { error } = await this.supabase.from('user_status_history').insert({
+      user_id: userId,
+      action,
+      reason: reason ?? null,
+      actor_id: actorId ?? null,
+    })
+    if (error) console.error('No se pudo registrar el historial de usuario:', error.message)
+  }
+
+  async ban(id: string, reason: string, actorId?: string | null): Promise<void> {
     const { error } = await this.supabase
       .from('profiles')
       .update({ banned: true, ban_reason: reason, banned_at: new Date().toISOString() })
       .eq('id', id)
     if (error) throw new Error(error.message)
+    await this.logHistory(id, 'banned', actorId, reason)
   }
 
-  async grantPro(id: string, until: Date): Promise<void> {
+  async grantPro(id: string, until: Date, actorId?: string | null): Promise<void> {
     const { error } = await this.supabase
       .from('profiles')
       .update({ pro_until: until.toISOString() })
       .eq('id', id)
     if (error) throw new Error(error.message)
+    await this.logHistory(id, 'pro_granted', actorId, `hasta ${until.toISOString()}`)
+  }
+
+  async revokePro(id: string, actorId?: string | null): Promise<void> {
+    const { error } = await this.supabase
+      .from('profiles')
+      .update({ pro_until: null })
+      .eq('id', id)
+    if (error) throw new Error(error.message)
+    await this.logHistory(id, 'pro_revoked', actorId)
+  }
+
+  async verify(id: string, actorId?: string | null): Promise<void> {
+    const { error } = await this.supabase
+      .from('profiles')
+      .update({ verified: true })
+      .eq('id', id)
+    if (error) throw new Error(error.message)
+    await this.logHistory(id, 'verified', actorId)
+  }
+
+  async deactivate(id: string, reason: string | null, actorId?: string | null): Promise<void> {
+    const { error } = await this.supabase
+      .from('profiles')
+      .update({
+        deactivated: true,
+        deactivated_at: new Date().toISOString(),
+        deactivation_reason: reason,
+      })
+      .eq('id', id)
+    if (error) throw new Error(error.message)
+    await this.logHistory(id, 'deactivated', actorId, reason)
+  }
+
+  async reactivate(id: string, actorId?: string | null): Promise<void> {
+    const { error } = await this.supabase
+      .from('profiles')
+      .update({ deactivated: false, deactivated_at: null, deactivation_reason: null })
+      .eq('id', id)
+    if (error) throw new Error(error.message)
+    await this.logHistory(id, 'reactivated', actorId)
   }
 }

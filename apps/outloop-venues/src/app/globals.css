@@ -1,3 +1,30 @@
 @import "tailwindcss";
+@source "../../../../packages/ui/src";
+
+/* Rediseño oscuro — mismos tokens que outloop-app y outloop-admin. */
+@theme {
+  --color-ink-950: #0a0a0b;
+  --color-ink-900: #17181b;
+  --color-ink-800: #232428;
+  --color-ink-700: #313339;
+
+  --color-mist-050: #f4f5f7;
+  --color-mist-300: #b7b9c2;
+  --color-mist-500: #8b8d96;
+
+  --color-brand-400: #34c495;
+  --color-brand-500: #1d9e75;
+  --color-brand-600: #15795a;
+
+  --color-live-500: #ff4757;
+
+  --color-glow-start: #1d9e75;
+  --color-glow-end: #f5c34d;
+}
+
 html, body { height: 100%; }
-body { -webkit-font-smoothing: antialiased; }
+body {
+  background: var(--color-ink-950);
+  color: var(--color-mist-050);
+  -webkit-font-smoothing: antialiased;
+}

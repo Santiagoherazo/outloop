@@ -21,7 +21,22 @@ export default function Step4() {
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+
+    const ALLOWED = ['image/jpeg', 'image/png', 'image/webp']
+    const MAX_BYTES = 5 * 1024 * 1024
+    if (!ALLOWED.includes(file.type)) {
+      setError('Formato no soportado. Usa JPG, PNG o WEBP.')
+      e.target.value = ''
+      return
+    }
+    if (file.size > MAX_BYTES) {
+      setError('La imagen es muy pesada (máx. 5MB).')
+      e.target.value = ''
+      return
+    }
+
     setUploading(true)
+    setError('')
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
@@ -82,8 +97,8 @@ export default function Step4() {
   return (
     <div className="flex-1 flex flex-col justify-center p-6 max-w-md mx-auto w-full">
       <div className="text-center mb-6">
-        <h1 className="text-2xl font-bold text-zinc-900">Foto de perfil</h1>
-        <p className="text-sm text-zinc-500 mt-1">
+        <h1 className="text-2xl font-bold text-mist-050">Foto de perfil</h1>
+        <p className="text-sm text-mist-500 mt-1">
           Opcional, pero ayuda a que los demás te reconozcan
         </p>
       </div>
@@ -91,7 +106,7 @@ export default function Step4() {
       {/* Progress */}
       <div className="flex gap-1.5 mb-8">
         {[1, 2, 3, 4].map((n) => (
-          <div key={n} className="h-1 flex-1 rounded-full bg-teal-500" />
+          <div key={n} className="h-1 flex-1 rounded-full bg-accent-500" />
         ))}
       </div>
 
@@ -102,10 +117,10 @@ export default function Step4() {
           disabled={uploading}
           className="relative group"
         >
-          <div className="w-28 h-28 rounded-full overflow-hidden bg-teal-100 flex items-center justify-center ring-4 ring-white shadow-lg">
+          <div className="w-28 h-28 rounded-full overflow-hidden bg-ink-800 flex items-center justify-center ring-4 ring-ink-900 shadow-lg">
             {preview
               ? <img src={preview} alt="avatar" className="w-full h-full object-cover" />
-              : <span className="text-3xl font-bold text-teal-600">{initials || '?'}</span>
+              : <span className="text-3xl font-bold text-brand-500">{initials || '?'}</span>
             }
           </div>
           <div className={`absolute inset-0 rounded-full bg-black/30 flex items-center justify-center transition-opacity ${uploading ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
@@ -115,38 +130,38 @@ export default function Step4() {
             }
           </div>
         </button>
-        <p className="text-xs text-zinc-400 mt-3">
+        <p className="text-xs text-mist-500 mt-3">
           {preview ? 'Toca para cambiar' : 'Toca para agregar foto'}
         </p>
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
       </div>
 
       {/* Summary */}
-      <div className="bg-zinc-50 rounded-2xl p-4 mb-6 space-y-2.5">
-        <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Tu perfil</p>
+      <div className="bg-ink-950 rounded-2xl p-4 mb-6 space-y-2.5">
+        <p className="text-xs font-semibold text-mist-500 uppercase tracking-wider">Tu perfil</p>
         <div className="flex justify-between text-sm">
-          <span className="text-zinc-500">Nombre</span>
-          <span className="font-medium text-zinc-800">{store.displayName}</span>
+          <span className="text-mist-500">Nombre</span>
+          <span className="font-medium text-mist-050">{store.displayName}</span>
         </div>
         <div className="flex justify-between text-sm">
-          <span className="text-zinc-500">Username</span>
-          <span className="font-medium text-zinc-800">@{store.username}</span>
+          <span className="text-mist-500">Username</span>
+          <span className="font-medium text-mist-050">@{store.username}</span>
         </div>
         <div className="flex justify-between text-sm">
-          <span className="text-zinc-500">Tipo</span>
-          <span className="font-medium text-zinc-800">{store.isLocal ? '🏠 Local' : `✈️ ${store.homeCountry}`}</span>
+          <span className="text-mist-500">Tipo</span>
+          <span className="font-medium text-mist-050">{store.isLocal ? '🏠 Local' : `✈️ ${store.homeCountry}`}</span>
         </div>
         <div className="flex justify-between text-sm">
-          <span className="text-zinc-500">Idiomas</span>
-          <span className="font-medium text-zinc-800">{store.languages.join(', ')}</span>
+          <span className="text-mist-500">Idiomas</span>
+          <span className="font-medium text-mist-050">{store.languages.join(', ')}</span>
         </div>
         <div className="flex justify-between text-sm">
-          <span className="text-zinc-500">Intereses</span>
-          <span className="font-medium text-zinc-800 text-right max-w-[180px]">{store.interests.slice(0, 3).join(', ')}{store.interests.length > 3 ? `...` : ''}</span>
+          <span className="text-mist-500">Intereses</span>
+          <span className="font-medium text-mist-050 text-right max-w-[180px]">{store.interests.slice(0, 3).join(', ')}{store.interests.length > 3 ? `...` : ''}</span>
         </div>
       </div>
 
-      {error && <p className="text-xs text-red-500 mb-3 text-center">{error}</p>}
+      {error && <p className="text-xs text-live-500 mb-3 text-center">{error}</p>}
 
       <div className="flex gap-3">
         <Button
@@ -159,7 +174,7 @@ export default function Step4() {
         <Button
           onClick={handleFinish}
           loading={submitting}
-          size="lg" fullWidth className="gap-2"
+          size="lg" variant="accent" fullWidth className="gap-2"
         >
           <Check className="w-4 h-4" /> ¡Empezar!
         </Button>

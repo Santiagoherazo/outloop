@@ -2,15 +2,20 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import type { Profile, UserGoal } from '@/types'
+import type { Profile, Story, UserGoal } from '@/types'
 import { Button } from '@/components/ui/Button'
 import { Avatar } from '@/components/ui/Avatar'
 import {
   ArrowLeft, LogOut, Edit3, Check, Camera,
-  Star, Shield, Settings,
+  Star, Shield, Settings, Plus, Sparkles,
+  LifeBuoy, ShieldCheck, ChevronRight,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { cn } from '@/lib/utils'
+import { ModulePreferences } from '@/components/profile/ModulePreferences'
+import { BottomNav } from '@/components/ui/BottomNav'
+import { useFriendStories, usePostStory, uploadStoryMedia } from '@/lib/hooks/useStories'
 
 const INTERESTS = [
   'Tecnología', 'Startups', 'Diseño', 'Arte', 'Música', 'Fotografía',
@@ -41,13 +46,35 @@ export default function ProfilePage() {
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [postingStory, setPostingStory] = useState(false)
   const [bio, setBio] = useState('')
   const [interests, setInterests] = useState<string[]>([])
   const [languages, setLanguages] = useState<string[]>([])
   const [goals, setGoals] = useState<UserGoal[]>([])
   const [error, setError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const storyFileRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
+
+  const { data: storiesMap = new Map() } = useFriendStories(profile?.id)
+  const myStories = profile ? (storiesMap.get(profile.id) ?? []) : []
+  const postStory = usePostStory()
+
+  const handlePostStory = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file || !profile) return
+    setPostingStory(true)
+    setError('')
+    try {
+      const { url, type } = await uploadStoryMedia(file, profile.id)
+      await postStory.mutateAsync({ mediaUrl: url, mediaType: type })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al publicar la historia.')
+    } finally {
+      setPostingStory(false)
+      e.target.value = ''
+    }
+  }
 
   useEffect(() => {
     const load = async () => {
@@ -90,7 +117,22 @@ export default function ProfilePage() {
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file || !profile) return
+
+    const ALLOWED = ['image/jpeg', 'image/png', 'image/webp']
+    const MAX_BYTES = 5 * 1024 * 1024
+    if (!ALLOWED.includes(file.type)) {
+      setError('Formato no soportado. Usa JPG, PNG o WEBP.')
+      e.target.value = ''
+      return
+    }
+    if (file.size > MAX_BYTES) {
+      setError('La imagen es muy pesada (máx. 5MB).')
+      e.target.value = ''
+      return
+    }
+
     setUploading(true)
+    setError('')
     try {
       const supabase = createClient()
       const ext = file.name.split('.').pop() ?? 'jpg'
@@ -123,100 +165,141 @@ export default function ProfilePage() {
   if (!profile) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="w-8 h-8 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50">
-      {/* Header */}
-      <div className="bg-white border-b border-zinc-100 sticky top-0 z-10">
-        <div className="flex items-center justify-between px-4 py-3">
-          <button onClick={() => router.back()} className="p-2 rounded-xl hover:bg-zinc-100">
-            <ArrowLeft className="w-5 h-5 text-zinc-600" />
-          </button>
-          <h1 className="text-base font-semibold">Mi perfil</h1>
-          <button
-            onClick={editing ? handleSave : () => setEditing(true)}
-            disabled={saving}
-            className="p-2 rounded-xl hover:bg-zinc-100 disabled:opacity-50"
-          >
+    <div className="min-h-screen bg-ink-950">
+      {/* Header flotante — buscar (izq) + mini avatar con anillo (der), sin barra sólida */}
+      <div className="flex items-center justify-between px-4 pt-4 pb-1">
+        <button onClick={() => router.back()} className="w-9 h-9 rounded-full bg-ink-900 border border-ink-800 flex items-center justify-center">
+          <ArrowLeft className="w-4 h-4 text-mist-500" />
+        </button>
+        <button
+          onClick={editing ? handleSave : () => setEditing(true)}
+          disabled={saving}
+          className="w-9 h-9 rounded-full p-[2px] disabled:opacity-50"
+          style={{ background: 'conic-gradient(var(--color-glow-end), var(--color-glow-start), var(--color-glow-end))' }}
+        >
+          <span className="w-full h-full rounded-full bg-ink-900 flex items-center justify-center">
             {editing
-              ? <Check className="w-5 h-5 text-teal-600" />
-              : <Edit3 className="w-5 h-5 text-zinc-500" />
+              ? <Check className="w-4 h-4 text-cyan-400" />
+              : <Edit3 className="w-4 h-4 text-mist-300" />
             }
-          </button>
-        </div>
+          </span>
+        </button>
       </div>
 
-      <div className="p-4 space-y-4 max-w-md mx-auto pb-12">
+      <div className="px-4 pt-2">
+        <h1 className="text-xl font-semibold text-mist-050 tracking-tight">Tus historias</h1>
+      </div>
 
-        {/* Avatar + identity */}
-        <div className="bg-white rounded-2xl p-5 flex flex-col items-center text-center">
-          {/* Avatar with upload */}
-          <div className="relative mb-3">
-            <Avatar profile={profile} size="lg" showLocalBadge />
+      {/* Grilla asimétrica — misma composición que el mockup: tile grande + 2x2 */}
+      <div className="px-3 pt-3 grid grid-cols-[1.4fr_1fr] grid-rows-[120px_70px_70px] gap-1.5">
+        <input ref={storyFileRef} type="file" accept="image/*,video/*" className="hidden" onChange={handlePostStory} />
+        <button
+          onClick={() => storyFileRef.current?.click()}
+          disabled={postingStory}
+          className="row-span-2 rounded-2xl bg-ink-900 border border-ink-800 relative overflow-hidden text-left disabled:opacity-60"
+        >
+          {myStories[0] ? (
+            <img src={myStories[0].media_url} alt="" className="absolute inset-0 w-full h-full object-cover" />
+          ) : null}
+          <div className="absolute inset-0 bg-gradient-to-t from-ink-950/90 via-transparent to-transparent" />
+          <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between">
+            <span className="text-[13px] font-medium text-mist-050">
+              {postingStory ? 'Subiendo…' : myStories.length ? 'Tus historias' : 'Publica algo'}
+            </span>
+            <span className="w-6 h-6 rounded-full bg-accent-500 flex items-center justify-center flex-shrink-0">
+              <Plus className="w-3.5 h-3.5 text-ink-950" />
+            </span>
+          </div>
+        </button>
+
+        {myStories.slice(1, 4).map((s: Story) => (
+          <div key={s.id} className="rounded-2xl bg-ink-900 border border-ink-800 relative overflow-hidden">
+            <img src={s.media_url} alt="" className="absolute inset-0 w-full h-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-ink-950/80 via-transparent to-transparent" />
+            {s.caption && (
+              <span className="absolute bottom-2 left-2 text-[10px] text-mist-300 line-clamp-1">{s.caption}</span>
+            )}
+          </div>
+        ))}
+        {Array.from({ length: Math.max(0, 3 - myStories.slice(1, 4).length) }).map((_, i) => (
+          <div key={`empty-${i}`} className="rounded-2xl bg-ink-900/60 border border-dashed border-ink-800 flex items-center justify-center">
+            <Sparkles className="w-4 h-4 text-mist-500/50" />
+          </div>
+        ))}
+      </div>
+
+      <div className="p-4 space-y-4 max-w-md mx-auto pb-28">
+
+        {/* Tarjeta de identidad compacta */}
+        <div className="bg-ink-900 border border-ink-800 rounded-2xl p-3 flex items-center gap-3">
+          <div className="relative flex-shrink-0">
+            <Avatar profile={profile} size="md" showLocalBadge />
             {editing && (
               <button
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
-                className="absolute -bottom-1 -right-1 bg-teal-500 text-white rounded-full p-1.5 shadow-md hover:bg-teal-600 transition-colors"
+                className="absolute -bottom-1 -right-1 bg-accent-500 text-ink-950 rounded-full p-1 shadow-md hover:bg-accent-400 transition-colors"
               >
                 {uploading
-                  ? <div className="w-3 h-3 border border-white border-t-transparent rounded-full animate-spin" />
-                  : <Camera className="w-3 h-3" />
+                  ? <div className="w-2.5 h-2.5 border border-white border-t-transparent rounded-full animate-spin" />
+                  : <Camera className="w-2.5 h-2.5" />
                 }
               </button>
             )}
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
           </div>
 
-          <h2 className="text-xl font-bold text-zinc-900">{profile.display_name}</h2>
-          {profile.username && (
-            <p className="text-sm text-zinc-400 mt-0.5">@{profile.username}</p>
-          )}
+          <div className="flex-1 min-w-0">
+            <h2 className="text-[15px] font-medium text-mist-050 truncate">{profile.display_name}</h2>
+            {profile.username && <p className="text-xs text-mist-500">@{profile.username}</p>}
+          </div>
 
-          {/* Badges */}
-          <div className="flex items-center gap-2 mt-2 flex-wrap justify-center">
-            <span className={cn(
-              'text-xs font-medium px-2.5 py-1 rounded-full',
-              profile.is_local ? 'bg-teal-100 text-teal-700' : 'bg-orange-100 text-orange-700'
-            )}>
-              {profile.is_local ? '🏠 Local de Medellín' : `✈️ ${profile.home_country ?? 'Visitante'}`}
-            </span>
+          <span className={cn(
+            'text-[10px] font-medium px-2.5 py-1 rounded-full flex-shrink-0',
+            profile.is_local ? 'bg-cyan-500/15 text-cyan-400' : 'bg-orange-400/15 text-orange-400'
+          )}>
+            {profile.is_local ? '🏠 Local' : `✈️ ${profile.home_country ?? 'Visitante'}`}
+          </span>
+        </div>
+
+        {/* Badges secundarios + bio */}
+        {(profile.verified || (profile.pro_until && new Date(profile.pro_until) > new Date())) && (
+          <div className="flex items-center gap-2 flex-wrap">
             {profile.verified && (
-              <span className="flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-blue-100 text-blue-700">
+              <span className="flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-blue-400/15 text-blue-400">
                 <Shield className="w-3 h-3" /> Verificado
               </span>
             )}
             {profile.pro_until && new Date(profile.pro_until) > new Date() && (
-              <span className="flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-700">
+              <span className="flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-400">
                 <Star className="w-3 h-3" /> Pro
               </span>
             )}
           </div>
+        )}
 
-          {/* Bio */}
-          {editing ? (
-            <textarea
-              value={bio}
-              onChange={e => setBio(e.target.value)}
-              placeholder="Cuéntanos quién eres..."
-              maxLength={200}
-              rows={3}
-              className="mt-3 w-full px-3 py-2 text-sm rounded-xl border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none text-center"
-            />
-          ) : (
-            <p className="text-sm text-zinc-500 mt-2 leading-relaxed">
-              {profile.bio || 'Sin bio todavía'}
-            </p>
-          )}
-        </div>
+        {editing ? (
+          <textarea
+            value={bio}
+            onChange={e => setBio(e.target.value)}
+            placeholder="Cuéntanos quién eres..."
+            maxLength={200}
+            rows={3}
+            className="w-full px-3 py-2 text-sm rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 focus:outline-none focus:ring-2 focus:ring-accent-500 resize-none"
+          />
+        ) : profile.bio ? (
+          <p className="text-sm text-mist-500 leading-relaxed">{profile.bio}</p>
+        ) : null}
 
         {/* Goals */}
-        <div className="bg-white rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-zinc-800 mb-3">¿Qué busco en Outloop?</h3>
+        <div className="bg-ink-900 rounded-2xl p-4">
+          <h3 className="text-sm font-semibold text-mist-050 mb-3">¿Qué busco en Outloop?</h3>
           <div className="grid grid-cols-2 gap-2">
             {GOALS.map(({ value, emoji, label }) => {
               const active = goals.includes(value)
@@ -227,8 +310,8 @@ export default function ProfilePage() {
                   disabled={!editing}
                   className={cn(
                     'flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition-all text-left',
-                    active ? 'border-teal-500 bg-teal-50 text-teal-800' : 'border-zinc-100 bg-zinc-50 text-zinc-500',
-                    editing && !active && 'hover:border-zinc-300',
+                    active ? 'border-brand-500 bg-brand-500/10 text-mist-050' : 'border-ink-700 bg-ink-950 text-mist-500',
+                    editing && !active && 'hover:border-mist-500',
                     !editing && !active && 'opacity-40'
                   )}
                 >
@@ -241,8 +324,8 @@ export default function ProfilePage() {
         </div>
 
         {/* Languages */}
-        <div className="bg-white rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-zinc-800 mb-3">Idiomas</h3>
+        <div className="bg-ink-900 rounded-2xl p-4">
+          <h3 className="text-sm font-semibold text-mist-050 mb-3">Idiomas</h3>
           <div className="flex flex-wrap gap-2">
             {LANGUAGES.map(({ code, flag }) => {
               const active = languages.includes(code)
@@ -253,8 +336,8 @@ export default function ProfilePage() {
                   disabled={!editing}
                   className={cn(
                     'flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-medium transition-all border',
-                    active ? 'bg-teal-600 text-white border-teal-600' : 'bg-zinc-100 text-zinc-500 border-transparent',
-                    editing && !active && 'hover:border-zinc-300',
+                    active ? 'bg-brand-500 text-white border-brand-500' : 'bg-ink-800 text-mist-500 border-transparent',
+                    editing && !active && 'hover:border-mist-500',
                     !editing && !active && 'opacity-30'
                   )}
                 >
@@ -267,8 +350,8 @@ export default function ProfilePage() {
         </div>
 
         {/* Interests */}
-        <div className="bg-white rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-zinc-800 mb-3">Intereses</h3>
+        <div className="bg-ink-900 rounded-2xl p-4">
+          <h3 className="text-sm font-semibold text-mist-050 mb-3">Intereses</h3>
           <div className="flex flex-wrap gap-2">
             {INTERESTS.map(item => {
               const active = interests.includes(item)
@@ -279,8 +362,8 @@ export default function ProfilePage() {
                   disabled={!editing}
                   className={cn(
                     'text-xs px-3 py-1.5 rounded-full font-medium transition-all',
-                    active ? 'bg-zinc-800 text-white' : 'bg-zinc-100 text-zinc-500',
-                    editing && !active && 'hover:bg-zinc-200',
+                    active ? 'bg-brand-500 text-white' : 'bg-ink-800 text-mist-500',
+                    editing && !active && 'hover:bg-ink-700',
                     !editing && !active && 'opacity-30'
                   )}
                 >
@@ -290,14 +373,14 @@ export default function ProfilePage() {
             })}
           </div>
           {editing && (
-            <p className="text-xs text-zinc-400 mt-2 flex items-center gap-1">
+            <p className="text-xs text-mist-500 mt-2 flex items-center gap-1">
               <Settings className="w-3 h-3" />
               Tus intereses mejoran el matching y los icebreakers de IA
             </p>
           )}
         </div>
 
-        {error && <p className="text-xs text-red-500 text-center">{error}</p>}
+        {error && <p className="text-xs text-live-500 text-center">{error}</p>}
 
         {editing ? (
           <div className="flex gap-3">
@@ -309,17 +392,44 @@ export default function ProfilePage() {
             </Button>
           </div>
         ) : (
-          <Button
-            onClick={handleLogout}
-            variant="ghost"
-            size="md"
-            className="w-full text-zinc-500 gap-2"
-          >
-            <LogOut className="w-4 h-4" />
-            Cerrar sesión
-          </Button>
+          <>
+            <ModulePreferences />
+
+            <div className="bg-ink-900 rounded-2xl overflow-hidden divide-y divide-ink-800">
+              <Link href="/security" className="flex items-center justify-between px-4 py-3.5 hover:bg-ink-800 transition-colors">
+                <span className="flex items-center gap-2.5 text-sm font-medium text-mist-050">
+                  <ShieldCheck className="w-4 h-4 text-mist-500" /> Verificación en dos pasos
+                </span>
+                <ChevronRight className="w-4 h-4 text-mist-500" />
+              </Link>
+              <Link href="/support" className="flex items-center justify-between px-4 py-3.5 hover:bg-ink-800 transition-colors">
+                <span className="flex items-center gap-2.5 text-sm font-medium text-mist-050">
+                  <LifeBuoy className="w-4 h-4 text-mist-500" /> Soporte y sugerencias
+                </span>
+                <ChevronRight className="w-4 h-4 text-mist-500" />
+              </Link>
+              <Link href="/privacy" className="flex items-center justify-between px-4 py-3.5 hover:bg-ink-800 transition-colors">
+                <span className="flex items-center gap-2.5 text-sm font-medium text-mist-050">
+                  <Shield className="w-4 h-4 text-mist-500" /> Privacidad y datos
+                </span>
+                <ChevronRight className="w-4 h-4 text-mist-500" />
+              </Link>
+            </div>
+
+            <Button
+              onClick={handleLogout}
+              variant="ghost"
+              size="md"
+              className="w-full text-mist-500 gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              Cerrar sesión
+            </Button>
+          </>
         )}
       </div>
+
+      <BottomNav />
     </div>
   )
 }

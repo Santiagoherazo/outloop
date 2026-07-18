@@ -35,6 +35,14 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/login?error=not_admin', request.url))
   }
 
+  // Redirect the root path here instead of letting RootPage redirect during
+  // render, which triggers a Next.js/Turbopack dev-mode bug: "Failed to
+  // execute 'measure' on 'Performance' ... cannot have a negative time stamp"
+  // — https://github.com/vercel/next.js/issues/86060
+  if (pathname === '/') {
+    return NextResponse.redirect(new URL('/dashboard', request.url))
+  }
+
   return response
 }
 

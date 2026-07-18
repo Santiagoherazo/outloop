@@ -9,6 +9,7 @@ function toVenue(row: Record<string, unknown>): Venue {
     name: row.name as string,
     category: row.category as string,
     coordinates: Coordinates.create(row.lat as number, row.lng as number),
+    city: (row.city as string) ?? 'medellin',
     address: (row.address as string) ?? null,
     neighborhood: (row.neighborhood as string) ?? null,
     discountPct: (row.discount_pct as number) ?? 0,
@@ -44,6 +45,7 @@ export class SupabaseVenueRepository implements IVenueRepository {
       .insert({
         name: input.name, category: input.category,
         lat: c.lat, lng: c.lng,
+        city: input.city,
         address: input.address, neighborhood: input.neighborhood,
         discount_pct: input.discountPct,
         partner_tier: input.partnerTier,
@@ -63,6 +65,7 @@ export class SupabaseVenueRepository implements IVenueRepository {
     if (updates.category !== undefined) mapped.category = updates.category
     if (updates.address !== undefined) mapped.address = updates.address
     if (updates.neighborhood !== undefined) mapped.neighborhood = updates.neighborhood
+    if (updates.city !== undefined) mapped.city = updates.city
     if (updates.discountPct !== undefined) mapped.discount_pct = updates.discountPct
     if (updates.partnerTier !== undefined) mapped.partner_tier = updates.partnerTier
     if (updates.active !== undefined) mapped.active = updates.active
@@ -90,6 +93,7 @@ export class SupabaseVenueRepository implements IVenueRepository {
     if (opts?.active !== undefined) q = q.eq('active', opts.active)
     if (opts?.category) q = q.eq('category', opts.category)
     if (opts?.partnerTier) q = q.eq('partner_tier', opts.partnerTier)
+    if (opts?.city) q = q.eq('city', opts.city)
 
     const { data, count, error } = await q
       .order('created_at', { ascending: false })

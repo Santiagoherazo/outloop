@@ -72,10 +72,10 @@ export default function Step3() {
   return (
     <div className="flex-1 flex flex-col p-6 max-w-md mx-auto w-full">
       <div className="text-center mb-6">
-        <h1 className="text-2xl font-bold text-zinc-900">Tus intereses</h1>
-        <p className="text-sm text-zinc-500 mt-1">
+        <h1 className="text-2xl font-bold text-mist-050">Tus intereses</h1>
+        <p className="text-sm text-mist-500 mt-1">
           Selecciona los que más te apasionan —{' '}
-          <span className={interests.length >= 2 ? 'text-teal-600 font-medium' : 'text-zinc-400'}>
+          <span className={interests.length >= 2 ? 'text-brand-500 font-medium' : 'text-mist-500'}>
             {interests.length} elegidos
           </span>
         </p>
@@ -84,14 +84,14 @@ export default function Step3() {
       {/* Progress */}
       <div className="flex gap-1.5 mb-6">
         {[1, 2, 3, 4].map((n) => (
-          <div key={n} className={`h-1 flex-1 rounded-full ${n <= 3 ? 'bg-teal-500' : 'bg-zinc-200'}`} />
+          <div key={n} className={`h-1 flex-1 rounded-full ${n <= 3 ? 'bg-accent-500' : 'bg-ink-700'}`} />
         ))}
       </div>
 
       <div className="flex-1 overflow-y-auto space-y-6 pb-4">
         {INTEREST_GROUPS.map(({ group, items }) => (
           <div key={group}>
-            <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-2.5">
+            <p className="text-xs font-semibold text-mist-500 uppercase tracking-wider mb-2.5">
               {group}
             </p>
             <div className="flex flex-wrap gap-2">
@@ -103,8 +103,8 @@ export default function Step3() {
                     onClick={() => toggle(label)}
                     className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-sm font-medium transition-all ${
                       selected
-                        ? 'bg-teal-500 border-teal-500 text-white shadow-sm'
-                        : 'bg-white border-zinc-200 text-zinc-600 hover:border-teal-300'
+                        ? 'bg-brand-500 border-brand-500 text-white shadow-sm'
+                        : 'bg-ink-900 border-ink-700 text-mist-300 hover:border-brand-400'
                     }`}
                   >
                     <span>{emoji}</span>
@@ -117,7 +117,7 @@ export default function Step3() {
         ))}
       </div>
 
-      {error && <p className="text-xs text-red-500 mb-3">{error}</p>}
+      {error && <p className="text-xs text-live-500 mb-3">{error}</p>}
 
       <div className="flex gap-3 pt-4">
         <Button
@@ -129,7 +129,7 @@ export default function Step3() {
         </Button>
         <Button
           onClick={handleNext}
-          size="lg" fullWidth className="gap-2"
+          size="lg" variant="accent" fullWidth className="gap-2"
           disabled={interests.length < 2}
         >
           Continuar <ArrowRight className="w-4 h-4" />

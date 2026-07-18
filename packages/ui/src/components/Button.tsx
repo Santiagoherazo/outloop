@@ -9,10 +9,10 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const variants = {
-  primary: 'bg-teal-600 text-white hover:bg-teal-700 active:bg-teal-800 disabled:bg-teal-300',
-  secondary: 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200 active:bg-zinc-300 disabled:bg-zinc-50 disabled:text-zinc-400',
-  ghost: 'text-zinc-600 hover:bg-zinc-100 active:bg-zinc-200 disabled:text-zinc-300',
-  danger: 'bg-red-500 text-white hover:bg-red-600 active:bg-red-700 disabled:bg-red-300',
+  primary: 'bg-brand-500 text-white hover:bg-brand-600 active:bg-brand-600 disabled:bg-brand-500/30',
+  secondary: 'bg-ink-800 text-mist-050 hover:bg-ink-700 active:bg-ink-700 disabled:bg-ink-900 disabled:text-mist-500',
+  ghost: 'text-mist-300 hover:bg-ink-800 active:bg-ink-700 disabled:text-mist-500',
+  danger: 'bg-live-500 text-white hover:brightness-110 active:brightness-95 disabled:bg-live-500/30',
 }
 
 const sizes = {
@@ -39,7 +39,7 @@ export function Button({
       className={cn(
         'inline-flex items-center justify-center font-medium',
         'transition-all duration-150 active:scale-[0.97]',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950',
         'disabled:cursor-not-allowed disabled:active:scale-100',
         variants[variant],
         sizes[size],
