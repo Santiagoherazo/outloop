@@ -1569,7 +1569,7 @@ on conflict (key) do nothing;
 -- panel admin (/admin-users), sin volver a tocar el SQL Editor.
 
 -- ══════════════════════════════════════════════════════════════════
--- 16. APP ICON VARIANTS — ícono dinámico del launcher (Android)
+-- 19. APP ICON VARIANTS — ícono dinámico del launcher (Android)
 -- ══════════════════════════════════════════════════════════════════
 -- Android NO permite bajar un PNG arbitrario de un servidor y usarlo
 -- como ícono del launcher: solo se puede alternar entre variantes que

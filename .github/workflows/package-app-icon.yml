@@ -1,0 +1,66 @@
+name: Empaquetar variante de ícono
+
+# Se dispara a mano desde la pestaña "Actions" de GitHub (botón "Run
+# workflow"), pidiendo el `key` de la variante pendiente en /app-icon.
+# No corre por horario ni con cada push — es intencional: empaquetar un
+# ícono nuevo es una decisión puntual del admin, no algo que deba pasar
+# solo porque alguien tocó código.
+#
+# Qué automatiza: generar mipmaps + activity-alias + marcar bundled=true
+# (scripts/package-app-icon.mjs).
+# Qué NO automatiza a propósito: mergear directo a main. Abre un Pull
+# Request en vez de pushear — un cambio de ícono se autopublica a todos
+# los usuarios en el próximo build (ver ci.yml), así que igual merece un
+# vistazo humano de los PNG generados antes de aprobar el merge.
+on:
+  workflow_dispatch:
+    inputs:
+      variant_key:
+        description: 'Key de la variante en app_icon_variants (ej: evento_verano)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  package:
+    name: Generar assets y abrir PR
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Empaquetar variante
+        working-directory: apps/outloop-app
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/package-app-icon.mjs "${{ inputs.variant_key }}"
+
+      - name: Abrir Pull Request con los assets generados
+        uses: peter-evans/create-pull-request@v6
+        with:
+          commit-message: "app-icon: empaqueta variante '${{ inputs.variant_key }}'"
+          branch: "app-icon/${{ inputs.variant_key }}"
+          title: "Ícono: empaquetar variante '${{ inputs.variant_key }}'"
+          body: |
+            Generado automáticamente por el workflow **Empaquetar variante de ícono**.
+
+            - Mipmaps nuevos en cada densidad (`mdpi`…`xxxhdpi`)
+            - Color `ic_launcher_background_${{ inputs.variant_key }}` en `values/ic_launcher_background.xml`
+            - `<activity-alias>` nuevo en `AndroidManifest.xml` (queda `enabled="false"` — el admin lo activa desde el panel)
+            - La fila en Supabase ya quedó marcada `bundled = true`
+
+            Revisa que los PNG se vean bien y mergea. En cuanto llegue a `main`,
+            `ci.yml` compila el APK con esta variante incluida y lo publica solo.
+          labels: app-icon

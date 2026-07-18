@@ -6,7 +6,7 @@
 -- ningún rastro en la base de datos aunque falle.
 -- ══════════════════════════════════════════════════════════════════
 
--- ─── 1. Tablas presentes (esperado: 31) ───────────────────────────
+-- ─── 1. Tablas presentes (esperado: 32) ───────────────────────────
 select
   table_name,
   (select count(*) from information_schema.columns c
@@ -23,10 +23,10 @@ where table_schema = 'public'
     'modules','user_module_settings','support_tickets',
     'plans','subscriptions','app_releases','experiences','experience_bookings','cities',
     'legal_policies','site_settings','user_status_history','experience_groups','group_memberships',
-    'categories','communities','community_members'
+    'categories','communities','community_members','app_icon_variants'
   )
 order by table_name;
--- ✅ Esperado: 31 filas
+-- ✅ Esperado: 32 filas
 
 -- ─── 2. Columnas clave de profiles ────────────────────────────────
 select column_name, data_type, column_default
@@ -43,7 +43,7 @@ where table_schema = 'public' and table_name = 'venues'
 order by ordinal_position;
 -- ✅ Debe incluir: photo_urls, hours, description
 
--- ─── 4. RLS habilitado en todas (esperado: 31 × true) ─────────────
+-- ─── 4. RLS habilitado en todas (esperado: 32 × true) ─────────────
 select tablename, rowsecurity as rls_enabled
 from pg_tables
 where schemaname = 'public'
@@ -55,12 +55,12 @@ where schemaname = 'public'
     'modules','user_module_settings','support_tickets',
     'plans','subscriptions','app_releases','experiences','experience_bookings','cities',
     'legal_policies','site_settings','user_status_history','experience_groups','group_memberships',
-    'categories','communities','community_members'
+    'categories','communities','community_members','app_icon_variants'
   )
 order by tablename;
--- ✅ Esperado: 31 filas, todas con rls_enabled = true
+-- ✅ Esperado: 32 filas, todas con rls_enabled = true
 
--- ─── 5. Políticas RLS por tabla (esperado: 94 en total) ───────────
+-- ─── 5. Políticas RLS por tabla (esperado: 98 en total) ───────────
 select tablename, count(*) as politicas
 from pg_policies
 where schemaname = 'public'
@@ -74,8 +74,8 @@ order by tablename;
 --    plans=4, subscriptions=4, app_releases=4, experiences=4, experience_bookings=3,
 --    cities=4, legal_policies=3, site_settings=3, user_status_history=2,
 --    experience_groups=4, group_memberships=3,
---    categories=3, communities=4, community_members=3
---    →  suman 94
+--    categories=3, communities=4, community_members=3, app_icon_variants=4
+--    →  suman 98
 
 -- ─── 6. Funciones del dominio (esperado: 9) ───────────────────────
 select routine_name, security_type
@@ -237,12 +237,12 @@ rollback;
 -- ✅ Esperado: NOTICE en verde con el mensaje "Trigger de protección funcionando correctamente"
 --    (el ROLLBACK garantiza que este perfil de prueba queda exactamente igual que antes)
 
--- ─── 17. Sistema de módulos: seed presente (esperado: 11) ───────────
+-- ─── 17. Sistema de módulos: seed presente (esperado: 12) ───────────
 select key, name, enabled, user_configurable
 from public.modules
 order by enabled desc, key;
--- ✅ Esperado: 11 filas. enabled=true: map, friends, stories,
---    location_share, icebreaker_ai, support, communities. enabled=false: live, rooms,
+-- ✅ Esperado: 12 filas. enabled=true: map, friends, stories,
+--    location_share, icebreaker_ai, support, communities, app_icon. enabled=false: live, rooms,
 --    feed, gamification (listos para activar cuando estén construidos).
 
 -- ─── 18. Sistema de módulos: prueba funcional en vivo ──────────────
@@ -327,23 +327,24 @@ end $$;
 rollback;
 -- ✅ Esperado: NOTICE en verde (o el mensaje informativo si hay 0 o 2+ admins)
 
--- ─── 21. Storage: buckets configurados (esperado: 4) ────────────────
+-- ─── 21. Storage: buckets configurados (esperado: 5) ────────────────
 select id, public, file_size_limit, allowed_mime_types
 from storage.buckets
-where id in ('avatars', 'stories-media', 'dm-media', 'branding')
+where id in ('avatars', 'stories-media', 'dm-media', 'branding', 'app-icons')
 order by id;
--- ✅ Esperado: 4 filas, las 4 con public=true y file_size_limit no nulo.
+-- ✅ Esperado: 5 filas, las 5 con public=true y file_size_limit no nulo.
 --    (el bucket `apk` es aparte — lo administra el CI, no esta migración)
 
--- ─── 22. Storage: policies de RLS en storage.objects (esperado: 11) ──
+-- ─── 22. Storage: policies de RLS en storage.objects (esperado: 15) ──
 select policyname, cmd
 from pg_policies
 where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
--- ✅ Esperado: 11 filas — 4 de lectura pública (una por bucket) + 4 de
+-- ✅ Esperado: 15 filas — 5 de lectura pública (una por bucket) + 4 de
 --    escritura de usuario (avatars insert/update, stories-media insert,
 --    dm-media insert) + 3 de escritura admin sobre `branding`
---    (insert/update/delete, solo admins pueden cambiar el logo)
+--    (insert/update/delete, solo admins pueden cambiar el logo) + 3 de
+--    escritura admin sobre `app-icons` (insert/update/delete)
 
 -- ─── 23. Soporte: tabla, columnas y policies ────────────────────────
 select column_name, data_type

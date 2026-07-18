@@ -32,10 +32,14 @@
              "false"); el panel admin controla cuál vía Supabase, ver
              `app_icon_variants`.
 
-             Para agregar una variante nueva: 1) crea sus mipmaps
-             (@mipmap/ic_launcher_<key> / _round), 2) agrega un
-             <activity-alias> más acá con android:enabled="false", 3)
-             marca la fila como bundled=true en Supabase. -->
+             Para agregar una variante nueva: corre el workflow
+             "Empaquetar variante de ícono" en GitHub Actions
+             (workflow_dispatch, pide el `key` de la fila pendiente) —
+             genera los mipmaps, agrega el <activity-alias> acá abajo con
+             enabled="false" y marca bundled=true en Supabase, todo
+             automático. Abre un Pull Request para revisar antes de
+             mergear (ver scripts/package-app-icon.mjs y
+             .github/workflows/package-app-icon.yml). -->
 
         <activity-alias
             android:name=".AppIconDefault"

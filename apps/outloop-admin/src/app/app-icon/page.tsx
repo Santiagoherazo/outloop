@@ -102,8 +102,9 @@ export default function AppIconPage() {
           <p className="text-sm text-mist-500 mt-0.5 max-w-2xl">
             Android no permite reemplazar el ícono del launcher con una imagen subida en caliente:
             solo puedes <strong className="text-mist-300">activar variantes que ya vienen empaquetadas</strong> en
-            la última versión publicada (abajo). Si subes arte nuevo, queda listo para que un dev lo
-            incluya en el próximo build — recién ahí podrás activarlo.
+            la última versión publicada (abajo). Si subes arte nuevo, un dev debe correr el workflow
+            &quot;Empaquetar variante de ícono&quot; en GitHub Actions y mergear el PR — recién ahí
+            podrás activarlo.
           </p>
         </div>
         <Button onClick={() => { setForm(emptyForm); setFile(null); setError(''); setUploadModal(true) }}>
