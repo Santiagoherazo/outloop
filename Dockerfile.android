@@ -22,8 +22,10 @@ ENV ANDROID_SDK_ROOT=/opt/android-sdk \
 
 # Node 22 — mismo que usa el resto del monorepo en ci.yml, para poder
 # correr `npm ci` / `npx turbo run build` dentro de esta misma imagen.
+# jq — lo usa el step "Compute release version" de ci.yml (el runner
+# base de GitHub lo trae de fábrica, esta imagen custom no).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      curl unzip git ca-certificates \
+      curl unzip git ca-certificates jq \
     && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
