@@ -39,6 +39,7 @@ export class RegisterVenue {
       name: input.name.trim(),
       category: input.category,
       coordinates,
+      city: 'medellin',
       address: input.address.trim(),
       neighborhood: input.neighborhood.trim(),
       discountPct: input.discountPct,
