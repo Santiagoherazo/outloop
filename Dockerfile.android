@@ -1,0 +1,54 @@
+# Dockerfile.android — entorno de build para compilar el APK.
+#
+# Esto NO mueve la compilación fuera de GitHub: sigue corriendo ahí, en
+# el job `android` de ci.yml. Lo único que cambia es DÓNDE corre — en vez
+# de que cada run instale Java + Android SDK desde cero con setup-java /
+# setup-android (~3-5 min perdidos en cada build), ese entorno ya viene
+# listo empaquetado acá.
+#
+# Se construye y se sube a GHCR con
+# .github/workflows/build-android-image.yml (solo cuando este archivo
+# cambia), y ci.yml usa esa imagen ya armada vía `container:`.
+#
+# Si en algún momento suben compileSdkVersion/targetSdkVersion en
+# apps/outloop-app/android/variables.gradle, hay que actualizar los
+# paquetes de sdkmanager acá abajo para que coincidan.
+
+FROM eclipse-temurin:21-jdk-jammy
+
+ENV ANDROID_SDK_ROOT=/opt/android-sdk \
+    ANDROID_HOME=/opt/android-sdk \
+    DEBIAN_FRONTEND=noninteractive
+
+# Node 22 — mismo que usa el resto del monorepo en ci.yml, para poder
+# correr `npm ci` / `npx turbo run build` dentro de esta misma imagen.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      curl unzip git ca-certificates \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# Android SDK — solo lo mínimo que pide este proyecto (ver
+# apps/outloop-app/android/variables.gradle): cmdline-tools,
+# platform-tools, platform 36 y build-tools 36.0.0.
+#
+# NOTA: la URL de cmdline-tools trae pineada una revisión conocida-buena
+# (11076708). Google no mantiene una URL "latest" estable — si esta
+# revisión llega a dar 404, la revisión actual está siempre en
+# https://developer.android.com/studio#command-line-tools-only
+RUN mkdir -p ${ANDROID_SDK_ROOT}/cmdline-tools \
+    && curl -fsSL -o /tmp/cmdline-tools.zip \
+       https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+    && unzip -q /tmp/cmdline-tools.zip -d ${ANDROID_SDK_ROOT}/cmdline-tools \
+    && mv ${ANDROID_SDK_ROOT}/cmdline-tools/cmdline-tools ${ANDROID_SDK_ROOT}/cmdline-tools/latest \
+    && rm /tmp/cmdline-tools.zip
+
+ENV PATH=${PATH}:${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin:${ANDROID_SDK_ROOT}/platform-tools
+
+RUN yes | sdkmanager --licenses > /dev/null 2>&1; \
+    sdkmanager --install \
+      "platform-tools" \
+      "platforms;android-36" \
+      "build-tools;36.0.0"
+
+WORKDIR /workspace

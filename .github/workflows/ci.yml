@@ -47,6 +47,13 @@ jobs:
     runs-on: ubuntu-latest
     needs: ci
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Java + Android SDK + Node ya vienen instalados acá (ver
+    # Dockerfile.android) — reemplaza setup-node/setup-java/setup-android,
+    # que instalaban todo de cero en cada corrida. Si esta imagen no
+    # existe todavía (primer run del repo) hace falta correr una vez a
+    # mano el workflow "Build imagen Android builder".
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/outloop-android-builder:latest
 
     permissions:
       contents: write
@@ -54,17 +61,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Cache npm
+        uses: actions/cache@v4
         with:
-          node-version: '22'
-          cache: 'npm'
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - uses: android-actions/setup-android@v3
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: ${{ runner.os }}-npm-
 
       - name: Install dependencies
         run: npm ci
