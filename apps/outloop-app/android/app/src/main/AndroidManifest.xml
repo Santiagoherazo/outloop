@@ -16,14 +16,54 @@
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
-            android:exported="true">
+            android:exported="false">
+        </activity>
 
+        <!-- ═══ Íconos dinámicos del launcher ═══════════════════════
+             Android no permite reemplazar el ícono en caliente con una
+             imagen bajada de un servidor: solo se puede alternar entre
+             `activity-alias` ya empaquetados en el APK, uno por cada
+             variante. AppIconPlugin (ver AppIconPlugin.java) habilita
+             uno y deshabilita los demás con
+             PackageManager.setComponentEnabledSetting — el sistema
+             operativo actualiza el ícono en el home screen sin
+             reiniciar la app. Exactamente UNO debe estar
+             android:enabled="true" en todo momento (el resto
+             "false"); el panel admin controla cuál vía Supabase, ver
+             `app_icon_variants`.
+
+             Para agregar una variante nueva: 1) crea sus mipmaps
+             (@mipmap/ic_launcher_<key> / _round), 2) agrega un
+             <activity-alias> más acá con android:enabled="false", 3)
+             marca la fila como bundled=true en Supabase. -->
+
+        <activity-alias
+            android:name=".AppIconDefault"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name"
+            android:enabled="true"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity-alias>
 
-        </activity>
+        <activity-alias
+            android:name=".AppIconEvento"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_evento"
+            android:roundIcon="@mipmap/ic_launcher_evento_round"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"

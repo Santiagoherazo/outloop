@@ -716,3 +716,61 @@ export interface ICommunityMemberRepository {
   add(communityId: string, userId: string, role?: CommunityMemberRole): Promise<void>
   remove(communityId: string, userId: string): Promise<void>
 }
+
+// ─── Ícono dinámico del launcher (Android) ─────────────────────────
+// Android no permite reemplazar el ícono del launcher con una imagen
+// arbitraria bajada de un servidor: solo se puede alternar entre
+// variantes ya empaquetadas en el APK (una por cada `activity-alias`
+// en AndroidManifest.xml). `bundled` distingue una variante que ya
+// está en el build publicado (se puede activar YA) de una recién
+// subida por el admin que todavía espera empaquetarse en el próximo
+// release (`status: 'pending'`). `autoStartAt`/`autoEndAt` permiten
+// programar una variante bundled para que se active sola en una
+// ventana de fechas (ej. una campaña de temporada), sin intervención
+// manual — si ninguna regla automática está vigente, se usa la que
+// tenga `active: true`.
+export type AppIconVariantStatus = 'bundled' | 'pending'
+
+export interface AppIconVariant {
+  key: string
+  name: string
+  description: string | null
+  foregroundUrl: string | null
+  backgroundColor: string
+  bundled: boolean
+  status: AppIconVariantStatus
+  active: boolean
+  autoStartAt: string | null
+  autoEndAt: string | null
+  sortOrder: number
+  createdAt: string
+  updatedAt: string | null
+}
+
+export interface IAppIconVariantRepository {
+  findAll(): Promise<AppIconVariant[]>
+  /** Sube arte nuevo y crea la fila en `status: 'pending'` (no puede activarse hasta empaquetarse). */
+  create(input: {
+    key: string
+    name: string
+    description?: string | null
+    foregroundUrl?: string | null
+    backgroundColor?: string
+    sortOrder?: number
+  }): Promise<void>
+  update(key: string, updates: Partial<{
+    name: string
+    description: string | null
+    foregroundUrl: string | null
+    backgroundColor: string
+    autoStartAt: string | null
+    autoEndAt: string | null
+    sortOrder: number
+  }>): Promise<void>
+  /** Activa esta variante (desactiva las demás). Solo permitido si `bundled === true`. */
+  setActive(key: string): Promise<void>
+  /** Marca una variante `pending` como `bundled` — se corre tras empaquetarla en un build nuevo. */
+  markBundled(key: string): Promise<void>
+  delete(key: string): Promise<void>
+  uploadArt(file: File | Blob, filename: string): Promise<string>
+}

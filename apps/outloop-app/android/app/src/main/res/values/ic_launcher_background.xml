@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Fondo de la variante "evento" (demo del sistema de íconos dinámicos).
+         Cada nueva variante bundled agrega su propio color acá — el
+         foreground (logo) se reutiliza tal cual. -->
+    <color name="ic_launcher_background_evento">#FFD23F</color>
 </resources>

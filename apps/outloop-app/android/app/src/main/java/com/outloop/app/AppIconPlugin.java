@@ -1,0 +1,134 @@
+package com.outloop.app;
+
+import android.content.ComponentName;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Cambia el ícono del launcher alternando entre `activity-alias`
+ * declarados en AndroidManifest.xml (ver comentario ahí). Android no
+ * permite aplicar un ícono arbitrario bajado en caliente — solo puede
+ * alternar entre los que YA están empaquetados en este build, listados
+ * acá en BUNDLED_ALIASES. Esa lista es la fuente de verdad de qué
+ * `key` (tal como vive en la tabla `app_icon_variants` de Supabase)
+ * corresponde a qué alias nativo.
+ *
+ * Al agregar una variante nueva al proyecto: agrega su
+ * `<activity-alias>` en el manifest y una entrada más acá con la misma
+ * `key` que usarás en Supabase. Sin esos dos pasos, `setIcon` para esa
+ * key devuelve `{ success: false, reason: "not_bundled" }` y el lado
+ * web sabe que debe esperar al próximo build en vez de reintentar.
+ */
+@CapacitorPlugin(name = "AppIcon")
+public class AppIconPlugin extends Plugin {
+
+    private static final String PREFS = "app_icon_plugin";
+    private static final String PREF_CURRENT_KEY = "current_icon_key";
+    private static final String DEFAULT_KEY = "default";
+
+    // key (Supabase) -> nombre corto del activity-alias en el manifest
+    private static final Map<String, String> BUNDLED_ALIASES = new HashMap<>();
+    static {
+        BUNDLED_ALIASES.put("default", ".AppIconDefault");
+        BUNDLED_ALIASES.put("evento", ".AppIconEvento");
+    }
+
+    @PluginMethod
+    public void setIcon(PluginCall call) {
+        String key = call.getString("key");
+        if (key == null || key.isEmpty()) {
+            call.reject("Falta el parámetro 'key'");
+            return;
+        }
+
+        String targetAlias = BUNDLED_ALIASES.get(key);
+        if (targetAlias == null) {
+            // No es un error de verdad: simplemente esta variante todavía no
+            // está empaquetada en este build. El lado web decide qué hacer
+            // (típicamente: no reintentar hasta la próxima actualización).
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            ret.put("reason", "not_bundled");
+            ret.put("key", key);
+            call.resolve(ret);
+            return;
+        }
+
+        String currentKey = getCurrentKey();
+        if (key.equals(currentKey)) {
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("key", key);
+            ret.put("changed", false);
+            call.resolve(ret);
+            return;
+        }
+
+        PackageManager pm = getContext().getPackageManager();
+        String packageName = getContext().getPackageName();
+
+        // Habilita el alias objetivo y deshabilita todos los demás
+        // bundled — exactamente uno queda activo. Se usa DONT_KILL_APP
+        // para que no mate el proceso: el ícono se actualiza en el
+        // home screen sin necesidad de reabrir la app.
+        for (Map.Entry<String, String> entry : BUNDLED_ALIASES.entrySet()) {
+            ComponentName component = new ComponentName(packageName, packageName + entry.getValue());
+            int state = entry.getKey().equals(key)
+                ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+            try {
+                pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP);
+            } catch (Exception e) {
+                call.reject("No se pudo cambiar el ícono: " + e.getMessage(), e);
+                return;
+            }
+        }
+
+        setCurrentKey(key);
+
+        JSObject ret = new JSObject();
+        ret.put("success", true);
+        ret.put("key", key);
+        ret.put("changed", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getIcon(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("key", getCurrentKey());
+        call.resolve(ret);
+    }
+
+    /** Devuelve las keys que este build sabe aplicar sin necesitar una nueva versión. */
+    @PluginMethod
+    public void listBundledKeys(PluginCall call) {
+        JSObject ret = new JSObject();
+        JSArray keys = new JSArray();
+        for (String key : BUNDLED_ALIASES.keySet()) {
+            keys.put(key);
+        }
+        ret.put("keys", keys);
+        call.resolve(ret);
+    }
+
+    private String getCurrentKey() {
+        SharedPreferences prefs = getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+        return prefs.getString(PREF_CURRENT_KEY, DEFAULT_KEY);
+    }
+
+    private void setCurrentKey(String key) {
+        SharedPreferences prefs = getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+        prefs.edit().putString(PREF_CURRENT_KEY, key).apply();
+    }
+}

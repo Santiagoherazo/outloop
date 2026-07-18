@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, Users, MapPin, Building2,
   Flag, ToggleLeft, ShieldCheck, LifeBuoy, DollarSign, Rocket, Ticket, FileText, Settings, Users2,
-  Tags, Sparkles,
+  Tags, Sparkles, Smartphone,
 } from 'lucide-react'
 
 export const ADMIN_NAV = [
@@ -19,6 +19,7 @@ export const ADMIN_NAV = [
   { href: '/modules',   label: 'Módulos',   icon: ToggleLeft },
   { href: '/policies',  label: 'Políticas', icon: FileText },
   { href: '/releases',  label: 'Versiones', icon: Rocket },
+  { href: '/app-icon',  label: 'Ícono de la app', icon: Smartphone },
   { href: '/admin-users', label: 'Administradores', icon: ShieldCheck },
   { href: '/settings',  label: 'Configuración', icon: Settings },
 ] as const

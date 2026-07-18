@@ -3,6 +3,7 @@ import './globals.css'
 import { Providers } from './providers'
 import { ApkBanner } from '@/components/ui/ApkBanner'
 import { UpdateGate } from '@/shared/components/UpdateGate'
+import { AppIconSync } from '@/shared/components/AppIconSync'
 
 export const metadata: Metadata = {
   other: {
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <UpdateGate>{children}</UpdateGate>
         </Providers>
         <ApkBanner />
+        <AppIconSync />
       </body>
     </html>
   )
