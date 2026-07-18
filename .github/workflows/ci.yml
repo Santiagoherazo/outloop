@@ -53,10 +53,14 @@ jobs:
     # existe todavía (primer run del repo) hace falta correr una vez a
     # mano el workflow "Build imagen Android builder".
     container:
-      image: ghcr.io/${{ github.repository_owner }}/outloop-android-builder:latest
+      image: ghcr.io/santiagoherazo/outloop-android-builder:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
 
     permissions:
       contents: write
+      packages: read
 
     steps:
       - uses: actions/checkout@v4

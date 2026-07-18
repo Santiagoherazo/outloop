@@ -40,6 +40,6 @@ jobs:
           context: .
           file: Dockerfile.android
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/outloop-android-builder:latest
+          tags: ghcr.io/santiagoherazo/outloop-android-builder:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max

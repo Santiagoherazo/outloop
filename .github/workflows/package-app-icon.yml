@@ -59,6 +59,7 @@ jobs:
             - Mipmaps nuevos en cada densidad (`mdpi`…`xxxhdpi`)
             - Color `ic_launcher_background_${{ inputs.variant_key }}` en `values/ic_launcher_background.xml`
             - `<activity-alias>` nuevo en `AndroidManifest.xml` (queda `enabled="false"` — el admin lo activa desde el panel)
+            - `AppIconPlugin.java` actualizado con la entrada nueva en `BUNDLED_ALIASES` (sin esto el ícono queda compilado pero nunca se aplica)
             - La fila en Supabase ya quedó marcada `bundled = true`
 
             Revisa que los PNG se vean bien y mergea. En cuanto llegue a `main`,

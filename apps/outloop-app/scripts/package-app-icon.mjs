@@ -50,6 +50,7 @@ import sharp from 'sharp'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const RES_DIR = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'res')
 const MANIFEST_PATH = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'AndroidManifest.xml')
+const PLUGIN_PATH = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'java', 'com', 'outloop', 'app', 'AppIconPlugin.java')
 const COLORS_PATH = path.join(RES_DIR, 'values', 'ic_launcher_background.xml')
 
 // legacy = ícono plano pre-Android 8 (fallback). foreground = capa de
@@ -178,7 +179,7 @@ function addActivityAlias(key) {
 
   if (manifest.includes(`android:name="${aliasName}"`)) {
     console.log(`[package-app-icon] activity-alias ${aliasName} ya existía, no lo toco`)
-    return
+    return aliasName
   }
 
   const block = `        <activity-alias
@@ -203,6 +204,32 @@ function addActivityAlias(key) {
   const updated = manifest.replace(marker, `${block}${marker}`)
   writeFileSync(MANIFEST_PATH, updated)
   console.log(`[package-app-icon] ✅ <activity-alias android:name="${aliasName}"> agregado (enabled=false)`)
+  return aliasName
+}
+
+// AppIconPlugin.java tiene su propio mapa hardcodeado (BUNDLED_ALIASES) que
+// traduce key de Supabase -> nombre del activity-alias nativo. Si esta
+// entrada no se agrega acá, el <activity-alias> queda compilado en el APK
+// pero el plugin nunca lo encuentra: `setIcon` devuelve
+// { success: false, reason: "not_bundled" } y el ícono no cambia nunca,
+// sin ningún error visible (AppIconSync.tsx falla en silencio a propósito).
+// Esto fue justamente lo que se rompió antes de agregar esta función.
+function addBundledAliasEntry(key, aliasName) {
+  const java = readFileSync(PLUGIN_PATH, 'utf8')
+  const entry = `BUNDLED_ALIASES.put("${key}", "${aliasName}");`
+
+  if (java.includes(entry)) {
+    console.log(`[package-app-icon] BUNDLED_ALIASES ya tenía "${key}", no lo toco`)
+    return
+  }
+
+  const marker = 'BUNDLED_ALIASES.put("default", ".AppIconDefault");'
+  if (!java.includes(marker)) {
+    fail(`no encontré el marcador esperado en AppIconPlugin.java — agrega a mano: ${entry}`)
+  }
+  const updated = java.replace(marker, `${marker}\n        ${entry}`)
+  writeFileSync(PLUGIN_PATH, updated)
+  console.log(`[package-app-icon] ✅ AppIconPlugin.java: BUNDLED_ALIASES["${key}"] = "${aliasName}"`)
 }
 
 function toPascalCase(key) {
@@ -250,7 +277,8 @@ export async function packageVariant(key, { supabaseUrl, serviceKey }) {
 
   addColorResource(key, variant.background_color)
   addAdaptiveIconXml(key, foregroundMipmapName)
-  addActivityAlias(key)
+  const aliasName = addActivityAlias(key)
+  addBundledAliasEntry(key, aliasName)
   await markBundled(key, supabaseUrl, serviceKey)
 
   console.log(`[package-app-icon] ✅ Listo. "${key}" quedó empaquetado y marcado bundled=true.`)
