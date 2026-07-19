@@ -78,16 +78,27 @@ public class AppIconPlugin extends Plugin {
         String packageName = getContext().getPackageName();
 
         // Habilita el alias objetivo y deshabilita todos los demás
-        // bundled — exactamente uno queda activo. Se usa DONT_KILL_APP
-        // para que no mate el proceso: el ícono se actualiza en el
-        // home screen sin necesidad de reabrir la app.
+        // bundled — exactamente uno queda activo.
+        //
+        // A propósito NO se usa DONT_KILL_APP acá: con ese flag, muchos
+        // launchers (Samsung One UI, MIUI, y hasta algunos stock) NO
+        // redibujan el ícono del escritorio mientras el proceso de la
+        // app sigue vivo — el cambio queda "aplicado" a nivel del
+        // sistema pero invisible hasta que el usuario cierra la app a
+        // mano o reinicia el celular. Sin el flag, Android puede matar
+        // el proceso al aplicar el cambio, lo que fuerza a todos los
+        // launchers a refrescar el ícono de inmediato. Esto puede
+        // cerrar la app justo después de cambiar de variante — es el
+        // trade-off aceptado para que el ícono cambie de forma
+        // confiable en todos los dispositivos, no solo en los que
+        // refrescan bien en caliente.
         for (Map.Entry<String, String> entry : BUNDLED_ALIASES.entrySet()) {
             ComponentName component = new ComponentName(packageName, packageName + entry.getValue());
             int state = entry.getKey().equals(key)
                 ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                 : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
             try {
-                pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP);
+                pm.setComponentEnabledSetting(component, state, 0);
             } catch (Exception e) {
                 call.reject("No se pudo cambiar el ícono: " + e.getMessage(), e);
                 return;
