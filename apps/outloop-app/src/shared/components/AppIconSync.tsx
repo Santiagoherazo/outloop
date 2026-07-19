@@ -49,12 +49,18 @@ export function AppIconSync() {
         const { key: currentKey } = await AppIcon.getIcon()
         if (targetKey === currentKey) return
 
-        await AppIcon.setIcon({ key: targetKey })
-        // Si la variante todavía no está empaquetada en este build
-        // (`success: false`), el plugin no cambia nada — se reintenta
-        // solo cuando una nueva versión la incluya.
-      } catch {
-        // Silencioso a propósito: nunca debe interrumpir el uso de la app.
+        const result = await AppIcon.setIcon({ key: targetKey })
+        if (!result?.success) {
+          // No es un error: la variante activa todavía no está
+          // empaquetada en este build — se reintenta solo cuando una
+          // nueva versión la incluya. Se deja el log para poder
+          // diagnosticar desde `adb logcat` o remote debugging sin
+          // tener que inspeccionar el estado a mano.
+          console.warn('[AppIconSync] no se aplicó el ícono:', result?.reason ?? 'sin razón', { targetKey, currentKey })
+        }
+      } catch (err) {
+        // No interrumpe el uso de la app — pero sí queda logueado.
+        console.warn('[AppIconSync] sync falló:', err)
       }
     }
 

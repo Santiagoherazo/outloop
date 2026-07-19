@@ -3,6 +3,9 @@ package com.outloop.app;
 import android.content.ComponentName;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -129,6 +132,22 @@ public class AppIconPlugin extends Plugin {
         ret.put("key", key);
         ret.put("changed", true);
         call.resolve(ret);
+
+        // No usar DONT_KILL_APP arriba deja que el sistema "pueda" matar el
+        // proceso, pero no lo garantiza — en varios Android/fabricantes
+        // decide que no hace falta (ej. si la app está en foreground) y el
+        // launcher se queda con el ícono viejo en caché indefinidamente.
+        // Para que el cambio se vea SIEMPRE, sin depender de esa decisión
+        // del sistema, forzamos el reinicio del proceso a mano.
+        //
+        // El delay (300ms) es a propósito: call.resolve() de arriba tiene
+        // que alcanzar a viajar de vuelta al lado web ANTES de que este
+        // proceso muera, si no la promesa de setIcon() nunca se resuelve
+        // en JS. AppIconSync.tsx no depende de nada después de esto, así
+        // que perder el resto del ciclo de vida acá no rompe nada.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            Process.killProcess(Process.myPid());
+        }, 300);
     }
 
     @PluginMethod
