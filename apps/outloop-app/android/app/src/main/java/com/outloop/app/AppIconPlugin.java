@@ -92,20 +92,37 @@ public class AppIconPlugin extends Plugin {
         // trade-off aceptado para que el ícono cambie de forma
         // confiable en todos los dispositivos, no solo en los que
         // refrescan bien en caliente.
+        // Orden importante: sin DONT_KILL_APP, el sistema puede matar el
+        // proceso apenas procesa CUALQUIERA de estos cambios — no
+        // necesariamente al final del for. Si hubiéramos deshabilitado
+        // el alias viejo primero y el proceso muere ahí, el alias nuevo
+        // quedaría sin habilitarse nunca y el ícono no cambia. Por eso:
+        // 1) habilitar el nuevo y persistir el key ANTES que nada más
+        //    (si el proceso muere justo después de esto, ya quedó bien),
+        // 2) recién después, como limpieza, deshabilitar los demás.
+        ComponentName target = new ComponentName(packageName, packageName + BUNDLED_ALIASES.get(key));
+        try {
+            pm.setComponentEnabledSetting(target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, 0);
+        } catch (Exception e) {
+            call.reject("No se pudo activar el ícono nuevo: " + e.getMessage(), e);
+            return;
+        }
+        setCurrentKey(key);
+
         for (Map.Entry<String, String> entry : BUNDLED_ALIASES.entrySet()) {
+            if (entry.getKey().equals(key)) continue;
             ComponentName component = new ComponentName(packageName, packageName + entry.getValue());
-            int state = entry.getKey().equals(key)
-                ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
             try {
-                pm.setComponentEnabledSetting(component, state, 0);
+                pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, 0);
             } catch (Exception e) {
-                call.reject("No se pudo cambiar el ícono: " + e.getMessage(), e);
-                return;
+                // No aborta: el cambio importante (habilitar el nuevo) ya
+                // quedó aplicado y persistido arriba. Si el proceso murió
+                // acá, el peor caso es que quede otro alias viejo también
+                // enabled hasta el próximo setIcon — no hay ícono
+                // incorrecto visible, como mucho un ícono "extra" en
+                // algunos launchers raros.
             }
         }
-
-        setCurrentKey(key);
 
         JSObject ret = new JSObject();
         ret.put("success", true);
