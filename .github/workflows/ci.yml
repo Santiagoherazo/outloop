@@ -157,6 +157,7 @@ jobs:
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Content-Type: application/vnd.android.package-archive" \
             -H "x-upsert: true" \
+            -H "cache-control: no-cache, max-age=0, must-revalidate" \
             --data-binary @outloop.apk)
           echo "POST → HTTP ${HTTP}"; cat /tmp/res.json; echo
 
