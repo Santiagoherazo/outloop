@@ -241,11 +241,63 @@ function toPascalCase(key) {
 // runner en package-pending-icons.mjs). Lanza (throw) si algo falla, para
 // que un batch pueda capturar el error de una variante y seguir con las
 // demás sin morir entera.
+// "default" es distinta de cualquier otra variante: nace bundled=true
+// desde el seed inicial (siempre viene en el primer release, la app no
+// podría arrancar sin ella) y sus archivos NO siguen el patrón
+// `ic_launcher_<key>.*` que usa el resto — están hardcodeados como
+// `ic_launcher`/`ic_launcher_foreground` tanto en AndroidManifest.xml
+// (el <application android:icon=...> base Y el alias .AppIconDefault)
+// como en styles/otros recursos. Si "default" pasara por el flujo
+// genérico de abajo, generaría `ic_launcher_default.png` +
+// `ic_launcher_foreground_default.png` nuevos que NADIE referencia
+// (addActivityAlias/addAdaptiveIconXml no tocan una entrada que ya
+// existe) — quedaría el logo real generado en disco pero el ícono
+// visible seguiría siendo el viejo. Por eso "default" tiene su propio
+// camino: sobreescribe en el lugar los archivos compartidos
+// (ic_launcher_foreground.png, ic_launcher.png, ic_launcher_round.png)
+// en vez de generar unos con sufijo. Nunca toca el manifest, los
+// colores ni AppIconPlugin.java porque no hace falta: esas referencias
+// ya apuntan a los nombres correctos desde el primer release.
+async function repackageDefault(variant, supabaseUrl, serviceKey) {
+  if (!variant.foreground_url) {
+    fail('"default" no tiene foreground_url — sube el logo real desde /app-icon (botón "Reemplazar arte") antes de correr esto')
+  }
+  assertHexColor(variant.background_color)
+  const sourceBuffer = await downloadImage(variant.foreground_url)
+
+  for (const [density, sizes] of Object.entries(DENSITIES)) {
+    const dir = path.join(RES_DIR, `mipmap-${density}`)
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+
+    const foregroundBuffer = await buildForegroundLayer(sourceBuffer, sizes.foreground)
+    // OJO: esto también cambia el logo de cualquier otra variante que
+    // reutilice el foreground compartido en vez de traer el propio
+    // (hoy, "evento" — ver ic_launcher_evento.xml). Es el comportamiento
+    // esperado: "evento" fue documentada desde el inicio como "mismo
+    // logo, cambia el fondo".
+    writeFileSync(path.join(dir, 'ic_launcher_foreground.png'), foregroundBuffer)
+
+    const legacy = await buildLegacyIcon(foregroundBuffer, sizes.legacy, variant.background_color, false)
+    const legacyRound = await buildLegacyIcon(foregroundBuffer, sizes.legacy, variant.background_color, true)
+    writeFileSync(path.join(dir, 'ic_launcher.png'), legacy)
+    writeFileSync(path.join(dir, 'ic_launcher_round.png'), legacyRound)
+
+    console.log(`[package-app-icon] ✅ mipmap-${density}: ic_launcher_foreground.png, ic_launcher.png, ic_launcher_round.png actualizados`)
+  }
+
+  await markBundled('default', supabaseUrl, serviceKey)
+  console.log('[package-app-icon] ✅ Listo. "default" quedó con el logo real (y cualquier variante sin foreground propio, como "evento", lo hereda).')
+  return variant
+}
+
 export async function packageVariant(key, { supabaseUrl, serviceKey }) {
   if (!/^[a-z0-9_]+$/.test(key)) fail(`key inválido: "${key}" (debe ser minúsculas/números/guion bajo, igual que en Supabase)`)
 
   console.log(`[package-app-icon] Empaquetando variante "${key}"...`)
   const variant = await fetchVariant(key, supabaseUrl, serviceKey)
+
+  if (key === 'default') return repackageDefault(variant, supabaseUrl, serviceKey)
+
   if (variant.bundled) fail(`"${key}" ya está bundled=true — no hay nada que empaquetar`)
   assertHexColor(variant.background_color)
 

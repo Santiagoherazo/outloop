@@ -52,6 +52,33 @@ export class UploadIconVariant {
   }
 }
 
+/**
+ * Reemplaza el arte (foreground PNG) de una variante que YA existe —
+ * a diferencia de `UploadIconVariant`, que solo crea variantes nuevas.
+ * Pensado sobre todo para "default": esa key nace `bundled = true`
+ * desde el seed inicial (siempre viene en el primer release), así que
+ * `UploadIconVariant` nunca puede tocarla (rechaza keys duplicadas) y
+ * no existía forma de corregir su logo si quedó con arte de relleno.
+ *
+ * Esto solo sube el PNG nuevo al bucket `app-icons` y actualiza
+ * `foreground_url` en la fila — TODAVÍA no cambia el ícono instalado.
+ * Un dev debe correr después el workflow "Empaquetar variante de
+ * ícono" con esta misma key (funciona tanto para variantes pendientes
+ * como para "default", ver scripts/package-app-icon.mjs) para que el
+ * mipmap se regenere y se publique en un build nuevo.
+ */
+export class ReplaceVariantArt {
+  constructor(private readonly repo: IAppIconVariantRepository) {}
+
+  async execute(input: { key: string; file: File | Blob; filename: string }): Promise<void> {
+    const all = await this.repo.findAll()
+    if (!all.some((v) => v.key === input.key)) throw new NotFoundError('AppIconVariant', input.key)
+
+    const foregroundUrl = await this.repo.uploadArt(input.file, input.filename)
+    await this.repo.update(input.key, { foregroundUrl })
+  }
+}
+
 export class UpdateIconVariant {
   constructor(private readonly repo: IAppIconVariantRepository) {}
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { SupabaseAppIconRepository } from '@/modules/app-icon/infrastructure/SupabaseAppIconRepository'
 import { ResolveActiveIconKey } from '@/modules/app-icon/application'
@@ -15,6 +15,19 @@ function isNativeAndroid(): boolean {
   return !!capacitor?.isNativePlatform?.() && capacitor.getPlatform?.() === 'android'
 }
 
+// TODO: quitar este badge una vez que quede confirmado que el switch de
+// ícono funciona en dispositivo real — es solo para diagnosticar sin
+// necesitar ADB ni remote debugging, se ve en la esquina de la pantalla.
+type DebugState = {
+  step: string
+  native: boolean
+  moduleEnabled?: boolean
+  variantsCount?: number
+  targetKey?: string
+  currentKey?: string
+  result?: string
+}
+
 /**
  * Aplica en segundo plano el ícono del launcher que corresponda según
  * `app_icon_variants` (manual o por ventana de fechas — ver
@@ -23,8 +36,14 @@ function isNativeAndroid(): boolean {
  * nada y lo reintenta en el próximo chequeo. Sin efecto en web/iOS.
  */
 export function AppIconSync() {
+  const [debug, setDebug] = useState<DebugState>({ step: 'iniciando', native: isNativeAndroid() })
+
   useEffect(() => {
-    if (!isNativeAndroid()) return
+    const native = isNativeAndroid()
+    if (!native) {
+      setDebug({ step: 'no es Android nativo — no aplica', native })
+      return
+    }
 
     let cancelled = false
 
@@ -39,27 +58,39 @@ export function AppIconSync() {
           .select('enabled')
           .eq('key', 'app_icon')
           .maybeSingle()
-        if (moduleRow && moduleRow.enabled === false) return
+        setDebug((d) => ({ ...d, step: 'módulo revisado', moduleEnabled: moduleRow?.enabled ?? true }))
+        if (moduleRow && moduleRow.enabled === false) {
+          setDebug((d) => ({ ...d, step: 'módulo app_icon apagado — no aplica' }))
+          return
+        }
 
         const repo = new SupabaseAppIconRepository(supabase)
         const variants = await repo.findAll()
+        setDebug((d) => ({ ...d, step: 'variantes leídas', variantsCount: variants.length }))
         if (cancelled || variants.length === 0) return
 
         const targetKey = new ResolveActiveIconKey().execute(variants)
         const { key: currentKey } = await AppIcon.getIcon()
-        if (targetKey === currentKey) return
+        setDebug((d) => ({ ...d, step: 'comparando', targetKey, currentKey }))
+        if (targetKey === currentKey) {
+          setDebug((d) => ({ ...d, step: 'ya coincide, nada que hacer' }))
+          return
+        }
 
         const result = await AppIcon.setIcon({ key: targetKey })
+        setDebug((d) => ({
+          ...d,
+          step: result?.success ? 'setIcon OK (la app puede cerrarse ahora)' : 'setIcon falló',
+          result: result?.success ? 'success' : `reason=${result?.reason ?? 'desconocida'}`,
+        }))
         if (!result?.success) {
           // No es un error: la variante activa todavía no está
           // empaquetada en este build — se reintenta solo cuando una
-          // nueva versión la incluya. Se deja el log para poder
-          // diagnosticar desde `adb logcat` o remote debugging sin
-          // tener que inspeccionar el estado a mano.
+          // nueva versión la incluya.
           console.warn('[AppIconSync] no se aplicó el ícono:', result?.reason ?? 'sin razón', { targetKey, currentKey })
         }
       } catch (err) {
-        // No interrumpe el uso de la app — pero sí queda logueado.
+        setDebug((d) => ({ ...d, step: 'excepción', result: String(err) }))
         console.warn('[AppIconSync] sync falló:', err)
       }
     }
@@ -72,5 +103,30 @@ export function AppIconSync() {
     }
   }, [])
 
-  return null
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        bottom: 4,
+        left: 4,
+        zIndex: 9999,
+        fontSize: 9,
+        lineHeight: 1.3,
+        fontFamily: 'monospace',
+        color: '#0f0',
+        background: 'rgba(0,0,0,0.75)',
+        padding: '4px 6px',
+        borderRadius: 6,
+        maxWidth: '90vw',
+        pointerEvents: 'none',
+      }}
+    >
+      icon-debug: {debug.step}
+      {debug.moduleEnabled !== undefined && ` | módulo=${debug.moduleEnabled}`}
+      {debug.variantsCount !== undefined && ` | variantes=${debug.variantsCount}`}
+      {debug.targetKey && ` | target=${debug.targetKey}`}
+      {debug.currentKey && ` | actual=${debug.currentKey}`}
+      {debug.result && ` | ${debug.result}`}
+    </div>
+  )
 }

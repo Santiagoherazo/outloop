@@ -2,13 +2,13 @@
 
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Smartphone, Plus, CheckCircle2, Clock, Trash2, AlertTriangle, PackageCheck } from 'lucide-react'
+import { Smartphone, Plus, CheckCircle2, Clock, Trash2, AlertTriangle, PackageCheck, UploadCloud } from 'lucide-react'
 import { Badge, Button, Spinner, EmptyState, Modal, Input } from '@outloop/ui'
 import { createClient } from '@/shared/supabase/client'
 import { SupabaseAppIconRepository } from '@/modules/app-icon/infrastructure/SupabaseAppIconRepository'
 import {
   ListIconVariants, UploadIconVariant, ActivateIconVariant,
-  ScheduleIconVariant, DeleteIconVariant,
+  ScheduleIconVariant, DeleteIconVariant, ReplaceVariantArt,
 } from '@/modules/app-icon/application'
 import type { AppIconVariant } from '@outloop/domain'
 
@@ -21,6 +21,7 @@ function useDeps() {
     activateVariant: new ActivateIconVariant(repo),
     scheduleVariant: new ScheduleIconVariant(repo),
     deleteVariant: new DeleteIconVariant(repo),
+    replaceArt: new ReplaceVariantArt(repo),
   }
 }
 
@@ -41,6 +42,7 @@ export default function AppIconPage() {
   const [deleteModal, setDeleteModal] = useState<AppIconVariant | null>(null)
   const [scheduleTarget, setScheduleTarget] = useState<AppIconVariant | null>(null)
   const [scheduleForm, setScheduleForm] = useState({ start: '', end: '' })
+  const [replacingKey, setReplacingKey] = useState<string | null>(null)
 
   const { data: variants, isLoading } = useQuery({
     queryKey: ['admin', 'app-icon-variants'],
@@ -88,6 +90,21 @@ export default function AppIconPage() {
     onSuccess: () => { invalidate(); setDeleteModal(null) },
     onError: (e: Error) => setError(e.message),
   })
+
+  const replaceArtMut = useMutation({
+    mutationFn: ({ key, file }: { key: string; file: File }) =>
+      deps.replaceArt.execute({ key, file, filename: file.name }),
+    onSuccess: () => { invalidate(); setReplacingKey(null) },
+    onError: (e: Error) => { setError(e.message); setReplacingKey(null) },
+  })
+
+  function onReplaceFileSelected(key: string, fileList: FileList | null) {
+    const file = fileList?.[0]
+    if (!file) return
+    setError('')
+    setReplacingKey(key)
+    replaceArtMut.mutate({ key, file })
+  }
 
   const bundled = (variants ?? []).filter((v) => v.bundled)
   const pending = (variants ?? []).filter((v) => !v.bundled)
@@ -145,6 +162,22 @@ export default function AppIconPage() {
                       Activar ahora
                     </Button>
                   )}
+
+                  <label className="text-[11px] text-mist-500 hover:text-mist-300 hover:underline flex items-center gap-1 cursor-pointer w-fit">
+                    <UploadCloud className="w-3 h-3" />
+                    {replacingKey === v.key && replaceArtMut.isPending ? 'Subiendo…' : 'Reemplazar arte'}
+                    <input
+                      type="file"
+                      accept="image/png"
+                      className="hidden"
+                      disabled={replaceArtMut.isPending}
+                      onChange={(e) => { onReplaceFileSelected(v.key, e.target.files); e.target.value = '' }}
+                    />
+                  </label>
+                  <p className="text-[10px] text-mist-600 -mt-1">
+                    Solo actualiza el arte en Supabase. Para que se vea en la app, corre después el
+                    workflow &quot;Empaquetar variante de ícono&quot; con key=&quot;{v.key}&quot; y mergea el PR.
+                  </p>
 
                   <div className="pt-2 border-t border-ink-800 space-y-1.5">
                     {v.autoStartAt && v.autoEndAt ? (
