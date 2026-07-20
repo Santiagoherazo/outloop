@@ -90,7 +90,7 @@ async function fetchVariant(key, supabaseUrl, serviceKey) {
   return rows[0]
 }
 
-async function markBundled(key, supabaseUrl, serviceKey) {
+export async function markBundled(key, supabaseUrl, serviceKey) {
   const res = await fetch(`${supabaseUrl}/rest/v1/app_icon_variants?key=eq.${encodeURIComponent(key)}`, {
     method: 'PATCH',
     headers: {
@@ -285,8 +285,13 @@ async function repackageDefault(variant, supabaseUrl, serviceKey) {
     console.log(`[package-app-icon] ✅ mipmap-${density}: ic_launcher_foreground.png, ic_launcher.png, ic_launcher_round.png actualizados`)
   }
 
-  await markBundled('default', supabaseUrl, serviceKey)
-  console.log('[package-app-icon] ✅ Listo. "default" quedó con el logo real (y cualquier variante sin foreground propio, como "evento", lo hereda).')
+  // OJO: a propósito NO se marca bundled acá — "default" ya está bundled
+  // desde siempre, así que no cambia nada; pero además, marcar cualquier
+  // cosa antes de que el PR se mergee es justo el bug que causó tanta
+  // confusión (ver nota grande al final de packageVariant). El estado
+  // real de Supabase queda igual hasta que mark-icon-bundled.mjs corra
+  // después del merge.
+  console.log('[package-app-icon] ✅ Listo. "default" quedó con el logo real (y cualquier variante sin foreground propio, como "evento", lo hereda). Falta mergear el PR para que se vea en un build.')
   return variant
 }
 
@@ -331,9 +336,25 @@ export async function packageVariant(key, { supabaseUrl, serviceKey }) {
   addAdaptiveIconXml(key, foregroundMipmapName)
   const aliasName = addActivityAlias(key)
   addBundledAliasEntry(key, aliasName)
-  await markBundled(key, supabaseUrl, serviceKey)
 
-  console.log(`[package-app-icon] ✅ Listo. "${key}" quedó empaquetado y marcado bundled=true.`)
+  // A propósito NO se llama a markBundled acá. Antes esto marcaba
+  // bundled=true apenas terminaba de generar los archivos — pero en ese
+  // momento el cambio todavía no existe en `main`: solo vive en el
+  // working directory de este runner, esperando a que el paso "Abrir
+  // Pull Request" (en package-app-icon.yml) logre pushear la rama y
+  // abrir el PR, y encima ese PR todavía necesita que alguien lo
+  // revise y mergee. Si algo falla en el medio (permisos del repo,
+  // el PR queda sin mergear, etc.) la fila en Supabase quedaba
+  // diciendo "empaquetada, se puede activar" siendo mentira — el
+  // panel admin mostraba la variante lista y la app fallaba en
+  // silencio con reason=not_bundled porque el APK real nunca la tuvo.
+  // Ahora bundled=true lo marca un workflow aparte
+  // (mark-icon-bundled.yml → scripts/mark-icon-bundled.mjs) que se
+  // dispara solo cuando el PR de la rama "app-icon/<key>" se mergea de
+  // verdad a main. Sigue sin ser 100% "ya está en un APK instalado"
+  // (todavía falta que ci.yml termine de compilar y publicar) pero es
+  // muchísimo más cerca de la realidad que marcarlo al toque.
+  console.log(`[package-app-icon] ✅ "${key}" generado y el PR está por abrirse. bundled=true se va a marcar solo cuando ese PR se mergee a main (ver mark-icon-bundled.yml).`)
   return variant
 }
 

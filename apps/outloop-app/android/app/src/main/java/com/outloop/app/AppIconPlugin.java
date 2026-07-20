@@ -43,7 +43,6 @@ public class AppIconPlugin extends Plugin {
     private static final Map<String, String> BUNDLED_ALIASES = new HashMap<>();
     static {
         BUNDLED_ALIASES.put("default", ".AppIconDefault");
-        BUNDLED_ALIASES.put("test2", ".AppIconTest2");
         BUNDLED_ALIASES.put("evento", ".AppIconEvento");
     }
 

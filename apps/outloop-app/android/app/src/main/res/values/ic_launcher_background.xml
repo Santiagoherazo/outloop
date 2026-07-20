@@ -5,5 +5,4 @@
          Cada nueva variante bundled agrega su propio color acá — el
          foreground (logo) se reutiliza tal cual. -->
     <color name="ic_launcher_background_evento">#FFD23F</color>
-    <color name="ic_launcher_background_test2">#b71515</color>
 </resources>

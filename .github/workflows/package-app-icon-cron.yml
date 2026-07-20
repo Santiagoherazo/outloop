@@ -63,7 +63,13 @@ jobs:
             nueva que un admin haya subido desde `/app-icon` desde la
             última corrida.
 
+            Estas variantes **todavía figuran `bundled = false`** en
+            Supabase — recién se marcan `true` (todas las que sigan
+            pendientes en ese momento) cuando este PR se mergea, vía el
+            workflow "Marcar ícono como empaquetado (post-merge)".
+
             Revisa los PNG generados y mergea cuando estés conforme. En
-            cuanto llegue a `main`, `ci.yml` compila el APK con las
-            variantes incluidas y lo publica solo.
+            cuanto llegue a `main`, ese merge dispara el marcado, y por
+            separado `ci.yml` compila el APK con las variantes incluidas
+            y lo publica solo.
           labels: app-icon

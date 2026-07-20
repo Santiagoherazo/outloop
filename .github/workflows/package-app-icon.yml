@@ -6,12 +6,17 @@ name: Empaquetar variante de ícono
 # ícono nuevo es una decisión puntual del admin, no algo que deba pasar
 # solo porque alguien tocó código.
 #
-# Qué automatiza: generar mipmaps + activity-alias + marcar bundled=true
-# (scripts/package-app-icon.mjs).
+# Qué automatiza: generar mipmaps + activity-alias (scripts/package-app-icon.mjs).
 # Qué NO automatiza a propósito: mergear directo a main. Abre un Pull
 # Request en vez de pushear — un cambio de ícono se autopublica a todos
 # los usuarios en el próximo build (ver ci.yml), así que igual merece un
 # vistazo humano de los PNG generados antes de aprobar el merge.
+#
+# bundled=true en Supabase NO se marca acá — se marca solo, aparte,
+# cuando el PR que este workflow abre se mergea de verdad (ver
+# mark-icon-bundled.yml). Antes se marcaba apenas terminaba este job,
+# lo cual mentía en /app-icon si el PR tardaba, se rechazaba, o ni
+# llegaba a abrirse.
 on:
   workflow_dispatch:
     inputs:
@@ -60,8 +65,13 @@ jobs:
             - Color `ic_launcher_background_${{ inputs.variant_key }}` en `values/ic_launcher_background.xml`
             - `<activity-alias>` nuevo en `AndroidManifest.xml` (queda `enabled="false"` — el admin lo activa desde el panel)
             - `AppIconPlugin.java` actualizado con la entrada nueva en `BUNDLED_ALIASES` (sin esto el ícono queda compilado pero nunca se aplica)
-            - La fila en Supabase ya quedó marcada `bundled = true`
+
+            La fila en Supabase **todavía sigue `bundled = false`** — recién se
+            marca `true` automáticamente cuando este PR se mergea (ver el
+            workflow "Marcar ícono como empaquetado (post-merge)"), así que
+            `/app-icon` no va a mostrarla como disponible hasta ese momento.
 
             Revisa que los PNG se vean bien y mergea. En cuanto llegue a `main`,
+            este mismo merge dispara ese segundo workflow, y por separado
             `ci.yml` compila el APK con esta variante incluida y lo publica solo.
           labels: app-icon
