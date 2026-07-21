@@ -31,7 +31,7 @@
 //   5. Agrega res/mipmap-anydpi-v26/ic_launcher_<key>.xml y _round.xml.
 //   6. Inserta el <activity-alias> nuevo en AndroidManifest.xml, con
 //      android:enabled="false" (el admin lo activa desde el panel; ver
-//      AppIconPlugin.java — nunca debe haber más de un alias enabled).
+//      AppIconManager.java — nunca debe haber más de un alias enabled).
 //   7. Marca bundled=true, status='bundled' en Supabase.
 //
 // Qué NO hace (a propósito):
@@ -50,7 +50,7 @@ import sharp from 'sharp'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const RES_DIR = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'res')
 const MANIFEST_PATH = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'AndroidManifest.xml')
-const PLUGIN_PATH = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'java', 'com', 'outloop', 'app', 'AppIconPlugin.java')
+const PLUGIN_PATH = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'java', 'com', 'outloop', 'app', 'AppIconManager.java')
 const COLORS_PATH = path.join(RES_DIR, 'values', 'ic_launcher_background.xml')
 
 // legacy = ícono plano pre-Android 8 (fallback). foreground = capa de
@@ -207,13 +207,17 @@ function addActivityAlias(key) {
   return aliasName
 }
 
-// AppIconPlugin.java tiene su propio mapa hardcodeado (BUNDLED_ALIASES) que
+// AppIconManager.java tiene su propio mapa hardcodeado (BUNDLED_ALIASES) que
 // traduce key de Supabase -> nombre del activity-alias nativo. Si esta
 // entrada no se agrega acá, el <activity-alias> queda compilado en el APK
-// pero el plugin nunca lo encuentra: `setIcon` devuelve
+// pero AppIconManager nunca lo encuentra: `setIcon` devuelve
 // { success: false, reason: "not_bundled" } y el ícono no cambia nunca,
 // sin ningún error visible (AppIconSync.tsx falla en silencio a propósito).
-// Esto fue justamente lo que se rompió antes de agregar esta función.
+// Esto fue justamente lo que se rompió antes de agregar esta función — y
+// se volvió a romper cuando BUNDLED_ALIASES se movió de AppIconPlugin.java
+// a AppIconManager.java sin actualizar este script (PLUGIN_PATH quedó
+// apuntando al archivo viejo). Si el día de mañana ese mapa se vuelve a
+// mover, hay que actualizar PLUGIN_PATH y el `marker` de acá también.
 function addBundledAliasEntry(key, aliasName) {
   const java = readFileSync(PLUGIN_PATH, 'utf8')
   const entry = `BUNDLED_ALIASES.put("${key}", "${aliasName}");`
@@ -225,11 +229,11 @@ function addBundledAliasEntry(key, aliasName) {
 
   const marker = 'BUNDLED_ALIASES.put("default", ".AppIconDefault");'
   if (!java.includes(marker)) {
-    fail(`no encontré el marcador esperado en AppIconPlugin.java — agrega a mano: ${entry}`)
+    fail(`no encontré el marcador esperado en AppIconManager.java — agrega a mano: ${entry}`)
   }
   const updated = java.replace(marker, `${marker}\n        ${entry}`)
   writeFileSync(PLUGIN_PATH, updated)
-  console.log(`[package-app-icon] ✅ AppIconPlugin.java: BUNDLED_ALIASES["${key}"] = "${aliasName}"`)
+  console.log(`[package-app-icon] ✅ AppIconManager.java: BUNDLED_ALIASES["${key}"] = "${aliasName}"`)
 }
 
 function toPascalCase(key) {
@@ -256,7 +260,7 @@ function toPascalCase(key) {
 // camino: sobreescribe en el lugar los archivos compartidos
 // (ic_launcher_foreground.png, ic_launcher.png, ic_launcher_round.png)
 // en vez de generar unos con sufijo. Nunca toca el manifest, los
-// colores ni AppIconPlugin.java porque no hace falta: esas referencias
+// colores ni AppIconManager.java porque no hace falta: esas referencias
 // ya apuntan a los nombres correctos desde el primer release.
 async function repackageDefault(variant, supabaseUrl, serviceKey) {
   if (!variant.foreground_url) {
