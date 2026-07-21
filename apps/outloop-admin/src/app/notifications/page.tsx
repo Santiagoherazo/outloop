@@ -15,7 +15,7 @@ function useDeps() {
   return {
     repo,
     listNotifications: new ListNotifications(repo),
-    sendNotification: new SendNotification(repo, supabase),
+    sendNotification: new SendNotification(repo),
     deleteNotification: new DeleteNotification(repo),
   }
 }
