@@ -7,7 +7,7 @@ import { Countdown } from '@/components/ui/Countdown'
 import { LiveBadge } from '@/components/ui/LiveBadge'
 import { Avatar } from '@/components/ui/Avatar'
 import { cn } from '@/lib/utils'
-import { Users, MapPin } from 'lucide-react'
+import { Users, MapPin, Star } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 interface PinCardProps {
@@ -22,6 +22,7 @@ export function PinCard({ pin, compact = false, className }: PinCardProps) {
   const isFull = spotsLeft <= 0
   const { getMeta } = useCategories('pin')
   const meta = getMeta(pin.category)
+  const isFeatured = !!pin.featured_until && new Date(pin.featured_until) > new Date()
 
   return (
     <button
@@ -30,6 +31,7 @@ export function PinCard({ pin, compact = false, className }: PinCardProps) {
       className={cn(
         'hero-surface relative w-full text-left overflow-hidden rounded-3xl border border-ink-700/60',
         'hover:border-mist-500/60 transition-all active:scale-[0.98]',
+        isFeatured && 'border-amber-400/50',
         compact ? 'h-40' : 'h-52',
         isFull && 'opacity-60',
         className
@@ -45,7 +47,14 @@ export function PinCard({ pin, compact = false, className }: PinCardProps) {
 
       {/* Top row — categoría + countdown/en vivo */}
       <div className="absolute top-0 left-0 right-0 flex items-start justify-between p-3.5">
-        <CategoryBadge category={pin.category} size="sm" />
+        <div className="flex items-center gap-1.5">
+          <CategoryBadge category={pin.category} size="sm" />
+          {isFeatured && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 text-amber-300 text-[11px] font-medium px-2 py-0.5">
+              <Star className="w-3 h-3 fill-current" /> Destacado
+            </span>
+          )}
+        </div>
         <div className="flex flex-col items-end gap-1.5">
           <Countdown expiresAt={pin.expires_at} />
           {!compact && (

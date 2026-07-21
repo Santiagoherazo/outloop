@@ -3,7 +3,11 @@
 import { useRef, useState } from 'react'
 import { Pin } from '@/types'
 import { PinCard } from '@/components/pin/PinCard'
-import { useMapStore } from '@/lib/stores'
+import { SponsoredCard } from '@/components/pin/SponsoredCard'
+import { useMapStore, useCityStore } from '@/lib/stores'
+import { useCurrentUser } from '@/lib/hooks/useAuth'
+import { useModules } from '@/lib/hooks/useModules'
+import { useAdCampaigns, interleaveSponsored } from '@/lib/hooks/useAdCampaigns'
 import { cn } from '@/lib/utils'
 import { ChevronUp, X } from 'lucide-react'
 
@@ -16,6 +20,20 @@ export function BottomSheet({ pins, loading }: BottomSheetProps) {
   const { selectedPinId, setSelectedPinId } = useMapStore()
   const [expanded, setExpanded] = useState(false)
   const selectedPin = pins.find(p => p.id === selectedPinId)
+
+  // Publicidad — exclusiva de aliados verificados, con rotación
+  // limitada y SIEMPRE oculta para usuarios VIP (profile.pro_until
+  // activo). Ver supabase/migrations/2026-advertising-and-vip.sql.
+  const { profile } = useCurrentUser()
+  const activeCityKey = useCityStore((s) => s.activeCityKey)
+  const { isEnabled, getModule } = useModules()
+  const { data: campaigns = [] } = useAdCampaigns(activeCityKey ?? undefined)
+
+  const isVip = !!profile?.pro_until && new Date(profile.pro_until) > new Date()
+  const adModuleOn = isEnabled('advertising')
+  const rotationEvery = (getModule('advertising')?.config?.rotation_every as number | undefined) ?? 4
+
+  const feedItems = interleaveSponsored(pins, campaigns, rotationEvery, isVip || !adModuleOn)
 
   return (
     <div className={cn(
@@ -68,9 +86,11 @@ export function BottomSheet({ pins, loading }: BottomSheetProps) {
               <p className="text-xs text-mist-500 mt-1">¡Crea el primero tocando el mapa!</p>
             </div>
           )}
-          {!loading && pins.map(pin => (
-            <PinCard key={pin.id} pin={pin} />
-          ))}
+          {!loading && feedItems.map(item =>
+            item.kind === 'pin'
+              ? <PinCard key={item.data.id} pin={item.data} />
+              : <SponsoredCard key={`ad-${item.data.id}`} campaign={item.data} />
+          )}
         </div>
       )}
     </div>

@@ -1656,8 +1656,330 @@ create policy "Admins can delete app icon art"
 -- reemplázala subiendo arte real desde /app-icon cuando quieras.
 insert into public.app_icon_variants (key, name, description, background_color, bundled, status, active, sort_order)
 values
-  ('default', 'Outloop clásico', 'Ícono de marca por defecto', '#FFFFFF', true, 'bundled', true, 0),
-  ('evento',  'Edición evento (demo)', 'Mismo logo con fondo de acento — ejemplo de variante ya empaquetada', '#FFD23F', true, 'bundled', false, 1)
+  ('default', 'Outloop clásico', 'Ícono de marca por defecto', '#070C12', true, 'bundled', true, 0),
+  ('evento',  'Edición evento (demo)', 'Mismo logo con fondo de acento — ejemplo de variante ya empaquetada', '#6D28D9', true, 'bundled', false, 1)
 on conflict (key) do nothing;
 
--- ✅ Setup v3 completo (categorías dinámicas + comunidades + ícono dinámico). Verifica con diagnostico.sql
+-- Corrige el color en bases ya existentes (el insert de arriba no
+-- pisa filas que ya existían con el color viejo por el 'do nothing').
+-- El anillo del logo es amarillo — el fondo de 'evento' NO puede ser
+-- amarillo o el ícono queda invisible.
+update public.app_icon_variants set background_color = '#070C12' where key = 'default' and background_color <> '#070C12';
+update public.app_icon_variants set background_color = '#6D28D9' where key = 'evento'  and background_color = '#FFD23F';
+
+-- ─── Notificaciones ─────────────────────────────────────────────────
+-- `notifications`: una fila por notificación creada desde el admin.
+-- `target_type='all'` va a todo el mundo; `target_type='user'` solo a
+-- `target_user_id`. El estado de lectura NO vive acá (no se puede,
+-- para un broadcast implicaría escribir una fila por usuario al
+-- crearla) — vive en `notification_reads`, una fila por usuario que
+-- efectivamente la marcó leída. "No leída" = no existe fila en
+-- `notification_reads` para (notification_id, mi user_id).
+create table if not exists public.notifications (
+  id             uuid primary key default gen_random_uuid(),
+  title          text not null check (char_length(title) between 1 and 120),
+  body           text not null check (char_length(body) between 1 and 500),
+  data           jsonb,
+  image_url      text,
+  target_type    text not null check (target_type in ('all', 'user')),
+  target_user_id uuid references auth.users(id) on delete cascade,
+  created_by     uuid references auth.users(id) on delete set null,
+  created_at     timestamptz not null default now(),
+  constraint notifications_target_user_required
+    check ((target_type = 'user' and target_user_id is not null) or (target_type = 'all' and target_user_id is null))
+);
+
+create index if not exists notifications_target_user on public.notifications (target_user_id) where (target_type = 'user');
+create index if not exists notifications_created_at on public.notifications (created_at desc);
+
+create table if not exists public.notification_reads (
+  notification_id uuid not null references public.notifications(id) on delete cascade,
+  user_id         uuid not null references auth.users(id) on delete cascade,
+  read_at         timestamptz not null default now(),
+  primary key (notification_id, user_id)
+);
+
+-- Nota: no hay tabla `push_tokens` acá a propósito — el proyecto no
+-- usa Firebase, así que no hay push nativo real posible en Android sin
+-- FCM. Las notificaciones son puramente in-app (Realtime).
+
+alter table public.notifications enable row level security;
+alter table public.notification_reads enable row level security;
+
+-- Un usuario ve las notificaciones globales + las que le llegaron a él directamente.
+create policy "Users can read their own notifications"
+  on public.notifications for select
+  using (target_type = 'all' or target_user_id = auth.uid());
+create policy "Admins can insert notifications"
+  on public.notifications for insert with check (public.is_admin(auth.uid()));
+create policy "Admins can delete notifications"
+  on public.notifications for delete using (public.is_admin(auth.uid()));
+
+-- El estado de lectura es propio de cada usuario: solo lee/escribe el suyo.
+create policy "Users manage their own read state"
+  on public.notification_reads for select using (user_id = auth.uid());
+create policy "Users can mark their own notifications read"
+  on public.notification_reads for insert with check (user_id = auth.uid());
+create policy "Users can unmark their own read state"
+  on public.notification_reads for delete using (user_id = auth.uid());
+
+do $$ begin
+  alter publication supabase_realtime add table public.notifications;
+exception when others then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.notification_reads;
+exception when others then null; end $$;
+
+insert into public.modules (key, name, description, enabled, user_configurable)
+values ('notifications', 'Notificaciones', 'Notificaciones push e in-app enviadas desde el panel admin, manuales o dirigidas a un usuario', true, true)
+on conflict (key) do nothing;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('notification-images', 'notification-images', true, 5242880, array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "Notification images are publicly readable"
+  on storage.objects for select using (bucket_id = 'notification-images');
+create policy "Admins can upload notification images"
+  on storage.objects for insert
+  with check (bucket_id = 'notification-images' and public.is_admin(auth.uid()));
+create policy "Admins can delete notification images"
+  on storage.objects for delete
+  using (bucket_id = 'notification-images' and public.is_admin(auth.uid()));
+
+-- ══════════════════════════════════════════════════════════════════
+-- PUBLICIDAD (aliados verificados) + PLAN VIP
+-- ══════════════════════════════════════════════════════════════════
+-- Ver MODELO_DE_NEGOCIO.md. Dos negocios que comparten el mismo
+-- inventario (el espacio publicitario dentro del feed):
+--
+--   · OFERTA  → tarjetas patrocinadas en el feed de pins, con
+--     etiqueta "Patrocinado" visible y rotación limitada (nunca
+--     reemplazan contenido orgánico, nunca dentro de chat/DMs).
+--   · DEMANDA → EXCLUSIVA para aliados/puntos seguros ya verificados
+--     en `venues`. A propósito NO se abre a marcas externas sin
+--     relación previa con Outloop.
+--
+-- De regalo, esto resuelve el hueco que tenía el plan VIP: el tier
+-- 'pro' existía en el trigger `sync_subscription_effect` pero ningún
+-- plan lo usaba. Este bloque siembra el primer plan real con
+-- `tier = 'pro'`.
+create table if not exists public.ad_campaigns (
+  id               uuid primary key default uuid_generate_v4(),
+  venue_id         uuid references public.venues(id) on delete cascade not null,
+  subscription_id  uuid references public.subscriptions(id) on delete set null,
+  headline         text not null check (char_length(headline) between 1 and 80),
+  subheadline      text check (subheadline is null or char_length(subheadline) <= 140),
+  image_url        text,
+  city             text not null,
+  link_type        text not null default 'venue' check (link_type in ('venue', 'pin', 'experience')),
+  link_pin_id        uuid references public.pins(id) on delete set null,
+  link_experience_id uuid references public.experiences(id) on delete set null,
+  starts_at        timestamptz not null default now(),
+  ends_at          timestamptz not null,
+  active           boolean not null default true,
+  impressions      integer not null default 0,
+  created_by       uuid references auth.users(id) on delete set null,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz,
+  constraint ad_campaigns_window check (ends_at > starts_at),
+  constraint ad_campaigns_link_matches_type check (
+    (link_type = 'venue'      and link_pin_id is null     and link_experience_id is null) or
+    (link_type = 'pin'        and link_pin_id is not null and link_experience_id is null) or
+    (link_type = 'experience' and link_pin_id is null     and link_experience_id is not null)
+  )
+);
+
+create index if not exists ad_campaigns_active_window
+  on public.ad_campaigns (city, active, starts_at, ends_at);
+create index if not exists ad_campaigns_venue on public.ad_campaigns (venue_id);
+
+alter table public.ad_campaigns enable row level security;
+
+create policy "Anyone can read active campaigns in window"
+  on public.ad_campaigns for select
+  using (
+    (active = true and now() between starts_at and ends_at)
+    or public.is_admin(auth.uid())
+  );
+create policy "Admins can insert campaigns"
+  on public.ad_campaigns for insert with check (public.is_admin(auth.uid()));
+create policy "Admins can update campaigns"
+  on public.ad_campaigns for update using (public.is_admin(auth.uid()));
+create policy "Admins can delete campaigns"
+  on public.ad_campaigns for delete using (public.is_admin(auth.uid()));
+
+insert into public.modules (key, name, description, enabled, user_configurable, config)
+values (
+  'advertising',
+  'Publicidad',
+  'Tarjetas patrocinadas de aliados ya verificados en el feed de pins, con etiqueta visible y rotación limitada. Nunca marcas externas sin relación con Outloop — ver MODELO_DE_NEGOCIO.md.',
+  true,
+  false,
+  '{"rotation_every": 4}'::jsonb
+)
+on conflict (key) do nothing;
+
+insert into public.plans (key, audience, name, description, price_cents, currency, billing_period, tier, features, commission_pct, active, sort_order) values
+  ('venue_feed_patrocinado', 'venue', 'Aliado — feed patrocinado',
+    'El venue paga por aparecer como tarjeta patrocinada en el feed de pins, con etiqueta visible y rotación limitada. No reemplaza contenido orgánico ni aparece dentro de chat/DMs. Exclusivo para aliados ya verificados en Outloop.',
+    59900, 'COP', 'monthly', null,
+    '["Tarjeta patrocinada en el feed con rotación limitada","Etiqueta \"Patrocinado\" siempre visible","Enlaza a un pin o Experience real del venue","Exclusivo para aliados ya verificados"]'::jsonb,
+    null, true, 7),
+  ('user_vip_monthly', 'user', 'VIP',
+    'Agrupa en un solo plan los beneficios pagos de usuario que hoy se venden sueltos (icebreaker sin cooldown, pines destacados, prioridad de cupos), con descuento frente a comprarlos por separado, más feed sin publicidad y dos beneficios nuevos.',
+    19900, 'COP', 'monthly', 'pro',
+    '["Icebreaker IA sin cooldown","Pines destacados ilimitados","Prioridad de cupos en Interacciones","Filtros de búsqueda avanzados","Acceso anticipado a Experiences (24h)","Feed sin tarjetas patrocinadas","Insignia VIP en el perfil","Stats de tus planes"]'::jsonb,
+    null, true, 8)
+on conflict (key) do nothing;
+
+-- ══════════════════════════════════════════════════════════════════
+-- CONECTAR BENEFICIOS VIP — pin destacado + icebreaker sin cooldown
+-- ══════════════════════════════════════════════════════════════════
+-- "Destacar" es una acción sobre un PIN específico — `subscriptions`
+-- es account-level, así que la propiedad vive directo en
+-- `pins.featured_until` en vez de forzar esa relación ahí.
+alter table public.pins add column if not exists featured_until timestamptz;
+
+create index if not exists pins_featured_order
+  on public.pins (featured_until desc nulls last, created_at desc)
+  where status = 'active';
+
+create or replace function public.enforce_pin_feature_requires_vip()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.featured_until is distinct from old.featured_until then
+    if auth.uid() is distinct from old.creator_id then
+      raise exception 'Solo el creador del pin puede destacarlo';
+    end if;
+
+    if new.featured_until is not null then
+      if not exists (
+        select 1 from public.profiles
+        where id = auth.uid() and pro_until > now()
+      ) then
+        raise exception 'Destacar un pin requiere VIP activo';
+      end if;
+
+      if new.featured_until > new.expires_at then
+        new.featured_until := new.expires_at;
+      end if;
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_pin_feature_requires_vip_trigger on public.pins;
+create trigger enforce_pin_feature_requires_vip_trigger
+  before update of featured_until on public.pins
+  for each row execute procedure public.enforce_pin_feature_requires_vip();
+
+-- Icebreaker sin cooldown para VIP: no necesita esquema nuevo — el
+-- bypass se valida en apps/outloop-app/src/app/api/icebreaker/route.ts
+-- consultando profiles.pro_until directamente.
+
+-- ══════════════════════════════════════════════════════════════════
+-- CONSENTIMIENTO DE RESPONSABILIDAD
+-- ══════════════════════════════════════════════════════════════════
+-- Sostiene "cada plan es bajo tu responsabilidad" (MODELO_DE_NEGOCIO.md).
+-- Registro explícito, versionado (guarda qué versión del texto legal
+-- se aceptó) y forzado por trigger — no un checkbox que el cliente
+-- pueda saltarse editando el request.
+--
+-- ⚠️  El texto legal real (LIABILITY_VERSION en
+-- apps/outloop-app/src/lib/legal.ts) es un placeholder. Debe
+-- reemplazarse por un abogado local ANTES de lanzar cualquier capa paga.
+create table if not exists public.plan_liability_acceptances (
+  id             uuid primary key default uuid_generate_v4(),
+  user_id        uuid references public.profiles(id) on delete cascade not null,
+  pin_id         uuid references public.pins(id) on delete cascade not null,
+  action         text not null check (action in ('create_pin', 'join_pin')),
+  legal_version  text not null,
+  accepted_at    timestamptz not null default now(),
+  unique (user_id, pin_id, action)
+);
+
+create index if not exists plan_liability_acceptances_pin on public.plan_liability_acceptances (pin_id);
+create index if not exists plan_liability_acceptances_user on public.plan_liability_acceptances (user_id);
+
+alter table public.plan_liability_acceptances enable row level security;
+
+create policy "Users can record their own acceptance"
+  on public.plan_liability_acceptances for insert
+  with check (user_id = auth.uid());
+create policy "Users can read their own acceptances"
+  on public.plan_liability_acceptances for select
+  using (user_id = auth.uid() or public.is_admin(auth.uid()));
+
+create or replace function public.enforce_liability_consent_on_pin_create()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (
+    select 1 from public.plan_liability_acceptances
+    where user_id = new.creator_id
+      and pin_id = new.id
+      and action = 'create_pin'
+  ) then
+    raise exception 'Falta el consentimiento de responsabilidad para crear este outloop';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_liability_consent_on_pin_create_trigger on public.pins;
+create trigger enforce_liability_consent_on_pin_create_trigger
+  before insert on public.pins
+  for each row execute procedure public.enforce_liability_consent_on_pin_create();
+
+create or replace function public.enforce_liability_consent_on_pin_join()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_creator_id uuid;
+begin
+  select creator_id into v_creator_id from public.pins where id = new.pin_id;
+
+  if new.user_id = v_creator_id then
+    if not exists (
+      select 1 from public.plan_liability_acceptances
+      where user_id = new.user_id and pin_id = new.pin_id and action = 'create_pin'
+    ) then
+      raise exception 'Falta el consentimiento de responsabilidad del creador para este outloop';
+    end if;
+  else
+    if not exists (
+      select 1 from public.plan_liability_acceptances
+      where user_id = new.user_id and pin_id = new.pin_id and action = 'join_pin'
+    ) then
+      raise exception 'Falta el consentimiento de responsabilidad para unirte a este outloop';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_liability_consent_on_pin_join_trigger on public.pin_members;
+create trigger enforce_liability_consent_on_pin_join_trigger
+  before insert on public.pin_members
+  for each row execute procedure public.enforce_liability_consent_on_pin_join();
+
+-- ✅ Setup v5 completo (categorías dinámicas + comunidades + ícono dinámico
+--    + notificaciones + publicidad/VIP + consentimiento de responsabilidad).
+--    Verifica con diagnostico.sql

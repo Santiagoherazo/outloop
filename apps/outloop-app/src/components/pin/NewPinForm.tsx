@@ -8,6 +8,7 @@ import { DURATION_OPTIONS } from '@/types'
 import { useCategories } from '@/lib/hooks/useCategories'
 import { Button } from '@/components/ui/Button'
 import { useCreatePin } from '@/lib/hooks/usePins'
+import { LiabilityConsent } from '@/components/pin/LiabilityConsent'
 import { useMapStore, useCityStore } from '@/lib/stores'
 import { MEDELLIN_CENTER } from '@/lib/utils'
 import { cn } from '@/lib/utils'
@@ -36,6 +37,7 @@ export function NewPinForm({ onClose }: NewPinFormProps) {
   const createPin = useCreatePin()
   const router = useRouter()
   const [submitError, setSubmitError] = useState('')
+  const [consented, setConsented] = useState(false)
   const { categories } = useCategories('pin')
 
   const coords = newPinCoords ?? userLocation ?? MEDELLIN_CENTER
@@ -53,12 +55,17 @@ export function NewPinForm({ onClose }: NewPinFormProps) {
 
   const onSubmit = async (data: FormData) => {
     setSubmitError('')
+    if (!consented) {
+      setSubmitError('Debes aceptar que el plan es bajo tu responsabilidad')
+      return
+    }
     try {
       const pin = await createPin.mutateAsync({
         ...data,
         lat: coords[1],
         lng: coords[0],
         city: activeCityKey,
+        consented,
       })
       onClose()
       router.push(`/pin/${pin.id}`)
@@ -197,7 +204,9 @@ export function NewPinForm({ onClose }: NewPinFormProps) {
             </div>
           )}
 
-          <Button type="submit" size="lg" variant="accent" loading={createPin.isPending} className="w-full">
+          <LiabilityConsent checked={consented} onChange={setConsented} />
+
+          <Button type="submit" size="lg" variant="accent" loading={createPin.isPending} disabled={!consented} className="w-full">
             {createPin.isPending ? 'Creando outloop...' : '📍 Publicar outloop'}
           </Button>
         </form>

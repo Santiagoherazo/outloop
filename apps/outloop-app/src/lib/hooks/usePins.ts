@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import { Pin, PinCategory, PinDuration } from '@/types'
 import { getExpiryDate } from '@/lib/utils'
+import { LIABILITY_VERSION } from '@/lib/legal'
 
 export function usePins(category?: PinCategory | null, city?: string) {
   return useQuery({
@@ -16,6 +17,7 @@ export function usePins(category?: PinCategory | null, city?: string) {
           id, title, description, category,
           lat, lng, city, venue_name, max_members,
           expires_at, status, meeting_point, created_at, creator_id,
+          featured_until,
           creator:profiles!pins_creator_id_fkey(
             id, display_name, avatar_url, is_local, home_country
           ),
@@ -23,6 +25,7 @@ export function usePins(category?: PinCategory | null, city?: string) {
         `)
         .eq('status', 'active')
         .gt('expires_at', new Date().toISOString())
+        .order('featured_until', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false })
         .limit(50)
 
@@ -82,6 +85,10 @@ interface CreatePinInput {
   max_members: number
   duration: PinDuration
   meeting_point?: string
+  /** Debe venir en true — la mutación rechaza el intento si no. El
+   * checkbox real vive en <LiabilityConsent /> dentro de NewPinForm;
+   * esto es la segunda barrera, no la única. */
+  consented: boolean
 }
 
 async function ensureProfile(
@@ -120,6 +127,10 @@ export function useCreatePin() {
       const { data: { user }, error: authErr } = await supabase.auth.getUser()
       if (authErr || !user) throw new Error('Debes iniciar sesión para crear un outloop')
 
+      if (!input.consented) {
+        throw new Error('Debes aceptar que el plan es bajo tu responsabilidad')
+      }
+
       await ensureProfile(supabase, user.id, user.user_metadata)
 
       const expiresAt = getExpiryDate(input.duration).toISOString()
@@ -142,9 +153,25 @@ export function useCreatePin() {
         throw new Error('El punto de encuentro no puede superar los 200 caracteres')
       }
 
+      // El id se genera en el cliente para poder registrar el
+      // consentimiento de responsabilidad ANTES del insert del pin —
+      // el trigger `enforce_liability_consent_on_pin_create` (ver
+      // 2026-liability-consent.sql) rechaza el insert si no existe
+      // esta fila primero.
+      const pinId = crypto.randomUUID()
+
+      const { error: consentErr } = await supabase.from('plan_liability_acceptances').insert({
+        user_id: user.id,
+        pin_id: pinId,
+        action: 'create_pin',
+        legal_version: LIABILITY_VERSION,
+      })
+      if (consentErr) throw new Error('No se pudo registrar el consentimiento de responsabilidad')
+
       const { data, error } = await supabase
         .from('pins')
         .insert({
+          id: pinId,
           creator_id: user.id,
           title,
           description,
@@ -192,10 +219,14 @@ export function useCreatePin() {
 export function useJoinPin() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (pinId: string) => {
+    mutationFn: async ({ pinId, consented }: { pinId: string; consented: boolean }) => {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not authenticated')
+
+      if (!consented) {
+        throw new Error('Debes aceptar que el plan es bajo tu responsabilidad')
+      }
 
       await ensureProfile(supabase, user.id, user.user_metadata)
 
@@ -206,6 +237,20 @@ export function useJoinPin() {
         .single()
 
       if (!pin || pin.status !== 'active') throw new Error('El outloop ya no está disponible')
+
+      // Igual que en useCreatePin: el registro de consentimiento va
+      // ANTES del insert de membresía — el trigger
+      // `enforce_liability_consent_on_pin_join` rechaza el insert si
+      // no existe (ver 2026-liability-consent.sql).
+      const { error: consentErr } = await supabase.from('plan_liability_acceptances').insert({
+        user_id: user.id,
+        pin_id: pinId,
+        action: 'join_pin',
+        legal_version: LIABILITY_VERSION,
+      })
+      if (consentErr && consentErr.code !== '23505') {
+        throw new Error('No se pudo registrar el consentimiento de responsabilidad')
+      }
 
       const { error } = await supabase.from('pin_members').insert({
         pin_id: pinId,
@@ -295,6 +340,42 @@ export function useInviteToPin() {
         if (error.code === '23505') throw new Error('Ya invitaste a esta persona')
         throw new Error(error.message)
       }
+    },
+  })
+}
+
+/**
+ * Destaca un pin — gratis solo para creadores con VIP activo. El
+ * chequeo real vive en el trigger `enforce_pin_feature_requires_vip`
+ * (supabase/migrations/2026-vip-perks.sql); acá solo se manda la
+ * intención, el servidor es quien decide si se permite.
+ *
+ * La compra suelta de `pin_destacado` para usuarios sin VIP no está
+ * conectada todavía — depende de la integración de pasarela de pago
+ * (ver MODELO_DE_NEGOCIO.md).
+ */
+export function useFeaturePin() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (pinId: string) => {
+      const supabase = createClient()
+      const { data: pin, error: fetchErr } = await supabase
+        .from('pins')
+        .select('expires_at')
+        .eq('id', pinId)
+        .single()
+      if (fetchErr || !pin) throw new Error('Outloop no encontrado')
+
+      const { error } = await supabase
+        .from('pins')
+        .update({ featured_until: pin.expires_at })
+        .eq('id', pinId)
+
+      if (error) throw new Error(error.message)
+    },
+    onSuccess: (_, pinId) => {
+      qc.invalidateQueries({ queryKey: ['pin', pinId] })
+      qc.invalidateQueries({ queryKey: ['pins'] })
     },
   })
 }

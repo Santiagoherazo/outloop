@@ -98,6 +98,20 @@ jobs:
           chmod +x android/gradlew
           npx cap sync android
 
+      - name: Config nativa de Supabase (para AppIconWorker en background)
+        working-directory: apps/outloop-app/android/app/src/main/res/values
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          cat > supabase_config.xml << XMLEOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="supabase_url" translatable="false">${SUPABASE_URL}</string>
+              <string name="supabase_anon_key" translatable="false">${SUPABASE_ANON_KEY}</string>
+          </resources>
+          XMLEOF
+
       - name: Cache Gradle
         uses: actions/cache@v4
         with:

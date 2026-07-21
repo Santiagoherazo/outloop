@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- OUTLOOP — Diagnóstico completo v3
+-- OUTLOOP — Diagnóstico completo v5
 -- Ejecutar en Supabase SQL Editor para verificar el setup.
 -- Es 100% de solo lectura, salvo la sección 15, que corre dentro de
 -- una transacción que se revierte sola (BEGIN … ROLLBACK) — no deja
@@ -23,10 +23,11 @@ where table_schema = 'public'
     'modules','user_module_settings','support_tickets',
     'plans','subscriptions','app_releases','experiences','experience_bookings','cities',
     'legal_policies','site_settings','user_status_history','experience_groups','group_memberships',
-    'categories','communities','community_members','app_icon_variants'
+    'categories','communities','community_members','app_icon_variants',
+    'notifications','notification_reads','ad_campaigns','plan_liability_acceptances'
   )
 order by table_name;
--- ✅ Esperado: 32 filas
+-- ✅ Esperado: 36 filas
 
 -- ─── 2. Columnas clave de profiles ────────────────────────────────
 select column_name, data_type, column_default
@@ -55,10 +56,11 @@ where schemaname = 'public'
     'modules','user_module_settings','support_tickets',
     'plans','subscriptions','app_releases','experiences','experience_bookings','cities',
     'legal_policies','site_settings','user_status_history','experience_groups','group_memberships',
-    'categories','communities','community_members','app_icon_variants'
+    'categories','communities','community_members','app_icon_variants',
+    'notifications','notification_reads','ad_campaigns','plan_liability_acceptances'
   )
 order by tablename;
--- ✅ Esperado: 32 filas, todas con rls_enabled = true
+-- ✅ Esperado: 36 filas, todas con rls_enabled = true
 
 -- ─── 5. Políticas RLS por tabla (esperado: 98 en total) ───────────
 select tablename, count(*) as politicas
@@ -74,8 +76,10 @@ order by tablename;
 --    plans=4, subscriptions=4, app_releases=4, experiences=4, experience_bookings=3,
 --    cities=4, legal_policies=3, site_settings=3, user_status_history=2,
 --    experience_groups=4, group_memberships=3,
---    categories=3, communities=4, community_members=3, app_icon_variants=4
---    →  suman 98
+--    categories=3, communities=4, community_members=3, app_icon_variants=4,
+--    notifications=3, notification_reads=3, ad_campaigns=4,
+--    plan_liability_acceptances=2
+--    →  suman 110
 
 -- ─── 6. Funciones del dominio (esperado: 9) ───────────────────────
 select routine_name, security_type
@@ -237,13 +241,13 @@ rollback;
 -- ✅ Esperado: NOTICE en verde con el mensaje "Trigger de protección funcionando correctamente"
 --    (el ROLLBACK garantiza que este perfil de prueba queda exactamente igual que antes)
 
--- ─── 17. Sistema de módulos: seed presente (esperado: 12) ───────────
+-- ─── 17. Sistema de módulos: seed presente (esperado: 14) ───────────
 select key, name, enabled, user_configurable
 from public.modules
 order by enabled desc, key;
--- ✅ Esperado: 12 filas. enabled=true: map, friends, stories,
---    location_share, icebreaker_ai, support, communities, app_icon. enabled=false: live, rooms,
---    feed, gamification (listos para activar cuando estén construidos).
+-- ✅ Esperado: 14 filas. enabled=true: map, friends, stories,
+--    location_share, icebreaker_ai, support, communities, app_icon, notifications,
+--    advertising. enabled=false: live, rooms, feed, gamification (listos para activar cuando estén construidos).
 
 -- ─── 18. Sistema de módulos: prueba funcional en vivo ──────────────
 -- Igual que el bloque 16, corre en una transacción que se revierte

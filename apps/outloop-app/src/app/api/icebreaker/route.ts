@@ -28,21 +28,35 @@ export async function POST(req: NextRequest) {
 
     if (!membership) return NextResponse.json({ error: 'No eres miembro' }, { status: 403 })
 
-    const lastGen = cooldownMap.get(pinId)
-    if (lastGen && Date.now() - lastGen < COOLDOWN_MS) {
-      const mins = Math.ceil((COOLDOWN_MS - (Date.now() - lastGen)) / 60000)
-      return NextResponse.json({ error: `Espera ${mins} min para generar otro` }, { status: 429 })
-    }
-
-    const { data: cached } = await supabase
-      .from('icebreakers')
-      .select('content, generated_at')
-      .eq('pin_id', pinId)
+    // VIP (plan `user_vip_monthly`, ver 2026-advertising-and-vip.sql)
+    // omite el cooldown por completo — puede forzar un icebreaker
+    // nuevo para todo el grupo aunque otro miembro lo haya generado
+    // hace poco. El cooldown sigue aplicando para el resto.
+    const { data: requesterProfile } = await supabase
+      .from('profiles')
+      .select('pro_until')
+      .eq('id', user.id)
       .single()
 
-    if (cached) {
-      const age = Date.now() - new Date(cached.generated_at).getTime()
-      if (age < COOLDOWN_MS) return NextResponse.json({ content: cached.content, cached: true })
+    const isVip = !!requesterProfile?.pro_until && new Date(requesterProfile.pro_until) > new Date()
+
+    if (!isVip) {
+      const lastGen = cooldownMap.get(pinId)
+      if (lastGen && Date.now() - lastGen < COOLDOWN_MS) {
+        const mins = Math.ceil((COOLDOWN_MS - (Date.now() - lastGen)) / 60000)
+        return NextResponse.json({ error: `Espera ${mins} min para generar otro` }, { status: 429 })
+      }
+
+      const { data: cached } = await supabase
+        .from('icebreakers')
+        .select('content, generated_at')
+        .eq('pin_id', pinId)
+        .single()
+
+      if (cached) {
+        const age = Date.now() - new Date(cached.generated_at).getTime()
+        if (age < COOLDOWN_MS) return NextResponse.json({ content: cached.content, cached: true })
+      }
     }
 
     const { data: pin } = await supabase

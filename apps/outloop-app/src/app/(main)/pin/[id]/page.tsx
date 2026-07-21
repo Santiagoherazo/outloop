@@ -1,7 +1,7 @@
 'use client'
 
 import { use, useState } from 'react'
-import { usePin, useJoinPin, useLeavePin, useIsMember } from '@/lib/hooks/usePins'
+import { usePin, useJoinPin, useLeavePin, useIsMember, useFeaturePin } from '@/lib/hooks/usePins'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import { GroupChat } from '@/components/chat/GroupChat'
 import { Avatar } from '@/components/ui/Avatar'
@@ -10,7 +10,8 @@ import { Countdown } from '@/components/ui/Countdown'
 import { LiveBadge } from '@/components/ui/LiveBadge'
 import { Button } from '@/components/ui/Button'
 import { InviteFriendsModal } from '@/components/friends/InviteFriendsModal'
-import { ArrowLeft, MapPin, Users, Sparkles, UserPlus } from 'lucide-react'
+import { LiabilityConsent } from '@/components/pin/LiabilityConsent'
+import { ArrowLeft, MapPin, Users, Sparkles, UserPlus, Star } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useCategories } from '@/lib/hooks/useCategories'
 import { cn } from '@/lib/utils'
@@ -22,23 +23,30 @@ type Tab = 'members' | 'chat'
 export default function PinPage({ params }: PageProps) {
   const { id } = use(params)
   const router = useRouter()
-  const { userId } = useCurrentUser()
+  const { userId, profile } = useCurrentUser()
   const [generatingIce, setGeneratingIce] = useState(false)
   const [iceError, setIceError] = useState('')
   const [joinError, setJoinError] = useState('')
+  const [featureError, setFeatureError] = useState('')
   const [showInvite, setShowInvite] = useState(false)
+  const [joinConsented, setJoinConsented] = useState(false)
   const [tab, setTab] = useState<Tab>('members')
 
   const { data: pin, isLoading } = usePin(id)
   const joinPin = useJoinPin()
   const leavePin = useLeavePin()
+  const featurePin = useFeaturePin()
   const { data: isMember } = useIsMember(id, userId ?? undefined)
   const { getMeta } = useCategories('pin')
 
   const handleJoin = async () => {
     setJoinError('')
+    if (!joinConsented) {
+      setJoinError('Marca que aceptas que el plan es bajo tu responsabilidad')
+      return
+    }
     try {
-      await joinPin.mutateAsync(id)
+      await joinPin.mutateAsync({ pinId: id, consented: joinConsented })
       setTab('chat')
     } catch (e: any) {
       setJoinError(e?.message ?? 'Error al unirte')
@@ -63,6 +71,15 @@ export default function PinPage({ params }: PageProps) {
     }
   }
 
+  const handleFeature = async () => {
+    setFeatureError('')
+    try {
+      await featurePin.mutateAsync(id)
+    } catch (e: any) {
+      setFeatureError(e?.message ?? 'Error al destacar el outloop')
+    }
+  }
+
   if (isLoading || !pin) {
     return (
       <div className="flex items-center justify-center h-screen bg-ink-950">
@@ -77,6 +94,8 @@ export default function PinPage({ params }: PageProps) {
   const spotsLeft = pin.max_members - memberCount
   const isCreator = pin.creator_id === userId
   const memberIds = activeMembers.map(m => m.user_id)
+  const isVip = !!profile?.pro_until && new Date(profile.pro_until) > new Date()
+  const isFeatured = !!pin.featured_until && new Date(pin.featured_until) > new Date()
 
   return (
     <div className="flex flex-col h-screen bg-ink-950 overflow-y-auto">
@@ -127,9 +146,14 @@ export default function PinPage({ params }: PageProps) {
 
       {/* CTAs — Join amarillo / Invitar cian, como el mockup */}
       <div className="flex-shrink-0 px-4 -mt-2 pb-3">
+        {!isMember && spotsLeft > 0 && userId && (
+          <div className="mb-3">
+            <LiabilityConsent checked={joinConsented} onChange={setJoinConsented} />
+          </div>
+        )}
         <div className="flex items-center gap-3">
           {!isMember && spotsLeft > 0 && userId && (
-            <Button onClick={handleJoin} loading={joinPin.isPending} variant="accent" size="lg" className="flex-1">
+            <Button onClick={handleJoin} loading={joinPin.isPending} disabled={!joinConsented} variant="accent" size="lg" className="flex-1">
               Unirme al outloop
             </Button>
           )}
@@ -151,9 +175,15 @@ export default function PinPage({ params }: PageProps) {
           {spotsLeft === 0 && !isMember && (
             <p className="text-sm text-mist-500 py-2 flex-1 text-center">El outloop está lleno 😕</p>
           )}
+          {isCreator && isVip && !isFeatured && (
+            <Button onClick={handleFeature} loading={featurePin.isPending} variant="secondary" size="lg" className="flex-1 gap-1.5">
+              <Star className="w-4 h-4" /> Destacar
+            </Button>
+          )}
         </div>
         {joinError && <p className="text-xs text-live-500 mt-2">{joinError}</p>}
         {iceError && <p className="text-xs text-live-500 mt-2">{iceError}</p>}
+        {featureError && <p className="text-xs text-live-500 mt-2">{featureError}</p>}
         {pin.venue_name && (
           <div className="flex items-center gap-1.5 text-xs text-mist-500 mt-3">
             <MapPin className="w-3.5 h-3.5" />

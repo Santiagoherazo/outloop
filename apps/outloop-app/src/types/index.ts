@@ -50,6 +50,7 @@ export interface Pin {
   status: PinStatus
   meeting_point: string | null
   created_at: string
+  featured_until: string | null
   creator?: Profile
   member_count?: number
   members?: PinMember[]
@@ -170,6 +171,27 @@ export interface Venue {
   hours: string | null
   description: string | null
   created_at: string
+}
+
+// Tarjeta patrocinada — exclusiva para aliados ya verificados en
+// `venues` (ver supabase/migrations/2026-advertising-and-vip.sql).
+// Nunca marcas externas. `link_type` decide a dónde navega al
+// tocarla: siempre contenido real de la app, nunca una URL externa.
+export type AdLinkType = 'venue' | 'pin' | 'experience'
+
+export interface AdCampaign {
+  id: string
+  venue_id: string
+  headline: string
+  subheadline: string | null
+  image_url: string | null
+  city: string
+  link_type: AdLinkType
+  link_pin_id: string | null
+  link_experience_id: string | null
+  starts_at: string
+  ends_at: string
+  venue?: Pick<Venue, 'id' | 'name' | 'category'> | null
 }
 
 export interface City {

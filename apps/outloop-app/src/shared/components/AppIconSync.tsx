@@ -7,6 +7,10 @@ import { ResolveActiveIconKey } from '@/modules/app-icon/application'
 import { AppIcon } from '@/lib/native/appIcon'
 
 const RECHECK_MS = 30 * 60 * 1000 // cada 30 min — no es urgente, no vale la pena chequear más seguido
+// Este poll solo corre con la app ABIERTA (al montar + este intervalo).
+// El caso de la app cerrada (ej. una ventana programada que arranca sin
+// que nadie la abra) lo cubre AppIconWorker.java vía WorkManager, nativo,
+// aparte de esto — ver ese archivo. Ninguno de los dos depende de Firebase.
 
 function isNativeAndroid(): boolean {
   if (typeof window === 'undefined') return false

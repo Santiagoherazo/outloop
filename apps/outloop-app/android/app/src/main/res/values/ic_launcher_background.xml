@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Navy de marca (mismo fondo que public/icons/icon-512.png de la PWA). -->
+    <color name="ic_launcher_background">#070C12</color>
     <!-- Fondo de la variante "evento" (demo del sistema de íconos dinámicos).
-         Cada nueva variante bundled agrega su propio color acá — el
-         foreground (logo) se reutiliza tal cual. -->
-    <color name="ic_launcher_background_evento">#FFD23F</color>
+         El foreground (logo) se reutiliza tal cual entre variantes — el
+         anillo del logo es amarillo (#FFD23F), así que el fondo de cada
+         variante nueva tiene que contrastar con ese amarillo (por eso NO
+         puede ser amarillo/dorado, o el ícono queda invisible). -->
+    <color name="ic_launcher_background_evento">#6D28D9</color>
 </resources>

@@ -18,9 +18,6 @@ const config: CapacitorConfig = {
   },
   plugins: {
     Geolocation: {},
-    PushNotifications: {
-      presentationOptions: ['badge', 'sound', 'alert'],
-    },
     SplashScreen: {
       launchShowDuration: 1500,
       backgroundColor: '#070c12',

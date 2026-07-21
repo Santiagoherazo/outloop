@@ -774,3 +774,53 @@ export interface IAppIconVariantRepository {
   delete(key: string): Promise<void>
   uploadArt(file: File | Blob, filename: string): Promise<string>
 }
+
+// ─── Notificaciones ─────────────────────────────────────────────────
+// Solo in-app (Realtime) — el proyecto no usa Firebase, así que no hay
+// push nativo real posible en Android sin FCM. Una notificación puede
+// ir a todos los usuarios (`targetType: 'all'`) o a uno solo
+// (`targetType: 'user'` + `targetUserId`). El estado de lectura NO
+// vive en la fila de la notificación (sería imposible de llevar para
+// un broadcast a todos) — vive aparte, en `notification_reads`, una
+// fila por (notificación, usuario) que la marcó leída.
+export type NotificationTargetType = 'all' | 'user'
+
+export interface Notification {
+  id: string
+  title: string
+  body: string
+  data: Record<string, unknown> | null
+  imageUrl: string | null
+  targetType: NotificationTargetType
+  targetUserId: string | null
+  createdBy: string | null
+  createdAt: string
+}
+
+/** Notificación tal como la ve un usuario puntual, con su propio estado de lectura mezclado. */
+export interface UserNotification extends Notification {
+  read: boolean
+  readAt: string | null
+}
+
+/** Lado admin: crear/listar/borrar. Vive en outloop-admin. */
+export interface INotificationRepository {
+  findAll(): Promise<Notification[]>
+  create(input: {
+    title: string
+    body: string
+    data?: Record<string, unknown> | null
+    imageUrl?: string | null
+    targetType: NotificationTargetType
+    targetUserId?: string | null
+  }): Promise<Notification>
+  delete(id: string): Promise<void>
+}
+
+/** Lado app: lo que ve y puede hacer el usuario logueado. Vive en outloop-app. */
+export interface IUserNotificationRepository {
+  findForUser(userId: string): Promise<UserNotification[]>
+  unreadCount(userId: string): Promise<number>
+  markRead(notificationId: string, userId: string): Promise<void>
+  markAllRead(userId: string): Promise<void>
+}

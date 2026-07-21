@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Usado solo por AppIconWorker.java para el chequeo de ícono en
+  background (WorkManager). NO es el mismo mecanismo que usa el WebView
+  — ese lee NEXT_PUBLIC_SUPABASE_URL/ANON_KEY normal desde el bundle de
+  Next.js. Esto es aparte porque el Worker corre en Kotlin/Java puro,
+  sin WebView, así que necesita sus propias credenciales embebidas
+  como recurso nativo.
+
+  El anon key es seguro de exponer acá (es el mismo que ya viaja en el
+  bundle JS de la app — está protegido por RLS del lado de Supabase,
+  nunca por estar "escondido").
+
+  En CI (.github/workflows/ci.yml, job build-android) este archivo se
+  sobrescribe con los valores reales desde los secrets antes del
+  `gradlew assembleDebug`. Si compilas localmente sin ese paso, el
+  Worker detecta el placeholder y no hace nada (ver el chequeo
+  `contains("PENDIENTE")` en AppIconWorker) — no rompe el build.
+-->
+<resources>
+    <string name="supabase_url" translatable="false">PENDIENTE_CI_LO_REEMPLAZA</string>
+    <string name="supabase_anon_key" translatable="false">PENDIENTE_CI_LO_REEMPLAZA</string>
+</resources>
