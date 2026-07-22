@@ -86,6 +86,20 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name=".AppIconTest3"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_test3"
+            android:roundIcon="@mipmap/ic_launcher_test3_round"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
