@@ -13,4 +13,5 @@
          así que el fondo tiene que ser claro para que se vea. -->
     <color name="ic_launcher_background_test2">#FFFFFF</color>
     <color name="ic_launcher_background_test3">#9d0101</color>
+    <color name="ic_launcher_background_test4">#0F766E</color>
 </resources>

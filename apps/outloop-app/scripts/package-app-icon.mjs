@@ -26,8 +26,10 @@
 //      (mismo patrón que "evento": mismo logo, cambia el color de fondo).
 //   3. Compone los PNG planos de fallback (pre-Android 8 / launchers que
 //      no soportan adaptive-icon) en cada densidad: cuadrado y redondo.
-//   4. Agrega el color `ic_launcher_background_<key>` en
-//      res/values/ic_launcher_background.xml.
+//   4. Crea el color `ic_launcher_background_<key>` en su propio archivo
+//      res/values/ic_launcher_background_<key>.xml (archivo dedicado a
+//      propósito, para que dos variantes nunca choquen al mergear — ver
+//      el comentario junto a COLORS_PATH más abajo).
 //   5. Agrega res/mipmap-anydpi-v26/ic_launcher_<key>.xml y _round.xml.
 //   6. Inserta el <activity-alias> nuevo en AndroidManifest.xml, con
 //      android:enabled="false" (el admin lo activa desde el panel; ver
@@ -51,7 +53,27 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const RES_DIR = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'res')
 const MANIFEST_PATH = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'AndroidManifest.xml')
 const PLUGIN_PATH = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'java', 'com', 'outloop', 'app', 'AppIconManager.java')
+// Archivo histórico compartido — evento/test2/test3 todavía viven acá.
+// Ya NO se le agregan colores nuevos (ver addColorResource): cada
+// variante nueva recibe su PROPIO archivo values/ic_launcher_background_
+// <key>.xml. Motivo: dos PRs de íconos abiertas al mismo tiempo (ej. el
+// cron horario + un workflow_dispatch manual, o dos corridas del cron
+// separadas por una hora con el PR anterior todavía sin mergear) siempre
+// insertaban su línea en el mismo punto (justo antes de `</resources>`)
+// de este mismo archivo compartido — eso es un conflicto de merge
+// garantizado, no ocasional. Cuando alguien resolvía el conflicto a mano
+// (o el force-push de create-pull-request pisaba una corrida anterior
+// sin mergear todavía — ver el mismo problema en AndroidManifest.xml y
+// AppIconManager.java, que quedan pendientes de este mismo arreglo) era
+// fácil perder la línea sin que nada lo marcara — el build recién fallaba
+// después, en processDebugResources, lejos de la causa real. Un archivo
+// por variante nunca choca con otro: Android combina automáticamente
+// todo lo que hay en res/values/.
 const COLORS_PATH = path.join(RES_DIR, 'values', 'ic_launcher_background.xml')
+
+function ownColorPath(key) {
+  return path.join(RES_DIR, 'values', `ic_launcher_background_${key}.xml`)
+}
 
 // legacy = ícono plano pre-Android 8 (fallback). foreground = capa de
 // adaptive-icon, siempre 2.25× el legacy — mismo ratio que ya usan
@@ -148,15 +170,31 @@ async function buildLegacyIcon(foregroundBuffer, size, backgroundHex, round) {
 }
 
 function addColorResource(key, hex) {
-  const xml = readFileSync(COLORS_PATH, 'utf8')
   const name = `ic_launcher_background_${key}`
-  if (xml.includes(`name="${name}"`)) {
-    console.log(`[package-app-icon] color ${name} ya existía, no lo toco`)
+
+  // Variantes viejas (evento/test2/test3) pueden seguir teniendo su color
+  // en el archivo compartido — si ya está ahí, no crear uno propio también.
+  const sharedXml = readFileSync(COLORS_PATH, 'utf8')
+  if (sharedXml.includes(`name="${name}"`)) {
+    console.log(`[package-app-icon] color ${name} ya existía en el archivo compartido, no lo toco`)
     return
   }
-  const updated = xml.replace('</resources>', `    <color name="${name}">${hex}</color>\n</resources>`)
-  writeFileSync(COLORS_PATH, updated)
-  console.log(`[package-app-icon] ✅ color ${name} = ${hex}`)
+
+  const ownPath = ownColorPath(key)
+  if (existsSync(ownPath)) {
+    console.log(`[package-app-icon] color ${name} ya existía (archivo propio), no lo toco`)
+    return
+  }
+
+  // Archivo propio de la variante: nunca choca con el de otra variante
+  // en un merge, a diferencia de insertar en el archivo compartido.
+  const xml = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="${name}">${hex}</color>
+</resources>
+`
+  writeFileSync(ownPath, xml)
+  console.log(`[package-app-icon] ✅ res/values/ic_launcher_background_${key}.xml creado con color ${hex}`)
 }
 
 function addAdaptiveIconXml(key, foregroundRef) {

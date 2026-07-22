@@ -26,6 +26,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validar íconos dinámicos (color/manifest/java consistentes)
+        working-directory: apps/outloop-app
+        run: node scripts/validate-app-icons.mjs
+
       - name: Type check all packages
         run: npx turbo run type-check
 

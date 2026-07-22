@@ -62,7 +62,7 @@ jobs:
             Generado automáticamente por el workflow **Empaquetar variante de ícono**.
 
             - Mipmaps nuevos en cada densidad (`mdpi`…`xxxhdpi`)
-            - Color `ic_launcher_background_${{ inputs.variant_key }}` en `values/ic_launcher_background.xml`
+            - Color `ic_launcher_background_${{ inputs.variant_key }}` en su propio archivo `values/ic_launcher_background_${{ inputs.variant_key }}.xml`
             - `<activity-alias>` nuevo en `AndroidManifest.xml` (queda `enabled="false"` — el admin lo activa desde el panel)
             - `AppIconManager.java` actualizado con la entrada nueva en `BUNDLED_ALIASES` (sin esto el ícono queda compilado pero nunca se aplica)
 
