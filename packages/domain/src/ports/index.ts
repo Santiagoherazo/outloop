@@ -711,6 +711,74 @@ export interface ICommunityRepository {
   delete(id: string): Promise<void>
 }
 
+// ─── Publicidad (banners patrocinados en el feed) ──────────────────
+// Cada campaña pertenece siempre a un `venueId` (columna NOT NULL en
+// la base) y opcionalmente puede además enlazar a un pin o una
+// experience puntual — `linkType` decide cuál, y el check
+// `ad_campaigns_link_matches_type` en la base obliga a que solo el
+// campo correspondiente a ese tipo esté seteado (por eso
+// `CreateAdCampaign`/`UpdateAdCampaign` limpian los otros dos al
+// cambiar `linkType`, para no depender solo del constraint de la
+// base y poder mostrar el error antes del roundtrip). `city` filtra
+// qué campañas se muestran en cada feed regional. La vigencia real
+// (¿se muestra ahora mismo?) la decide `useAdCampaigns` del lado de
+// la app cruzando `active` con la ventana `startsAt`/`endsAt` — acá
+// solo se administran esos datos.
+export type AdCampaignLinkType = 'venue' | 'pin' | 'experience'
+
+export interface AdCampaign {
+  id: string
+  venueId: string
+  subscriptionId: string | null
+  headline: string
+  subheadline: string | null
+  imageUrl: string | null
+  city: string
+  linkType: AdCampaignLinkType
+  linkPinId: string | null
+  linkExperienceId: string | null
+  startsAt: string
+  endsAt: string
+  active: boolean
+  impressions: number
+  createdAt: string
+  updatedAt: string | null
+  /** Denormalizado solo para mostrar en el listado admin — no se persiste desde acá. */
+  venueName?: string | null
+}
+
+export interface IAdCampaignRepository {
+  findAll(): Promise<AdCampaign[]>
+  create(input: {
+    venueId: string
+    headline: string
+    subheadline?: string | null
+    imageUrl?: string | null
+    city: string
+    linkType: AdCampaignLinkType
+    linkPinId?: string | null
+    linkExperienceId?: string | null
+    startsAt: string
+    endsAt: string
+  }): Promise<void>
+  update(id: string, updates: Partial<{
+    venueId: string
+    headline: string
+    subheadline: string | null
+    imageUrl: string | null
+    city: string
+    linkType: AdCampaignLinkType
+    linkPinId: string | null
+    linkExperienceId: string | null
+    startsAt: string
+    endsAt: string
+    active: boolean
+  }>): Promise<void>
+  delete(id: string): Promise<void>
+  /** Sube la imagen de la tarjeta al bucket `ad-campaigns` y devuelve la URL pública. */
+  uploadImage(file: File | Blob, filename: string): Promise<string>
+}
+
 export interface ICommunityMemberRepository {
   findByCommunity(communityId: string): Promise<CommunityMember[]>
   add(communityId: string, userId: string, role?: CommunityMemberRole): Promise<void>

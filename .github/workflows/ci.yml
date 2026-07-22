@@ -102,7 +102,7 @@ jobs:
           chmod +x android/gradlew
           npx cap sync android
 
-      - name: Config nativa de Supabase (para AppIconWorker en background)
+      - name: Config nativa de Supabase (para AppIconWorker/AppUpdateWorker en background)
         working-directory: apps/outloop-app/android/app/src/main/res/values
         env:
           SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
@@ -125,13 +125,6 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('apps/outloop-app/android/**/*.gradle*') }}
           restore-keys: ${{ runner.os }}-gradle-
 
-      - name: Build APK
-        working-directory: apps/outloop-app/android
-        run: ./gradlew assembleDebug --no-daemon
-
-      - name: Prepare APK
-        run: cp apps/outloop-app/android/app/build/outputs/apk/debug/app-debug.apk outloop.apk
-
       - name: Compute release version
         id: version
         run: |
@@ -144,6 +137,34 @@ jobs:
           MAJOR_MINOR=$(echo "$PKG_VERSION" | cut -d. -f1-2)
           COMMIT_EPOCH=$(git log -1 --format=%ct)
           echo "version=${MAJOR_MINOR}.${COMMIT_EPOCH}" >> "$GITHUB_OUTPUT"
+
+      - name: Inyectar versionName/versionCode reales en el APK
+        working-directory: apps/outloop-app/android/app
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # ANTES este paso no existía: build.gradle traía versionName
+          # "1.0.0" hardcodeado para siempre, así que el APK compilado
+          # nunca reflejaba la versión real que se registraba en
+          # app_releases (ver el paso "Publicar release" más abajo) —
+          # cualquier chequeo nativo que comparara versionName instalado
+          # contra app_releases.version iba a estar comparando contra un
+          # valor que nunca cambiaba. Acá se pisa con el mismo valor que
+          # se va a publicar, ANTES de compilar, para que coincidan
+          # siempre. versionCode usa github.run_number: es un entero que
+          # sube en cada corrida, que es justo lo que Android exige para
+          # ese campo (no puede ser el epoch/version en formato texto).
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${RELEASE_VERSION}\"/" build.gradle
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" build.gradle
+          echo "✅ versionName=${RELEASE_VERSION} versionCode=${{ github.run_number }}"
+          grep -n "versionName\|versionCode" build.gradle
+
+      - name: Build APK
+        working-directory: apps/outloop-app/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK
+        run: cp apps/outloop-app/android/app/build/outputs/apk/debug/app-debug.apk outloop.apk
 
       - name: Upload to Supabase Storage
         env:

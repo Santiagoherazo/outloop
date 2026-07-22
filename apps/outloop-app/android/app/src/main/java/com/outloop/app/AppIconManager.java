@@ -66,14 +66,22 @@ final class AppIconManager {
         PackageManager pm = context.getPackageManager();
         String packageName = context.getPackageName();
 
-        // Orden importante (ver AppIconPlugin): habilitar el nuevo y
-        // persistir el key ANTES de tocar los demás — si el proceso
-        // muere en el medio (posible sin DONT_KILL_APP), el peor caso
-        // es un alias viejo que quedó enabled de más, nunca un ícono
-        // sin ninguno activo.
+        // DONT_KILL_APP es clave acá: sin este flag, Android puede matar
+        // el proceso en ESTA MISMA llamada, antes de que el código llegue
+        // al loop de abajo que deshabilita los alias viejos — dejando
+        // más de un activity-alias habilitado a la vez (el launcher se ve
+        // "pegado" tratando de reconciliar dos íconos para la misma app)
+        // y, si `setCurrentKey()` no llegó a persistirse antes del kill,
+        // provocando que el próximo chequeo (cada 30 min, o el próximo
+        // ciclo de AppIconWorker) crea que TODAVÍA falta aplicar el
+        // cambio y dispare otro kill — un ciclo que se siente como que
+        // "la app se pone lenta" en general, no solo al cambiar el ícono.
+        // El kill real y controlado lo hace a propósito AppIconPlugin
+        // DESPUÉS de que esta función termina — acá nunca debe matar
+        // nada por su cuenta.
         ComponentName target = new ComponentName(packageName, packageName + targetAlias);
         try {
-            pm.setComponentEnabledSetting(target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, 0);
+            pm.setComponentEnabledSetting(target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
         } catch (Exception e) {
             return Result.FAILED;
         }
@@ -83,7 +91,7 @@ final class AppIconManager {
             if (entry.getKey().equals(key)) continue;
             ComponentName component = new ComponentName(packageName, packageName + entry.getValue());
             try {
-                pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, 0);
+                pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
             } catch (Exception ignored) {
                 // No aborta — el cambio importante ya quedó aplicado arriba.
             }

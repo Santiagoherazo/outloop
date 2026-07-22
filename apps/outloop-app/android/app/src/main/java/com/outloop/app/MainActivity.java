@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppIconPlugin.class);
         super.onCreate(savedInstanceState);
         scheduleAppIconWorker();
+        scheduleAppUpdateWorker();
     }
 
     /**
@@ -41,5 +42,29 @@ public class MainActivity extends BridgeActivity {
 
         WorkManager.getInstance(this)
             .enqueueUniquePeriodicWork("app-icon-sync", ExistingPeriodicWorkPolicy.KEEP, request);
+    }
+
+    /**
+     * Registra el chequeo de actualizaciones en background (ver
+     * AppUpdateWorker) — antes esto solo pasaba con la app abierta
+     * (UpdateGate.tsx), así que alguien que no abriera la app en varios
+     * días se quedaba sin enterarse de una versión obligatoria. 6 horas
+     * alcanza de sobra: a diferencia del ícono (que puede tener ventanas
+     * de fecha ajustadas), las versiones nuevas no cambian tan seguido,
+     * y no vale la pena gastar más batería revisando más seguido.
+     */
+    private void scheduleAppUpdateWorker() {
+        Constraints constraints = new Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build();
+
+        PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
+                AppUpdateWorker.class, 6, TimeUnit.HOURS
+            )
+            .setConstraints(constraints)
+            .build();
+
+        WorkManager.getInstance(this)
+            .enqueueUniquePeriodicWork("app-update-check", ExistingPeriodicWorkPolicy.KEEP, request);
     }
 }
