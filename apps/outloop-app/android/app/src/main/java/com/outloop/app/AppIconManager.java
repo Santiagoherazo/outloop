@@ -31,7 +31,6 @@ final class AppIconManager {
     static {
         BUNDLED_ALIASES.put("default", ".AppIconDefault");
         BUNDLED_ALIASES.put("test4", ".AppIconTest4");
-        BUNDLED_ALIASES.put("test3", ".AppIconTest3");
         BUNDLED_ALIASES.put("evento", ".AppIconEvento");
         BUNDLED_ALIASES.put("test2", ".AppIconTest2");
     }
