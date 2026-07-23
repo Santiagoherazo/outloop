@@ -3,7 +3,8 @@
  *
  * `LIABILITY_VERSION` es lo que se guarda en cada fila de
  * `plan_liability_acceptances` (ver
- * supabase/migrations/2026-liability-consent.sql). Súbela cada vez
+ * supabase/migrations/setup.sql, tabla plan_liability_acceptances).
+ * Súbela cada vez
  * que el texto de abajo cambie de forma material, así queda
  * registrado exactamente qué versión aceptó cada usuario en cada
  * momento — no hay que tocar la base de datos para eso, solo este

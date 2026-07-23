@@ -1737,6 +1737,37 @@ create policy "Admins can delete app icon art"
   on storage.objects for delete
   using (bucket_id = 'app-icons' and public.is_admin(auth.uid()));
 
+-- Bucket para las imágenes de `ad_campaigns` (tabla más abajo, sección
+-- de publicidad/VIP). Antes `image_url` solo se podía llenar pegando
+-- una URL ya alojada en otro lado — este bucket permite subir el
+-- archivo directamente desde el panel admin (mismo patrón que
+-- `app-icons`).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('ad-campaigns', 'ad-campaigns', true, 5242880, array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Ad campaign images are publicly readable" on storage.objects;
+create policy "Ad campaign images are publicly readable"
+  on storage.objects for select using (bucket_id = 'ad-campaigns');
+
+drop policy if exists "Admins can upload ad campaign images" on storage.objects;
+create policy "Admins can upload ad campaign images"
+  on storage.objects for insert
+  with check (bucket_id = 'ad-campaigns' and public.is_admin(auth.uid()));
+
+drop policy if exists "Admins can replace ad campaign images" on storage.objects;
+create policy "Admins can replace ad campaign images"
+  on storage.objects for update
+  using (bucket_id = 'ad-campaigns' and public.is_admin(auth.uid()));
+
+drop policy if exists "Admins can delete ad campaign images" on storage.objects;
+create policy "Admins can delete ad campaign images"
+  on storage.objects for delete
+  using (bucket_id = 'ad-campaigns' and public.is_admin(auth.uid()));
+
 -- Seed: las dos variantes que ya vienen empaquetadas en el APK actual
 -- (ver android/app/src/main/AndroidManifest.xml). "evento" es una
 -- demo de la infraestructura (mismo logo, fondo amarillo de acento) —
@@ -1976,6 +2007,18 @@ create table if not exists public.plan_liability_acceptances (
   unique (user_id, pin_id, action)
 );
 
+-- Retrofit para bases ya existentes: pin_id pasa a DEFERRABLE
+-- INITIALLY DEFERRED. create_pin_with_consent() (más abajo) inserta
+-- esta fila antes de que el pin exista, dentro de la misma
+-- transacción — la FK solo se valida al COMMIT. Ver
+-- 20260723_fix_liability_consent_pin_create.sql.
+alter table public.plan_liability_acceptances
+  drop constraint if exists plan_liability_acceptances_pin_id_fkey;
+alter table public.plan_liability_acceptances
+  add constraint plan_liability_acceptances_pin_id_fkey
+  foreign key (pin_id) references public.pins(id) on delete cascade
+  deferrable initially deferred;
+
 create index if not exists plan_liability_acceptances_pin on public.plan_liability_acceptances (pin_id);
 create index if not exists plan_liability_acceptances_user on public.plan_liability_acceptances (user_id);
 
@@ -2049,6 +2092,71 @@ drop trigger if exists enforce_liability_consent_on_pin_join_trigger on public.p
 create trigger enforce_liability_consent_on_pin_join_trigger
   before insert on public.pin_members
   for each row execute procedure public.enforce_liability_consent_on_pin_join();
+
+-- Crea el pin + registra el consentimiento + agrega al creador como
+-- miembro + manda el mensaje de sistema, todo en una sola
+-- transacción. Reemplaza la secuencia de inserts separados que
+-- hacía useCreatePin desde el cliente (cada llamada de Supabase JS
+-- es su propia transacción vía PostgREST, así que esa secuencia no
+-- podía satisfacer la FK diferida + el trigger a la vez).
+create or replace function public.create_pin_with_consent(
+  p_title         text,
+  p_description   text,
+  p_category      text,
+  p_lat           double precision,
+  p_lng           double precision,
+  p_city          text,
+  p_venue_name    text,
+  p_max_members   integer,
+  p_expires_at    timestamptz,
+  p_meeting_point text,
+  p_legal_version text
+)
+returns public.pins
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_pin_id  uuid := uuid_generate_v4();
+  v_pin     public.pins;
+begin
+  if v_user_id is null then
+    raise exception 'Debes iniciar sesión para crear un outloop';
+  end if;
+
+  if p_legal_version is null or length(trim(p_legal_version)) = 0 then
+    raise exception 'Debes aceptar que el plan es bajo tu responsabilidad';
+  end if;
+
+  insert into public.plan_liability_acceptances (user_id, pin_id, action, legal_version)
+  values (v_user_id, v_pin_id, 'create_pin', p_legal_version);
+
+  insert into public.pins (
+    id, creator_id, title, description, category, lat, lng, city,
+    venue_name, max_members, expires_at, meeting_point, status
+  ) values (
+    v_pin_id, v_user_id, p_title, p_description, p_category, p_lat, p_lng,
+    coalesce(p_city, 'medellin'), p_venue_name, p_max_members, p_expires_at,
+    p_meeting_point, 'active'
+  )
+  returning * into v_pin;
+
+  insert into public.pin_members (pin_id, user_id, status, confirmed_attendance)
+  values (v_pin_id, v_user_id, 'active', true);
+
+  insert into public.pin_messages (pin_id, sender_id, content, type)
+  values (v_pin_id, v_user_id, '📍 Outloop creado. ¡Únete!', 'system');
+
+  return v_pin;
+end;
+$$;
+
+grant execute on function public.create_pin_with_consent(
+  text, text, text, double precision, double precision, text, text,
+  integer, timestamptz, text, text
+) to authenticated;
 
 -- ══════════════════════════════════════════════════════════════════
 -- ⚠️  IMPORTANTE — Primer administrador

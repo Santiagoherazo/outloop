@@ -13,7 +13,8 @@ interface LiabilityConsentProps {
  * Checkbox de consentimiento de responsabilidad — reutilizado en el
  * flujo de crear (NewPinForm) y unirse a un pin (pin/[id]/page.tsx).
  * Es la contraparte de UI del trigger en
- * 2026-liability-consent.sql: la base de datos ya bloquea el insert
+ * setup.sql / reset.sql (tabla plan_liability_acceptances): la base
+ * de datos ya bloquea el insert
  * sin el registro correspondiente, esto solo hace que la persona lo
  * vea y lo confirme a propósito, no como letra chica.
  */

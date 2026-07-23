@@ -38,9 +38,63 @@ final class AppIconManager {
 
     private AppIconManager() {}
 
+    /**
+     * Key del ícono realmente activo AHORA MISMO, según PackageManager
+     * — no según el caché de SharedPreferences.
+     *
+     * Por qué esto importa: SharedPreferences sobrevive una
+     * actualización de la app (es parte del almacenamiento interno,
+     * no se limpia al actualizar), pero Android SÍ resetea los
+     * component-enabled-settings explícitos que se hayan puesto con
+     * `setComponentEnabledSetting` de vuelta al valor declarado en el
+     * manifest en cada actualización — donde solo `.AppIconDefault`
+     * queda `enabled="true"`. Si esta función confiara en el caché,
+     * después de actualizar seguiría devolviendo p. ej. "test4" (la
+     * última key aplicada antes de actualizar), aunque el ícono real
+     * ya haya vuelto a default — y tanto AppIconSync.tsx (compara
+     * `getIcon()` contra la key deseada antes de llamar `setIcon`)
+     * como `applyIcon()` de acá abajo (short-circuit a
+     * ALREADY_ACTIVE) terminarían creyendo que no hay nada que hacer.
+     * Consultar PackageManager directamente es la única fuente de
+     * verdad real.
+     */
     static String getCurrentKey(Context context) {
+        String actualKey = resolveActualKey(context);
+        if (actualKey != null) {
+            setCurrentKey(context, actualKey); // re-sincroniza el caché si estaba desfasado
+            return actualKey;
+        }
+        // No debería pasar (implicaría que ningún alias empaquetado
+        // está enabled, ni siquiera default) — por las dudas, cae al
+        // último valor cacheado en vez de reventar.
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         return prefs.getString(PREF_CURRENT_KEY, DEFAULT_KEY);
+    }
+
+    /** Recorre los alias empaquetados y devuelve la key del que Android tiene realmente habilitado. */
+    private static String resolveActualKey(Context context) {
+        PackageManager pm = context.getPackageManager();
+        String packageName = context.getPackageName();
+        for (Map.Entry<String, String> entry : BUNDLED_ALIASES.entrySet()) {
+            ComponentName component = new ComponentName(packageName, packageName + entry.getValue());
+            int setting;
+            try {
+                setting = pm.getComponentEnabledSetting(component);
+            } catch (Exception e) {
+                continue;
+            }
+            if (setting == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                return entry.getKey();
+            }
+            // `.AppIconDefault` es el único con android:enabled="true" en
+            // el manifest. Si nunca se tocó explícitamente (STATE_DEFAULT,
+            // el estado recién instalado o recién actualizado), ya está
+            // activo tal cual viene empaquetado.
+            if (entry.getKey().equals(DEFAULT_KEY) && setting == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) {
+                return entry.getKey();
+            }
+        }
+        return null;
     }
 
     private static void setCurrentKey(Context context, String key) {
@@ -61,6 +115,9 @@ final class AppIconManager {
         String targetAlias = BUNDLED_ALIASES.get(key);
         if (targetAlias == null) return Result.NOT_BUNDLED;
 
+        // getCurrentKey() ya consulta PackageManager real (ver arriba) —
+        // este chequeo ahora es confiable incluso justo después de una
+        // actualización de la app.
         if (key.equals(getCurrentKey(context))) return Result.ALREADY_ACTIVE;
 
         PackageManager pm = context.getPackageManager();

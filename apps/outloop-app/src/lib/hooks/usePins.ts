@@ -153,57 +153,42 @@ export function useCreatePin() {
         throw new Error('El punto de encuentro no puede superar los 200 caracteres')
       }
 
-      // El id se genera en el cliente para poder registrar el
-      // consentimiento de responsabilidad ANTES del insert del pin —
-      // el trigger `enforce_liability_consent_on_pin_create` (ver
-      // 2026-liability-consent.sql) rechaza el insert si no existe
-      // esta fila primero.
-      const pinId = crypto.randomUUID()
-
-      const { error: consentErr } = await supabase.from('plan_liability_acceptances').insert({
-        user_id: user.id,
-        pin_id: pinId,
-        action: 'create_pin',
-        legal_version: LIABILITY_VERSION,
-      })
-      if (consentErr) throw new Error('No se pudo registrar el consentimiento de responsabilidad')
-
+      // Antes esto eran 4 inserts separados desde el cliente: fila de
+      // consentimiento, pin, pin_member, mensaje de sistema. Cada
+      // llamada de Supabase JS es su propia transacción vía
+      // PostgREST, y la FK de plan_liability_acceptances.pin_id →
+      // pins(id) hacía que fuera imposible satisfacer a la vez esa FK
+      // y el trigger `enforce_liability_consent_on_pin_create` (que
+      // exige el consentimiento ANTES de crear el pin) — ver
+      // 20260723_fix_liability_consent_pin_create.sql.
+      //
+      // Ahora todo pasa en una sola función Postgres
+      // (create_pin_with_consent, security definer) que corre como
+      // una única transacción: la FK quedó DEFERRABLE INITIALLY
+      // DEFERRED, así que su validación se pospone hasta el commit,
+      // momento en el que el pin ya existe.
       const { data, error } = await supabase
-        .from('pins')
-        .insert({
-          id: pinId,
-          creator_id: user.id,
-          title,
-          description,
-          category: input.category,
-          lat: input.lat,
-          lng: input.lng,
-          city: input.city ?? 'medellin',
-          venue_name: input.venue_name || null,
-          max_members: input.max_members,
-          expires_at: expiresAt,
-          meeting_point: meetingPoint,
-          status: 'active',
+        .rpc('create_pin_with_consent', {
+          p_title: title,
+          p_description: description,
+          p_category: input.category,
+          p_lat: input.lat,
+          p_lng: input.lng,
+          p_city: input.city ?? 'medellin',
+          p_venue_name: input.venue_name || null,
+          p_max_members: input.max_members,
+          p_expires_at: expiresAt,
+          p_meeting_point: meetingPoint,
+          p_legal_version: LIABILITY_VERSION,
         })
-        .select()
         .single()
 
-      if (error) throw new Error(error.message)
-
-      const { error: memberErr } = await supabase.from('pin_members').insert({
-        pin_id: data.id,
-        user_id: user.id,
-        status: 'active',
-        confirmed_attendance: true,
-      })
-      if (memberErr) throw new Error(memberErr.message)
-
-      await supabase.from('pin_messages').insert({
-        pin_id: data.id,
-        sender_id: user.id,
-        content: `📍 Outloop creado. ¡Únete!`,
-        type: 'system',
-      })
+      if (error) {
+        if (error.message.includes('consentimiento')) {
+          throw new Error('No se pudo registrar el consentimiento de responsabilidad')
+        }
+        throw new Error(error.message)
+      }
 
       return data as Pin
     },
@@ -241,7 +226,8 @@ export function useJoinPin() {
       // Igual que en useCreatePin: el registro de consentimiento va
       // ANTES del insert de membresía — el trigger
       // `enforce_liability_consent_on_pin_join` rechaza el insert si
-      // no existe (ver 2026-liability-consent.sql).
+      // no existe (ver setup.sql / reset.sql, tabla
+      // plan_liability_acceptances).
       const { error: consentErr } = await supabase.from('plan_liability_acceptances').insert({
         user_id: user.id,
         pin_id: pinId,

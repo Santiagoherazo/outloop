@@ -364,6 +364,28 @@ where schemaname = 'public' and tablename = 'support_tickets'
 group by tablename;
 -- ✅ Esperado: 4 policies (insert propio, select propio, select admin, update admin)
 
+-- ─── 24. Fix consentimiento de responsabilidad: FK diferible ───────
+select conname, condeferrable, condeferred
+from pg_constraint
+where conrelid = 'public.plan_liability_acceptances'::regclass
+  and contype = 'f';
+-- ✅ Esperado: plan_liability_acceptances_pin_id_fkey con
+--    condeferrable=true y condeferred=true (initially deferred)
+
+-- ─── 25. Fix consentimiento de responsabilidad: función RPC ────────
+select routine_name, security_type
+from information_schema.routines
+where routine_schema = 'public'
+  and routine_name = 'create_pin_with_consent';
+-- ✅ Esperado: 1 fila, SECURITY DEFINER
+
+select has_function_privilege(
+  'authenticated',
+  'public.create_pin_with_consent(text,text,text,double precision,double precision,text,text,integer,timestamptz,text,text)',
+  'execute'
+) as authenticated_puede_ejecutar;
+-- ✅ Esperado: true
+
 -- ══════════════════════════════════════════════════════════════════
 -- ✅ Si todos los bloques devuelven los valores esperados = OK
 -- ══════════════════════════════════════════════════════════════════
