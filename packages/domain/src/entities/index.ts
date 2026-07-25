@@ -20,6 +20,9 @@ export interface UserProps {
   isLocal: boolean
   homeCountry: string | null
   verified: boolean
+  /** Habilita publicar en el módulo "Promoción de Inmuebles" — admin-only,
+   * nadie se auto-nombra agente. Ver supabase/migrations/setup.sql. */
+  isRealEstateAgent: boolean
   proUntil: Date | null
   goals: UserGoalValue[]
   onboardingCompleted: boolean
@@ -47,6 +50,7 @@ export class User {
   get isLocal(): boolean { return this.props.isLocal }
   get homeCountry(): string | null { return this.props.homeCountry }
   get verified(): boolean { return this.props.verified }
+  get isRealEstateAgent(): boolean { return this.props.isRealEstateAgent }
   get proUntil(): Date | null { return this.props.proUntil }
   get goals(): UserGoalValue[] { return this.props.goals }
   get onboardingCompleted(): boolean { return this.props.onboardingCompleted }

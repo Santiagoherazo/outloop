@@ -11,6 +11,8 @@ import { CategoryFilter } from '@/components/ui/CategoryBadge'
 import { NewPinForm } from '@/components/pin/NewPinForm'
 import { usePins } from '@/lib/hooks/usePins'
 import { useVenues } from '@/lib/hooks/useVenues'
+import { useProperties } from '@/lib/hooks/useProperties'
+import { useModules } from '@/lib/hooks/useModules'
 import { useFriendRequests, usePinInvites } from '@/lib/hooks/useFriends'
 import { useGeolocation } from '@/lib/hooks/useGeolocation'
 import { useCityDetection } from '@/lib/hooks/useCityDetection'
@@ -38,6 +40,9 @@ export default function MapPage() {
 
   const { data: pins = [], isLoading, refetch, isFetching } = usePins(selectedCategory, activeCityKey)
   const { data: venues = [] } = useVenues(activeCityKey)
+  const { isEnabled } = useModules()
+  const propertiesEnabled = isEnabled('real_estate')
+  const { data: properties = [] } = useProperties({ city: activeCityKey ?? undefined, enabled: propertiesEnabled })
   const { data: friendRequests = [] } = useFriendRequests(userId ?? undefined)
   const { data: pinInvites = [] } = usePinInvites(userId ?? undefined)
   const notifCount = friendRequests.length + pinInvites.length
@@ -50,6 +55,7 @@ export default function MapPage() {
         <MapView
           pins={pins}
           venues={venues}
+          properties={properties}
           onMapClick={(coords) => { setNewPinCoords(coords); setShowNewPinModal(true) }}
         />
       </div>

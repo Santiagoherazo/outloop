@@ -17,6 +17,7 @@ function toUser(row: Record<string, unknown>): User {
     isLocal: (row.is_local as boolean) ?? false,
     homeCountry: (row.home_country as string) ?? null,
     verified: (row.verified as boolean) ?? false,
+    isRealEstateAgent: (row.is_real_estate_agent as boolean) ?? false,
     proUntil: row.pro_until ? new Date(row.pro_until as string) : null,
     goals: (row.goals as UserGoalValue[]) ?? [],
     onboardingCompleted: (row.onboarding_completed as boolean) ?? false,
@@ -68,6 +69,7 @@ export class SupabaseUserRepository implements IUserRepository {
         is_local: props.isLocal,
         home_country: props.homeCountry,
         verified: props.verified,
+        is_real_estate_agent: props.isRealEstateAgent,
         pro_until: props.proUntil?.toISOString() ?? null,
         goals: props.goals,
         onboarding_completed: props.onboardingCompleted,
@@ -149,6 +151,7 @@ export class SupabaseUserRepository implements IUserRepository {
     if (opts?.verified !== undefined) query = query.eq('verified', opts.verified)
     if (opts?.isLocal !== undefined) query = query.eq('is_local', opts.isLocal)
     if (opts?.deactivated !== undefined) query = query.eq('deactivated', opts.deactivated)
+    if (opts?.isRealEstateAgent !== undefined) query = query.eq('is_real_estate_agent', opts.isRealEstateAgent)
 
     const { data, count, error } = await query
       .order('created_at', { ascending: false })
@@ -170,7 +173,8 @@ export class SupabaseUserRepository implements IUserRepository {
    * el registro del historial: se loguea el error pero no se revierte nada. */
   private async logHistory(
     userId: string,
-    action: 'banned' | 'verified' | 'pro_granted' | 'pro_revoked' | 'deactivated' | 'reactivated',
+    action: 'banned' | 'verified' | 'pro_granted' | 'pro_revoked' | 'deactivated' | 'reactivated'
+      | 'real_estate_agent_granted' | 'real_estate_agent_revoked',
     actorId?: string | null,
     reason?: string | null
   ): Promise<void> {
@@ -217,6 +221,15 @@ export class SupabaseUserRepository implements IUserRepository {
       .eq('id', id)
     if (error) throw new Error(error.message)
     await this.logHistory(id, 'verified', actorId)
+  }
+
+  async setRealEstateAgent(id: string, value: boolean, actorId?: string | null): Promise<void> {
+    const { error } = await this.supabase
+      .from('profiles')
+      .update({ is_real_estate_agent: value })
+      .eq('id', id)
+    if (error) throw new Error(error.message)
+    await this.logHistory(id, value ? 'real_estate_agent_granted' : 'real_estate_agent_revoked', actorId)
   }
 
   async deactivate(id: string, reason: string | null, actorId?: string | null): Promise<void> {

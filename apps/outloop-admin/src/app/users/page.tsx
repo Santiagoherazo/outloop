@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Search, Shield, Ban, Star, StarOff, UserX, UserCheck, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Search, Shield, Ban, Star, StarOff, UserX, UserCheck, Home, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Avatar, Badge, Spinner, EmptyState, Button, Input, Modal } from '@outloop/ui'
 import type { User } from '@outloop/domain'
 import { createClient } from '@/shared/supabase/client'
 import { SupabaseUserRepository } from '@/modules/users/infrastructure/SupabaseUserRepository'
 import {
   ListUsers, BanUser, GrantPro, RevokePro, VerifyUser, DeactivateUser, ReactivateUser,
+  SetRealEstateAgent,
 } from '@/modules/users/application'
 
 function useDeps() {
@@ -22,6 +23,7 @@ function useDeps() {
     verifyUser: new VerifyUser(userRepo),
     deactivateUser: new DeactivateUser(userRepo),
     reactivateUser: new ReactivateUser(userRepo),
+    setRealEstateAgent: new SetRealEstateAgent(userRepo),
   }
 }
 
@@ -75,6 +77,12 @@ export default function UsersPage() {
 
   const verifyMutation = useMutation({
     mutationFn: (userId: string) => deps.verifyUser.execute(userId, currentUserId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'users'] }),
+  })
+
+  const realEstateAgentMutation = useMutation({
+    mutationFn: ({ userId, value }: { userId: string; value: boolean }) =>
+      deps.setRealEstateAgent.execute(userId, value, currentUserId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'users'] }),
   })
 
@@ -171,6 +179,7 @@ export default function UsersPage() {
                         <div className="flex flex-col gap-1">
                           {user.deactivated && <Badge variant="default">Desactivado</Badge>}
                           {user.verified && <Badge variant="success">✓ Verificado</Badge>}
+                          {user.isRealEstateAgent && <Badge variant="info">🏠 Agente inmobiliario</Badge>}
                           {user.isPro() && <Badge variant="warning">⭐ Pro</Badge>}
                           {!user.onboardingCompleted && <Badge variant="warning">Onboarding pendiente</Badge>}
                         </div>
@@ -191,6 +200,17 @@ export default function UsersPage() {
                               <Shield className="w-4 h-4" />
                             </button>
                           )}
+                          <button
+                            onClick={() => realEstateAgentMutation.mutate({ userId: user.id, value: !user.isRealEstateAgent })}
+                            title={user.isRealEstateAgent ? 'Quitar permiso de agente inmobiliario' : 'Habilitar como agente inmobiliario'}
+                            className={
+                              user.isRealEstateAgent
+                                ? 'p-1.5 rounded-lg bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 transition-colors'
+                                : 'p-1.5 rounded-lg hover:bg-brand-500/10 text-mist-500 hover:text-brand-400 transition-colors'
+                            }
+                          >
+                            <Home className="w-4 h-4" />
+                          </button>
                           {user.isPro() ? (
                             <button
                               onClick={() => revokeProMutation.mutate(user.id)}

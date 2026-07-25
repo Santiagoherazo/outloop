@@ -251,7 +251,8 @@ create table if not exists public.user_status_history (
   user_id    uuid references public.profiles(id) on delete cascade not null,
   action     text not null check (action in (
                'banned', 'verified', 'pro_granted', 'pro_revoked',
-               'deactivated', 'reactivated'
+               'deactivated', 'reactivated',
+               'real_estate_agent_granted', 'real_estate_agent_revoked'
              )),
   reason     text,
   actor_id   uuid references auth.users(id) on delete set null,
@@ -309,19 +310,53 @@ begin
 end;
 $$ language plpgsql security definer;
 
--- Auto-marcar pin como 'full' al llegar al máximo
+-- Rechaza el insert si el pin ya está lleno, y marca 'full' apenas se
+-- alcanza el máximo. ANTES esto era un trigger AFTER INSERT: dejaba
+-- pasar el insert que rompe el límite y recién marcaba 'full' después
+-- — un TOCTOU clásico (time-of-check-time-of-use). Si dos o más
+-- personas se unían casi al mismo tiempo, las dos leían
+-- `status: 'active'` en el cliente, las dos insertaban, y el trigger
+-- marcaba 'full' recién cuando ya era tarde: el grupo terminaba con
+-- más miembros que max_members. Como todo el modelo de seguridad
+-- física de Outloop depende de que el "grupo pequeño" sea
+-- efectivamente pequeño, esto no era cosmético — ver checklist de
+-- lanzamiento, sección 10.
+--
+-- Fix: BEFORE INSERT + `select ... for update` sobre la fila del pin.
+-- El `for update` serializa los joins concurrentes al MISMO pin: si
+-- dos inserts llegan casi juntos, el segundo queda bloqueado en el
+-- `select` hasta que la transacción del primero termine (commit o
+-- rollback) — recién ahí lee el conteo ya actualizado, así que nunca
+-- ve un número desactualizado. El costo es serializar los joins de un
+-- mismo pin entre sí (no afecta joins a pines distintos, esos no
+-- comparten el lock).
 create or replace function public.check_pin_capacity()
 returns trigger as $$
 declare
   v_max   integer;
   v_count integer;
 begin
-  select max_members into v_max from public.pins where id = new.pin_id;
-  select count(*) into v_count from public.pin_members
-    where pin_id = new.pin_id and status = 'active';
+  select max_members into v_max
+  from public.pins
+  where id = new.pin_id
+  for update;
+
+  if v_max is null then
+    raise exception 'Este outloop ya no existe';
+  end if;
+
+  select count(*) into v_count
+  from public.pin_members
+  where pin_id = new.pin_id and status = 'active';
+
   if v_count >= v_max then
+    raise exception 'Este outloop ya está lleno';
+  end if;
+
+  if v_count + 1 >= v_max then
     update public.pins set status = 'full' where id = new.pin_id;
   end if;
+
   return new;
 end;
 $$ language plpgsql security definer;
@@ -340,6 +375,106 @@ create or replace function public.is_admin(check_user_id uuid)
 returns boolean as $$
   select exists (select 1 from public.admin_users where user_id = check_user_id);
 $$ language sql security definer;
+
+-- Bloqueo global entre dos perfiles. `friendships.status = 'blocked'`
+-- existía como valor de enum desde siempre, pero hasta este cambio no
+-- había ninguna acción de UI que lo usara ni ningún lugar del backend
+-- que lo verificara más allá de esa misma fila de amistad puntual —
+-- alguien bloqueado igual podía ver y unirse a tus outloops. Esta
+-- función es la fuente de verdad única para "¿hay un bloqueo entre
+-- estas dos personas, en cualquier dirección?" — se usa en las
+-- policies de `pins` y `pin_members` de más abajo. Los DMs ya
+-- quedaban cubiertos solos (su policy de insert exige
+-- status = 'accepted', que un bloqueo pisa). Ver checklist de
+-- lanzamiento, sección 5.
+create or replace function public.is_blocked_between(a uuid, b uuid)
+returns boolean as $$
+  select exists (
+    select 1 from public.friendships
+    where status = 'blocked'
+      and ((requester_id = a and addressee_id = b)
+        or (requester_id = b and addressee_id = a))
+  );
+$$ language sql security definer set search_path = public stable;
+
+-- Sin esto, la policy de insert de pin_members de más abajo tendría un
+-- punto ciego: si mira el creator_id con una subquery normal a
+-- `pins`, esa subquery queda sujeta a la MISMA policy de RLS de
+-- `pins` que ya oculta el pin a quien está bloqueado — entonces la
+-- subquery devuelve NULL, is_blocked_between(auth.uid(), null) da
+-- false (nunca hay fila que matchee un addressee/requester null), y
+-- el chequeo de bloqueo queda desactivado justo para el caso que
+-- importa. security definer bypasea esa RLS para esta única lectura
+-- puntual (nada más se expone).
+create or replace function public.get_pin_creator(p_pin_id uuid)
+returns uuid as $$
+  select creator_id from public.pins where id = p_pin_id;
+$$ language sql security definer set search_path = public stable;
+
+-- Bloquea a otro usuario de forma atómica: pisa cualquier
+-- pending/accepted previo en cualquier dirección, y corta también el
+-- compartir ubicación en vivo en las dos direcciones — sacar a alguien
+-- de tu `friend_locations.sharing_with` es una operación sobre TU
+-- propia fila (RLS te lo permite directo desde el cliente), pero
+-- sacarte de LA DE ELLOS no (esa fila es de ellos) — de ahí que esto
+-- tenga que ser security definer en vez de resolverse con dos updates
+-- sueltos desde el cliente.
+create or replace function public.block_user(p_target_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception 'Debes iniciar sesión';
+  end if;
+  if v_user_id = p_target_id then
+    raise exception 'No puedes bloquearte a ti mismo';
+  end if;
+
+  delete from public.friendships
+  where (requester_id = v_user_id and addressee_id = p_target_id)
+     or (requester_id = p_target_id and addressee_id = v_user_id);
+
+  insert into public.friendships (requester_id, addressee_id, status)
+  values (v_user_id, p_target_id, 'blocked');
+
+  update public.friend_locations
+  set sharing_with = array_remove(sharing_with, p_target_id)
+  where user_id = v_user_id;
+
+  update public.friend_locations
+  set sharing_with = array_remove(sharing_with, v_user_id)
+  where user_id = p_target_id;
+end;
+$$;
+
+grant execute on function public.block_user(uuid) to authenticated;
+
+create or replace function public.unblock_user(p_target_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception 'Debes iniciar sesión';
+  end if;
+
+  delete from public.friendships
+  where status = 'blocked'
+    and ((requester_id = v_user_id and addressee_id = p_target_id)
+      or (requester_id = p_target_id and addressee_id = v_user_id));
+end;
+$$;
+
+grant execute on function public.unblock_user(uuid) to authenticated;
 
 -- Combina el flag global (modules.enabled) con la preferencia del
 -- usuario (user_module_settings.enabled), cuando el módulo la permite.
@@ -420,8 +555,9 @@ where p.id is null
 on conflict (id) do nothing;
 
 drop trigger if exists after_member_join on public.pin_members;
-create trigger after_member_join
-  after insert on public.pin_members
+drop trigger if exists before_member_join_capacity_check on public.pin_members;
+create trigger before_member_join_capacity_check
+  before insert on public.pin_members
   for each row execute procedure public.check_pin_capacity();
 
 drop trigger if exists on_story_view on public.story_views;
@@ -457,6 +593,7 @@ begin
   new.deactivated         := old.deactivated;
   new.deactivated_at      := old.deactivated_at;
   new.deactivation_reason := old.deactivation_reason;
+  new.is_real_estate_agent := old.is_real_estate_agent;
 
   return new;
 end;
@@ -510,7 +647,10 @@ create policy "Active venues are public"
 
 -- pins
 create policy "Active pins are public"
-  on public.pins for select using (status in ('active','full'));
+  on public.pins for select using (
+    status in ('active','full')
+    and not public.is_blocked_between(auth.uid(), creator_id)
+  );
 create policy "Authenticated users can create pins"
   on public.pins for insert with check (auth.uid() = creator_id);
 create policy "Creators can update own pins"
@@ -522,7 +662,10 @@ create policy "Creators can delete own pins"
 create policy "Anyone can see pin members"
   on public.pin_members for select using (true);
 create policy "Authenticated can join pins"
-  on public.pin_members for insert with check (auth.uid() = user_id);
+  on public.pin_members for insert with check (
+    auth.uid() = user_id
+    and not public.is_blocked_between(auth.uid(), public.get_pin_creator(pin_id))
+  );
 create policy "Members can update own membership"
   on public.pin_members for update using (auth.uid() = user_id);
 
@@ -752,15 +895,28 @@ on conflict (key) do nothing;
 -- 10. STORAGE — buckets, límites por archivo y RLS de storage.objects
 -- ══════════════════════════════════════════════════════════════════
 -- Cada quien solo puede escribir dentro de su propia carpeta (path
--- prefijado con su auth.uid()). La lectura es pública en los 3 (las
--- fotos/videos se muestran vía URL pública directa en toda la app).
--- Detalle completo de por qué en SECURITY_AUDIT.md.
+-- prefijado con su auth.uid()). Lectura: `avatars` y `stories-media`
+-- son públicos a propósito (contenido que el usuario elige mostrar).
+-- `dm-media` es privado — un DM es 1-a-1, no contenido para mostrar a
+-- cualquiera; se lee vía signed URL de corta duración, no URL fija.
+-- Detalle completo de por qué en SECURITY_AUDIT.md y en el checklist
+-- de lanzamiento, sección 0.
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values
   ('avatars', 'avatars', true, 5242880, array['image/jpeg','image/png','image/webp']),
   ('stories-media', 'stories-media', true, 31457280, array['image/jpeg','image/png','image/webp','video/mp4','video/quicktime']),
-  ('dm-media', 'dm-media', true, 15728640, array['image/jpeg','image/png','image/webp','video/mp4','video/quicktime','audio/webm','audio/mp4','audio/mpeg'])
+  -- public=false a propósito — antes era true. Un mensaje directo es
+  -- contenido privado 1-a-1 (a diferencia de una story, que el usuario
+  -- elige mostrar a sus amigos); con el bucket público, CUALQUIERA con
+  -- la URL podía leer una foto/video/audio de un DM ajeno sin ninguna
+  -- autenticación, sin importar qué dijera la policy de RLS de abajo
+  -- — un bucket público en Supabase se sirve directo, sin pasar por
+  -- RLS. Ver checklist de lanzamiento, sección 0. El frontend ahora
+  -- pide signed URLs de corta duración (createSignedUrl) en vez de
+  -- una URL pública fija — ver useSignedDmMediaUrl() en
+  -- apps/outloop-app/src/lib/hooks/useDirectMessages.ts.
+  ('dm-media', 'dm-media', false, 15728640, array['image/jpeg','image/png','image/webp','video/mp4','video/quicktime','audio/webm','audio/mp4','audio/mpeg'])
 on conflict (id) do update set
   public = excluded.public,
   file_size_limit = excluded.file_size_limit,
@@ -770,8 +926,27 @@ create policy "Avatars are publicly readable"
   on storage.objects for select using (bucket_id = 'avatars');
 create policy "Story media is publicly readable"
   on storage.objects for select using (bucket_id = 'stories-media');
-create policy "DM media is publicly readable"
-  on storage.objects for select using (bucket_id = 'dm-media');
+
+-- Reemplaza "DM media is publicly readable" (bucket público, cualquiera
+-- podía leer). Ahora bucket privado + esta policy: solo el remitente
+-- (dueño de la carpeta `dm/{su uid}/...`, mismo prefijo que exige el
+-- insert de abajo) o el destinatario del mensaje que referencia este
+-- archivo pueden generar una signed URL para leerlo. `media_url` en
+-- `direct_messages` guarda el path dentro del bucket (no una URL
+-- completa) desde este cambio en adelante.
+create policy "Solo remitente o destinatario pueden leer dm-media"
+  on storage.objects for select
+  using (
+    bucket_id = 'dm-media'
+    and (
+      name like 'dm/' || auth.uid()::text || '/%'
+      or exists (
+        select 1 from public.direct_messages dm
+        where dm.receiver_id = auth.uid()
+          and dm.media_url = name
+      )
+    )
+  );
 
 create policy "Users can upload own avatar"
   on storage.objects for insert
@@ -1847,6 +2022,170 @@ values (
 )
 on conflict (key) do nothing;
 
+-- ══════════════════════════════════════════════════════════════════
+-- PROMOCIÓN DE INMUEBLES
+-- ══════════════════════════════════════════════════════════════════
+-- Módulo nuevo: publicación de inmuebles (venta/arriendo) por agentes
+-- inmobiliarios verificados o por admin. Se muestran tanto como pines
+-- en el mapa (igual que un outloop, pero con su propio ícono/color en
+-- el frontend) como en un listado aparte. Gratis por ahora — sin
+-- suscripción ni pasarela de pago; `featured` queda listo para el día
+-- que se decida monetizar "destacar" un inmueble, pero hoy solo lo
+-- puede prender un admin a mano, no hay flujo de cobro conectado.
+
+-- `is_real_estate_agent` es admin-only (protegido más abajo en
+-- protect_profile_admin_columns, igual que `verified`) — nadie se
+-- auto-nombra agente inmobiliario.
+alter table public.profiles
+  add column if not exists is_real_estate_agent boolean not null default false;
+
+create table if not exists public.properties (
+  id                uuid primary key default uuid_generate_v4(),
+  owner_id          uuid references public.profiles(id) on delete cascade not null,
+  title             text not null check (char_length(title) between 1 and 100),
+  description       text check (description is null or char_length(description) <= 1500),
+  listing_type      text not null check (listing_type in ('venta', 'arriendo')),
+  property_type     text not null default 'apartamento'
+                       check (property_type in ('apartamento', 'casa', 'local', 'oficina', 'lote', 'finca')),
+  price             numeric(14,2) not null check (price >= 0),
+  currency          text not null default 'COP',
+  area_m2           numeric(8,2) check (area_m2 is null or area_m2 > 0),
+  bedrooms          integer check (bedrooms is null or bedrooms >= 0),
+  bathrooms         integer check (bathrooms is null or bathrooms >= 0),
+  address           text check (address is null or char_length(address) <= 200),
+  neighborhood      text,
+  city              text not null default 'medellin' references public.cities(key),
+  lat               double precision not null,
+  lng               double precision not null,
+  photo_urls        text[] not null default '{}',
+  contact_phone     text,
+  contact_whatsapp  text,
+  status            text not null default 'active' check (status in ('active', 'sold', 'rented', 'inactive')),
+  featured          boolean not null default false,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz
+);
+
+create index if not exists properties_city_status on public.properties (city, status);
+create index if not exists properties_owner        on public.properties (owner_id);
+create index if not exists properties_featured
+  on public.properties (featured, created_at desc) where featured = true;
+
+alter table public.properties enable row level security;
+
+-- Lectura: inmuebles activos son públicos; el dueño y los admins
+-- también ven los propios aunque no estén 'active' (para poder
+-- editarlos/reactivarlos).
+create policy "Los inmuebles activos son visibles para todos"
+  on public.properties for select
+  using (status = 'active' or owner_id = auth.uid() or public.is_admin(auth.uid()));
+
+-- Publicar: solo agentes verificados (profiles.is_real_estate_agent)
+-- o admin — y siempre a nombre de quien está autenticado, nunca a
+-- nombre de otro usuario.
+create policy "Solo agentes o admin pueden publicar inmuebles"
+  on public.properties for insert
+  with check (
+    owner_id = auth.uid()
+    and (
+      public.is_admin(auth.uid())
+      or exists (
+        select 1 from public.profiles
+        where id = auth.uid() and is_real_estate_agent = true
+      )
+    )
+  );
+
+create policy "El dueño o un admin puede editar el inmueble"
+  on public.properties for update
+  using (owner_id = auth.uid() or public.is_admin(auth.uid()));
+
+create policy "El dueño o un admin puede borrar el inmueble"
+  on public.properties for delete
+  using (owner_id = auth.uid() or public.is_admin(auth.uid()));
+
+-- `featured` es admin-only, igual que `profiles.verified` — el dueño
+-- puede editar todo lo demás de su inmueble (precio, fotos, status)
+-- pero no auto-destacarse. De paso, aprovecha este mismo trigger para
+-- mantener `updated_at` al día en cada edición.
+create or replace function public.protect_properties_admin_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.role() = 'service_role' or public.is_admin(auth.uid()) then
+    new.updated_at := now();
+    return new;
+  end if;
+
+  new.featured := old.featured;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_properties_admin_columns_trigger on public.properties;
+create trigger protect_properties_admin_columns_trigger
+  before update on public.properties
+  for each row execute procedure public.protect_properties_admin_columns();
+
+-- Bucket para fotos de inmuebles. Mismo patrón de carpeta propia que
+-- avatars/stories/dm-media: cada quien escribe solo dentro de
+-- `properties/{su user_id}/...`, pero además tiene que ser agente o
+-- admin (igual que el insert en la tabla) — si no, alguien no-agente
+-- podría subir fotos aunque nunca vaya a poder crear la fila de
+-- `properties` que las use.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('properties', 'properties', true, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "Las fotos de inmuebles son públicas"
+  on storage.objects for select using (bucket_id = 'properties');
+
+create policy "Agentes o admin pueden subir fotos de inmuebles"
+  on storage.objects for insert
+  with check (
+    bucket_id = 'properties'
+    and name like 'properties/' || auth.uid()::text || '/%'
+    and (
+      public.is_admin(auth.uid())
+      or exists (
+        select 1 from public.profiles
+        where id = auth.uid() and is_real_estate_agent = true
+      )
+    )
+  );
+
+create policy "El dueño o admin puede reemplazar sus fotos de inmuebles"
+  on storage.objects for update
+  using (
+    bucket_id = 'properties'
+    and (name like 'properties/' || auth.uid()::text || '/%' or public.is_admin(auth.uid()))
+  );
+
+create policy "El dueño o admin puede borrar sus fotos de inmuebles"
+  on storage.objects for delete
+  using (
+    bucket_id = 'properties'
+    and (name like 'properties/' || auth.uid()::text || '/%' or public.is_admin(auth.uid()))
+  );
+
+insert into public.modules (key, name, description, enabled, user_configurable, config)
+values (
+  'real_estate',
+  'Promoción de Inmuebles',
+  'Publicación de inmuebles (venta/arriendo) por agentes verificados o admin. Se muestran como pines en el mapa y en un listado aparte. Gratis por ahora, sin suscripción — ver MODELO_DE_NEGOCIO.md si se decide monetizar "destacar" a futuro.',
+  true,
+  false,
+  '{}'::jsonb
+)
+on conflict (key) do nothing;
+
 insert into public.plans (key, audience, name, description, price_cents, currency, billing_period, tier, features, commission_pct, active, sort_order) values
   ('venue_feed_patrocinado', 'venue', 'Aliado — feed patrocinado',
     'El venue paga por aparecer como tarjeta patrocinada en el feed de pins, con etiqueta visible y rotación limitada. No reemplaza contenido orgánico ni aparece dentro de chat/DMs. Exclusivo para aliados ya verificados en Outloop.',
@@ -2031,7 +2370,12 @@ create or replace function public.create_pin_with_consent(
 returns public.pins
 language plpgsql
 security definer
-set search_path = public
+-- 'extensions' además de 'public': en Supabase, uuid-ossp (uuid_generate_v4)
+-- vive en el schema `extensions`, no en `public`. Los defaults de columna
+-- (id uuid default uuid_generate_v4()) no sufren esto porque se resuelven
+-- aparte al crear la tabla, pero una función con search_path restringido sí
+-- necesita el schema explícito para encontrarla en tiempo de ejecución.
+set search_path = public, extensions
 as $$
 declare
   v_user_id uuid := auth.uid();

@@ -1,6 +1,6 @@
 
 import { describe, it, expect, vi } from 'vitest'
-import { ListUsers, BanUser, GrantPro, RevokePro, VerifyUser, DeactivateUser, ReactivateUser } from '../index'
+import { ListUsers, BanUser, GrantPro, RevokePro, VerifyUser, DeactivateUser, ReactivateUser, SetRealEstateAgent } from '../index'
 import { User, NotFoundError, ValidationError } from '@outloop/domain'
 import type { IUserRepository } from '@outloop/domain'
 
@@ -9,6 +9,7 @@ const makeUser = (overrides: Record<string, unknown> = {}) =>
     id: 'u1', username: 'test', displayName: 'Test User', avatarUrl: null,
     bio: null, languages: ['es'], interests: ['tech'], moodTags: [],
     isLocal: true, homeCountry: 'Colombia', verified: false,
+    isRealEstateAgent: false,
     proUntil: null, goals: [], onboardingCompleted: false,
     deactivated: false, deactivatedAt: null, deactivationReason: null,
     createdAt: new Date(),
@@ -27,6 +28,7 @@ function makeRepo(overrides: Partial<IUserRepository> = {}): IUserRepository {
     grantPro: vi.fn().mockResolvedValue(undefined),
     revokePro: vi.fn().mockResolvedValue(undefined),
     verify: vi.fn().mockResolvedValue(undefined),
+    setRealEstateAgent: vi.fn().mockResolvedValue(undefined),
     deactivate: vi.fn().mockResolvedValue(undefined),
     reactivate: vi.fn().mockResolvedValue(undefined),
     ...overrides,
@@ -143,6 +145,28 @@ describe('VerifyUser', () => {
     await useCase.execute('u1', 'admin-1')
     expect(repo.verify).toHaveBeenCalledWith('u1', 'admin-1')
     expect(repo.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('SetRealEstateAgent', () => {
+  it('throws NotFoundError for missing user', async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(null) })
+    const useCase = new SetRealEstateAgent(repo)
+    await expect(useCase.execute('missing', true)).rejects.toThrow(NotFoundError)
+  })
+
+  it('grants agent status', async () => {
+    const repo = makeRepo()
+    const useCase = new SetRealEstateAgent(repo)
+    await useCase.execute('u1', true, 'admin-1')
+    expect(repo.setRealEstateAgent).toHaveBeenCalledWith('u1', true, 'admin-1')
+  })
+
+  it('revokes agent status', async () => {
+    const repo = makeRepo()
+    const useCase = new SetRealEstateAgent(repo)
+    await useCase.execute('u1', false, 'admin-1')
+    expect(repo.setRealEstateAgent).toHaveBeenCalledWith('u1', false, 'admin-1')
   })
 })
 

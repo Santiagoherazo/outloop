@@ -102,9 +102,9 @@ select
 from information_schema.triggers
 where trigger_schema in ('public','auth')
 order by event_object_table;
--- ✅ Esperado: on_auth_user_created (auth.users) / after_member_join
---    (pin_members) / on_story_view (story_views) /
---    protect_profile_admin_columns_trigger (profiles) /
+-- ✅ Esperado: on_auth_user_created (auth.users) /
+--    before_member_join_capacity_check (pin_members) / on_story_view
+--    (story_views) / protect_profile_admin_columns_trigger (profiles) /
 --    protect_last_admin_trigger (admin_users) /
 --    on_community_approved (communities)
 
@@ -385,6 +385,46 @@ select has_function_privilege(
   'execute'
 ) as authenticated_puede_ejecutar;
 -- ✅ Esperado: true
+
+-- ─── 26. Módulo Promoción de Inmuebles: objetos presentes ──────────
+select 'modules' as objeto, count(*) as filas
+from public.modules where key = 'real_estate'
+union all
+select 'properties (tabla)', count(*)
+from information_schema.tables
+where table_schema = 'public' and table_name = 'properties'
+union all
+select 'profiles.is_real_estate_agent (columna)', count(*)
+from information_schema.columns
+where table_schema = 'public' and table_name = 'profiles' and column_name = 'is_real_estate_agent'
+union all
+select 'bucket properties', count(*)
+from storage.buckets where id = 'properties';
+-- ✅ Esperado: las 4 filas en 1
+
+-- ─── 27. Módulo Promoción de Inmuebles: policies de RLS (esperado: 4) ──
+select policyname, cmd
+from pg_policies
+where schemaname = 'public' and tablename = 'properties'
+order by policyname;
+
+-- ─── 28. dm-media debe ser privado (checklist de lanzamiento, sección 0) ──
+select id, public from storage.buckets where id = 'dm-media';
+-- ✅ Esperado: public = false
+
+-- ─── 29. Bloqueo global: funciones presentes (checklist, sección 5) ──
+select routine_name, security_type
+from information_schema.routines
+where routine_schema = 'public'
+  and routine_name in ('is_blocked_between', 'block_user', 'unblock_user')
+order by routine_name;
+-- ✅ Esperado: 3 filas, todas SECURITY DEFINER
+
+-- ─── 30. Trigger de capacidad debe ser BEFORE INSERT (checklist, sección 10) ──
+select trigger_name, event_manipulation, action_timing
+from information_schema.triggers
+where event_object_table = 'pin_members';
+-- ✅ Esperado: before_member_join_capacity_check / INSERT / BEFORE
 
 -- ══════════════════════════════════════════════════════════════════
 -- ✅ Si todos los bloques devuelven los valores esperados = OK

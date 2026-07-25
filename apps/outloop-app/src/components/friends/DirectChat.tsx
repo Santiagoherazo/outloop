@@ -1,12 +1,13 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { ArrowLeft, Send, Image, Video, Clock, Check, CheckCheck, X, Play } from 'lucide-react'
+import { ArrowLeft, Send, Image, Video, Clock, Check, CheckCheck, X, Play, MoreVertical, UserX } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
 import { cn, timeAgo } from '@/lib/utils'
-import { useDirectMessages, useSendDirectMessage, useUploadDmMedia } from '@/lib/hooks/useDirectMessages'
+import { useDirectMessages, useSendDirectMessage, useUploadDmMedia, useSignedDmMediaUrl } from '@/lib/hooks/useDirectMessages'
+import { useBlockUser } from '@/lib/hooks/useFriends'
 import { DirectMessage, Profile } from '@/types'
 
 interface DirectChatProps {
@@ -18,14 +19,22 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
   const router = useRouter()
   const [text, setText] = useState('')
   const [ephemeral, setEphemeral] = useState(false)
-  const [preview, setPreview] = useState<{ url: string; type: 'image' | 'video' } | null>(null)
+  const [preview, setPreview] = useState<{ path: string; localUrl: string; type: 'image' | 'video' } | null>(null)
   const [sending, setSending] = useState(false)
+  const [showMenu, setShowMenu] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const { messages, isLoading } = useDirectMessages(myUserId, friend.id)
   const sendMsg = useSendDirectMessage()
   const { upload, uploading } = useUploadDmMedia()
+  const blockUser = useBlockUser()
+
+  const handleBlock = async () => {
+    if (!confirm(`¿Bloquear a ${friend.display_name}? No va a poder ver tus outloops, unirse a ellos, ni mandarte mensajes.`)) return
+    await blockUser.mutateAsync(friend.id)
+    router.back()
+  }
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -38,10 +47,11 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
       if (preview) {
         await sendMsg.mutateAsync({
           receiverId: friend.id,
-          mediaUrl: preview.url,
+          mediaUrl: preview.path,
           mediaType: preview.type,
           ephemeral,
         })
+        URL.revokeObjectURL(preview.localUrl)
         setPreview(null)
       } else {
         await sendMsg.mutateAsync({ receiverId: friend.id, content: text.trim(), ephemeral })
@@ -57,8 +67,13 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
     const file = e.target.files?.[0]
     if (!file) return
     try {
-      const { url, type } = await upload(file, myUserId)
-      setPreview({ url, type: type as 'image' | 'video' })
+      // Preview local con URL.createObjectURL — no depende de una URL
+      // de red (el bucket es privado, no hay una URL pública fija que
+      // pedir justo después de subir). Se libera con revokeObjectURL
+      // al enviar o al cancelar.
+      const localUrl = URL.createObjectURL(file)
+      const { path, type } = await upload(file, myUserId)
+      setPreview({ path, localUrl, type: type as 'image' | 'video' })
     } catch (err) {
       alert(err instanceof Error ? err.message : 'No se pudo subir el archivo.')
     } finally {
@@ -77,6 +92,21 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-mist-050 truncate">{friend.display_name}</p>
           <p className="text-[10px] text-mist-500">{friend.is_local ? '🏠 Local' : '✈️ Visitante'}</p>
+        </div>
+        <div className="relative">
+          <button onClick={() => setShowMenu((s) => !s)} className="p-1.5 rounded-xl hover:bg-ink-800">
+            <MoreVertical className="w-5 h-5 text-mist-300" />
+          </button>
+          {showMenu && (
+            <div className="absolute right-0 top-full mt-1 w-44 bg-ink-800 border border-ink-700 rounded-xl shadow-xl overflow-hidden z-20">
+              <button
+                onClick={() => { setShowMenu(false); handleBlock() }}
+                className="w-full text-left px-4 py-2.5 text-xs text-live-500 hover:bg-ink-700 transition-colors flex items-center gap-2"
+              >
+                <UserX className="w-3.5 h-3.5" /> Bloquear a {friend.display_name.split(' ')[0]}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -103,10 +133,10 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
       {preview && (
         <div className="relative mx-4 mb-2 rounded-2xl overflow-hidden border border-ink-700 bg-ink-950">
           {preview.type === 'image'
-            ? <img src={preview.url} className="w-full max-h-48 object-cover" alt="preview" />
-            : <video src={preview.url} className="w-full max-h-48 object-cover" muted />}
+            ? <img src={preview.localUrl} className="w-full max-h-48 object-cover" alt="preview" />
+            : <video src={preview.localUrl} className="w-full max-h-48 object-cover" muted />}
           <button
-            onClick={() => setPreview(null)}
+            onClick={() => { URL.revokeObjectURL(preview.localUrl); setPreview(null) }}
             className="absolute top-2 right-2 bg-black/50 rounded-full p-1"
           >
             <X className="w-3.5 h-3.5 text-white" />
@@ -183,6 +213,10 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
 function DmBubble({ msg, isOwn }: { msg: DirectMessage; isOwn: boolean }) {
   const [showVideo, setShowVideo] = useState(false)
   const isEphemeral = !!msg.expires_at
+  // media_url ahora guarda el PATH dentro del bucket privado dm-media,
+  // no una URL pública fija — se resuelve a una signed URL de corta
+  // duración acá, en el momento de mostrar el mensaje.
+  const { data: signedUrl, isLoading: loadingMedia } = useSignedDmMediaUrl(msg.media_url)
 
   return (
     <div className={cn('flex', isOwn ? 'justify-end' : 'justify-start')}>
@@ -194,13 +228,16 @@ function DmBubble({ msg, isOwn }: { msg: DirectMessage; isOwn: boolean }) {
             isOwn ? 'rounded-tr-sm' : 'rounded-tl-sm',
             isEphemeral && 'ring-2 ring-amber-400'
           )}>
-            {msg.media_type === 'image' && (
-              <img src={msg.media_url} className="max-w-[220px] max-h-[280px] object-cover" alt="" />
+            {loadingMedia && (
+              <div className="w-[220px] h-[160px] bg-ink-800 animate-pulse" />
             )}
-            {msg.media_type === 'video' && (
+            {!loadingMedia && signedUrl && msg.media_type === 'image' && (
+              <img src={signedUrl} className="max-w-[220px] max-h-[280px] object-cover" alt="" />
+            )}
+            {!loadingMedia && signedUrl && msg.media_type === 'video' && (
               <div className="relative max-w-[220px]">
                 <video
-                  src={msg.media_url}
+                  src={signedUrl}
                   className="max-h-[280px] w-full object-cover"
                   controls={showVideo}
                   muted
@@ -213,6 +250,11 @@ function DmBubble({ msg, isOwn }: { msg: DirectMessage; isOwn: boolean }) {
                     <Play className="w-10 h-10 text-white" />
                   </button>
                 )}
+              </div>
+            )}
+            {!loadingMedia && !signedUrl && (
+              <div className="w-[220px] py-6 flex items-center justify-center text-xs text-mist-500 bg-ink-800">
+                No se pudo cargar el archivo
               </div>
             )}
           </div>

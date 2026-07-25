@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Map, Users, User, Sparkles } from 'lucide-react'
+import { Map, Users, User, Sparkles, Home } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useModules } from '@/lib/hooks/useModules'
 
@@ -16,14 +16,15 @@ const BASE_TABS = [
 ] as const
 
 const COMMUNITIES_TAB = { href: '/communities', label: 'Comunidades', icon: Sparkles } as const
+const PROPERTIES_TAB = { href: '/properties', label: 'Inmuebles', icon: Home } as const
 const PROFILE_TAB = { href: '/profile', label: 'Perfil', icon: User } as const
 
 /**
  * Nav inferior — fiel a la barra sólida del mockup de referencia: una sola
  * píldora contenedora con icono + etiqueta por tab, el activo en amarillo
  * de acento (el mismo tono del CTA principal), sobre fondo navy translúcido.
- * "Comunidades" solo aparece si el módulo `communities` está activo
- * (ver /modules en el panel admin).
+ * "Comunidades" e "Inmuebles" solo aparecen si sus módulos (`communities`,
+ * `real_estate`) están activos (ver /modules en el panel admin).
  */
 export function BottomNav({ notifCount = 0 }: BottomNavProps) {
   const pathname = usePathname()
@@ -32,6 +33,7 @@ export function BottomNav({ notifCount = 0 }: BottomNavProps) {
   const tabs = [
     ...BASE_TABS,
     ...(isEnabled('communities') ? [COMMUNITIES_TAB] : []),
+    ...(isEnabled('real_estate') ? [PROPERTIES_TAB] : []),
     PROFILE_TAB,
   ]
 

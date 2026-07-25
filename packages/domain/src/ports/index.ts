@@ -41,11 +41,15 @@ export interface IUserRepository {
     verified?: boolean
     isLocal?: boolean
     deactivated?: boolean
+    isRealEstateAgent?: boolean
   }): Promise<PaginatedResult<User>>
   ban(id: string, reason: string, actorId?: string | null): Promise<void>
   grantPro(id: string, until: Date, actorId?: string | null): Promise<void>
   revokePro(id: string, actorId?: string | null): Promise<void>
   verify(id: string, actorId?: string | null): Promise<void>
+  /** Habilita/deshabilita el flag `is_real_estate_agent` — único requisito
+   * (junto con ser admin) para publicar en el módulo de inmuebles. */
+  setRealEstateAgent(id: string, value: boolean, actorId?: string | null): Promise<void>
   deactivate(id: string, reason: string | null, actorId?: string | null): Promise<void>
   reactivate(id: string, actorId?: string | null): Promise<void>
 }

@@ -187,6 +187,51 @@ export function useRemoveFriend() {
   })
 }
 
+/**
+ * Bloquear es global — no solo "dejar de ser amigos". Una vez
+ * bloqueado, esa persona deja de poder ver o unirse a tus outloops
+ * (RLS de `pins`/`pin_members`, ver setup.sql), no puede mandarte DMs
+ * nuevos (su policy de insert ya exigía amistad 'accepted', que este
+ * bloqueo pisa), y se corta cualquier ubicación en vivo compartida en
+ * las dos direcciones. Todo eso pasa atómico en el servidor vía la
+ * función `block_user` — ver el comentario en supabase/migrations/setup.sql
+ * sobre por qué esto no se puede resolver con updates sueltos desde acá.
+ */
+export function useBlockUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (otherUserId: string) => {
+      const supabase = createClient()
+      const { error } = await supabase.rpc('block_user', { p_target_id: otherUserId })
+      if (error) throw new Error(error.message)
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['friends'] })
+      qc.invalidateQueries({ queryKey: ['friend-requests'] })
+      qc.invalidateQueries({ queryKey: ['friendship-status'] })
+      qc.invalidateQueries({ queryKey: ['pins'] })
+      qc.invalidateQueries({ queryKey: ['direct-messages'] })
+    },
+  })
+}
+
+export function useUnblockUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (otherUserId: string) => {
+      const supabase = createClient()
+      const { error } = await supabase.rpc('unblock_user', { p_target_id: otherUserId })
+      if (error) throw new Error(error.message)
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['friends'] })
+      qc.invalidateQueries({ queryKey: ['friend-requests'] })
+      qc.invalidateQueries({ queryKey: ['friendship-status'] })
+      qc.invalidateQueries({ queryKey: ['pins'] })
+    },
+  })
+}
+
 export function usePinInvites(userId?: string) {
   return useQuery({
     queryKey: ['pin-invites', userId],

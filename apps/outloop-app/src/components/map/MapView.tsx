@@ -3,10 +3,10 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { Pin, Venue } from '@/types'
+import { Pin, Venue, Property } from '@/types'
 import { useCategories } from '@/lib/hooks/useCategories'
 import { useMapStore } from '@/lib/stores'
-import { MEDELLIN_CENTER } from '@/lib/utils'
+import { MEDELLIN_CENTER, formatPrice } from '@/lib/utils'
 import { Crosshair } from 'lucide-react'
 
 /**
@@ -48,16 +48,18 @@ const MAP_STYLE: maplibregl.StyleSpecification = {
 interface MapViewProps {
   pins: Pin[]
   venues?: Venue[]
+  properties?: Property[]
   onMapClick?: (coords: [number, number]) => void
 }
 
-export function MapView({ pins, venues = [], onMapClick }: MapViewProps) {
+export function MapView({ pins, venues = [], properties = [], onMapClick }: MapViewProps) {
   const { getMeta: getPinCategoryMeta } = useCategories('pin')
   const { getMeta: getVenueCategoryMeta } = useCategories('venue')
   const mapContainer = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const markers = useRef<Map<string, maplibregl.Marker>>(new Map())
   const venueMarkers = useRef<Map<string, maplibregl.Marker>>(new Map())
+  const propertyMarkers = useRef<Map<string, maplibregl.Marker>>(new Map())
   const userMarker = useRef<maplibregl.Marker | null>(null)
   const centeredOnUser = useRef(false)
   const isProgrammaticFly = useRef(false)
@@ -335,6 +337,83 @@ export function MapView({ pins, venues = [], onMapClick }: MapViewProps) {
     }
   }, [updateVenueMarkers])
 
+  const updatePropertyMarkers = useCallback(() => {
+    if (!map.current) return
+
+    const currentIds = new Set(properties.map(p => p.id))
+
+    propertyMarkers.current.forEach((marker, id) => {
+      if (!currentIds.has(id)) {
+        marker.remove()
+        propertyMarkers.current.delete(id)
+      }
+    })
+
+    properties.forEach((property) => {
+      if (propertyMarkers.current.has(property.id)) return
+
+      const isForSale = property.listing_type === 'venta'
+      const el = document.createElement('div')
+
+      const wrapper = document.createElement('div')
+      wrapper.className = `remarker${property.featured ? ' remarker--featured' : ''}`
+
+      const badge = document.createElement('div')
+      badge.className = 'remarker__badge'
+      const emoji = document.createElement('span')
+      emoji.className = 'remarker__emoji'
+      emoji.textContent = '🏠'
+      badge.appendChild(emoji)
+      wrapper.appendChild(badge)
+
+      const label = document.createElement('span')
+      label.className = 'remarker__label'
+      // property.price/currency vienen de la DB, pero formatPrice solo
+      // formatea números — no hay riesgo de XSS acá.
+      label.textContent = formatPrice(property.price, property.currency)
+      wrapper.appendChild(label)
+
+      el.appendChild(wrapper)
+
+      // El popup sí necesita markup — se escapa cualquier campo de texto
+      // libre (title, neighborhood) antes de interpolar, igual que en los
+      // popups de venues.
+      const safeTitle = escapeHtml(property.title)
+      const safeNeighborhood = escapeHtml(property.neighborhood)
+      const safePhoto = escapeHtml(property.photo_urls?.[0])
+
+      const popup = new maplibregl.Popup({ offset: 18, closeButton: true, className: 'repopup', maxWidth: '260px' })
+        .setHTML(`
+          <div class="repopup__inner">
+            ${property.photo_urls?.[0] ? `<img class="repopup__photo" src="${safePhoto}" alt="${safeTitle}" />` : ''}
+            <p class="repopup__price">${formatPrice(property.price, property.currency)}${isForSale ? '' : '/mes'}</p>
+            <p class="repopup__name">${safeTitle}</p>
+            <p class="repopup__meta">${isForSale ? 'En venta' : 'En arriendo'}${property.neighborhood ? ` · ${safeNeighborhood}` : ''}</p>
+            <a class="repopup__cta" href="/property/${property.id}">Ver detalle →</a>
+          </div>`)
+
+      const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([property.lng, property.lat])
+        .setPopup(popup)
+        .addTo(map.current!)
+
+      el.addEventListener('click', (e) => {
+        e.stopPropagation()
+        marker.togglePopup()
+      })
+
+      propertyMarkers.current.set(property.id, marker)
+    })
+  }, [properties])
+
+  useEffect(() => {
+    if (map.current?.isStyleLoaded()) {
+      updatePropertyMarkers()
+    } else {
+      map.current?.on('load', updatePropertyMarkers)
+    }
+  }, [updatePropertyMarkers])
+
   return (
     <>
       <style>{`
@@ -485,6 +564,67 @@ export function MapView({ pins, venues = [], onMapClick }: MapViewProps) {
         .vpopup__row { font-size: 11px; color: #b6c0ca; margin: 6px 0 0; line-height: 1.4; }
         .vpopup__desc { font-size: 11px; color: #b6c0ca; margin: 6px 0 0; line-height: 1.4; }
         .vpopup__discount { font-size: 11px; color: #3fd4e6; font-weight: 600; margin: 6px 0 0; }
+
+        /* ── Markers de inmuebles (módulo Promoción de Inmuebles) ── */
+        .remarker { cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .remarker__badge {
+          width: 38px;
+          height: 38px;
+          border-radius: 12px;
+          background: #7c5cff;
+          border: 2.5px solid #0a121a;
+          box-shadow: 0 3px 10px rgba(124, 92, 255, 0.4);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          transition: transform .15s;
+        }
+        .remarker:hover .remarker__badge { transform: scale(1.12); }
+        .remarker--featured .remarker__badge {
+          box-shadow: 0 0 0 2px #ffd23f, 0 3px 12px rgba(255, 210, 63, 0.5);
+        }
+        .remarker__emoji { font-size: 17px; line-height: 1; }
+        .remarker__label {
+          font-size: 10px;
+          font-weight: 700;
+          color: #f5f7fa;
+          background: rgba(124, 92, 255, 0.92);
+          padding: 2px 8px;
+          border-radius: 999px;
+          white-space: nowrap;
+          max-width: 120px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .repopup .maplibregl-popup-content {
+          background: #10181f;
+          border: 1px solid #2b3742;
+          border-radius: 20px;
+          padding: 10px 14px;
+          box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+        }
+        .repopup .maplibregl-popup-tip { border-top-color: #10181f; }
+        .repopup .maplibregl-popup-close-button { color: #7c8a97; font-size: 16px; padding: 2px 6px; }
+        .repopup .maplibregl-popup-close-button:hover { background: transparent; color: #f5f7fa; }
+        .repopup__photo {
+          width: 100%;
+          height: 96px;
+          object-fit: cover;
+          border-radius: 10px;
+          margin: -2px 0 8px;
+          display: block;
+        }
+        .repopup__price { font-size: 15px; font-weight: 800; color: #7c5cff; margin: 0; }
+        .repopup__name { font-size: 12px; font-weight: 600; color: #f5f7fa; margin: 4px 0 0; }
+        .repopup__meta { font-size: 11px; color: #7c8a97; margin: 2px 0 0; }
+        .repopup__cta {
+          display: block;
+          margin-top: 8px;
+          font-size: 11px;
+          font-weight: 700;
+          color: #3fd4e6;
+          text-decoration: none;
+        }
       `}</style>
 
       <div ref={mapContainer} className="w-full h-full" />

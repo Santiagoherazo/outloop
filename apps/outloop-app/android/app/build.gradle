@@ -34,8 +34,16 @@ android {
             debuggable true
         }
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // Antes en false: el APK que de verdad se distribuye salía sin
+            // shrink/ofuscación (más fácil de decompilar). Las reglas
+            // necesarias para que esto no rompa el bridge de Capacitor
+            // (que usa reflection) están en proguard-rules.pro — probar
+            // un build local (`./gradlew assembleRelease`) antes de
+            // confiar ciegamente en este cambio, plugins nativos con
+            // reflection son justo el tipo de cosa que R8 puede romper
+            // en silencio si falta alguna regla de -keep.
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             // Usa signing si hay keystore, sino debug signing
             if (System.getenv("KEYSTORE_FILE") != null) {
                 signingConfig signingConfigs.release

@@ -237,7 +237,7 @@ El esquema vive en **exactamente 4 archivos**, sin migraciones incrementales sue
 
 **7 funciones:** `handle_new_user` (crea el perfil al registrarse), `check_pin_capacity`, `handle_story_view`, `is_admin(uuid)`, `protect_profile_admin_columns` (fix de seguridad — ver `SECURITY_AUDIT.md`), `is_module_enabled_for(uuid, text)` (resuelve el estado final de un módulo — ver sección 6), y `protect_last_admin()` (impide borrar al último admin).
 
-**5 triggers:** `on_auth_user_created`, `after_member_join`, `on_story_view`, `protect_profile_admin_columns_trigger`, `protect_last_admin_trigger`.
+**5 triggers:** `on_auth_user_created`, `before_member_join_capacity_check` (BEFORE INSERT — rechaza el insert si el pin ya está lleno, en vez de solo marcarlo `full` después), `on_story_view`, `protect_profile_admin_columns_trigger`, `protect_last_admin_trigger`.
 
 **46 policies de RLS** repartidas entre las 17 tablas (incluye 4 de `support_tickets`: insert propio, select propio, select admin, update admin), más las policies de `storage.objects` (fuera del conteo de `public`, ya fusionadas dentro de `setup.sql`/`reset.sql`) — es la capa de autorización real de todo el proyecto (las 3 apps usan la anon key + RLS, no la service role, salvo la Edge Function `expire-pins`).
 

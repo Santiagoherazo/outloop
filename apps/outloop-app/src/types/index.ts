@@ -11,6 +11,10 @@ export type FriendshipStatus = 'pending' | 'accepted' | 'blocked'
 
 export type UserGoal = 'networking' | 'friends' | 'experiences' | 'romantic'
 
+export type PropertyListingType = 'venta' | 'arriendo'
+export type PropertyType = 'apartamento' | 'casa' | 'local' | 'oficina' | 'lote' | 'finca'
+export type PropertyStatus = 'active' | 'sold' | 'rented' | 'inactive'
+
 export interface Profile {
   id: string
   username: string | null
@@ -24,6 +28,7 @@ export interface Profile {
   is_local: boolean
   home_country: string | null
   verified: boolean
+  is_real_estate_agent: boolean
   pro_until: string | null
   onboarding_completed: boolean
   banned: boolean
@@ -33,6 +38,40 @@ export interface Profile {
   deactivation_reason: string | null
   created_at: string
 }
+
+/**
+ * Módulo "Promoción de Inmuebles" — ver
+ * supabase/migrations/setup.sql (sección PROMOCIÓN DE INMUEBLES).
+ * `featured` es admin-only (protegido por trigger en la DB, no solo
+ * en el frontend); no hay flujo de pago conectado todavía, es gratis.
+ */
+export interface Property {
+  id: string
+  owner_id: string
+  title: string
+  description: string | null
+  listing_type: PropertyListingType
+  property_type: PropertyType
+  price: number
+  currency: string
+  area_m2: number | null
+  bedrooms: number | null
+  bathrooms: number | null
+  address: string | null
+  neighborhood: string | null
+  city: string
+  lat: number
+  lng: number
+  photo_urls: string[]
+  contact_phone: string | null
+  contact_whatsapp: string | null
+  status: PropertyStatus
+  featured: boolean
+  created_at: string
+  updated_at: string | null
+  owner?: Profile
+}
+
 
 export interface Pin {
   id: string

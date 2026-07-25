@@ -16,6 +16,7 @@ function toUser(row: Record<string, unknown>): User {
     isLocal: (row.is_local as boolean) ?? false,
     homeCountry: (row.home_country as string) ?? null,
     verified: (row.verified as boolean) ?? false,
+    isRealEstateAgent: (row.is_real_estate_agent as boolean) ?? false,
     proUntil: row.pro_until ? new Date(row.pro_until as string) : null,
     goals: (row.goals as UserGoalValue[]) ?? [],
     onboardingCompleted: (row.onboarding_completed as boolean) ?? false,
@@ -92,6 +93,7 @@ export class SupabaseUserRepository implements IUserRepository {
   async grantPro() { throw new Error('Not implemented in onboarding scope') }
   async revokePro() { throw new Error('Not implemented in onboarding scope') }
   async verify() { throw new Error('Not implemented in onboarding scope') }
+  async setRealEstateAgent() { throw new Error('Not implemented in onboarding scope') }
   async deactivate() { throw new Error('Not implemented in onboarding scope') }
   async reactivate() { throw new Error('Not implemented in onboarding scope') }
 }

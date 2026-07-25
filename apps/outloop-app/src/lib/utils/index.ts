@@ -73,6 +73,19 @@ export function formatDistance(km: number): string {
   return `${km.toFixed(1)}km`
 }
 
+/** Precio de inmuebles — sin decimales, con separador de miles local. */
+export function formatPrice(price: number, currency = 'COP'): string {
+  try {
+    return new Intl.NumberFormat('es-CO', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0,
+    }).format(price)
+  } catch {
+    return `${currency} ${price.toLocaleString('es-CO')}`
+  }
+}
+
 export const MEDELLIN_CENTER: [number, number] = [-75.5636, 6.2442]
 
 export interface CityLike {

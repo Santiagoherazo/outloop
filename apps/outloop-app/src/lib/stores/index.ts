@@ -23,6 +23,13 @@ interface MapState {
   setShowNewPinModal: (show: boolean) => void
   newPinCoords: [number, number] | null
   setNewPinCoords: (coords: [number, number] | null) => void
+  /** Módulo Promoción de Inmuebles — mismo patrón que los pines. */
+  selectedPropertyId: string | null
+  setSelectedPropertyId: (id: string | null) => void
+  showNewPropertyModal: boolean
+  setShowNewPropertyModal: (show: boolean) => void
+  newPropertyCoords: [number, number] | null
+  setNewPropertyCoords: (coords: [number, number] | null) => void
 }
 
 export const useMapStore = create<MapState>((set) => ({
@@ -36,6 +43,12 @@ export const useMapStore = create<MapState>((set) => ({
   setShowNewPinModal: (show) => set({ showNewPinModal: show }),
   newPinCoords: null,
   setNewPinCoords: (coords) => set({ newPinCoords: coords }),
+  selectedPropertyId: null,
+  setSelectedPropertyId: (id) => set({ selectedPropertyId: id }),
+  showNewPropertyModal: false,
+  setShowNewPropertyModal: (show) => set({ showNewPropertyModal: show }),
+  newPropertyCoords: null,
+  setNewPropertyCoords: (coords) => set({ newPropertyCoords: coords }),
 }))
 
 interface PendingCity {

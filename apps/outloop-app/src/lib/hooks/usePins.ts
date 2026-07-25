@@ -246,6 +246,13 @@ export function useJoinPin() {
       })
       if (error) {
         if (error.code === '23505') throw new Error('Ya eres miembro de este outloop')
+        // Antes esto no podía pasar acá — check_pin_capacity() corría
+        // AFTER INSERT, así que el insert siempre pasaba y recién
+        // después se marcaba el pin como 'full'. Ahora corre BEFORE
+        // INSERT y puede rechazar el insert mismo si alguien más ganó
+        // la carrera por el último cupo — ver checklist de lanzamiento,
+        // sección 10.
+        if (error.message.includes('ya está lleno')) throw new Error('Alguien más se unió justo antes que tú — este outloop ya está lleno')
         throw new Error(error.message)
       }
 

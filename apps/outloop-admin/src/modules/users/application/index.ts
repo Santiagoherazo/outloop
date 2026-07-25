@@ -92,6 +92,26 @@ export class VerifyUser {
   }
 }
 
+/** Habilita/deshabilita a alguien como agente inmobiliario — único
+ * requisito (junto con ser admin) para publicar en el módulo
+ * "Promoción de Inmuebles". */
+export class SetRealEstateAgent {
+  constructor(private readonly userRepo: IUserRepository) {}
+
+  async execute(userId: string, value: boolean, actorId?: string | null): Promise<User> {
+    const user = await this.userRepo.findById(userId)
+    if (!user) {
+      throw new NotFoundError('User', userId)
+    }
+    await this.userRepo.setRealEstateAgent(userId, value, actorId)
+    const updated = await this.userRepo.findById(userId)
+    if (!updated) {
+      throw new NotFoundError('User', userId)
+    }
+    return updated
+  }
+}
+
 /** Desactiva la cuenta sin borrar ningún dato: el perfil, sus pins, mensajes,
  * etc. quedan intactos, solo se marca `deactivated` y se oculta de la app.
  * Queda registrado en `user_status_history`, distinto de un ban (sanción). */

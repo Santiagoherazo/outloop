@@ -17,6 +17,7 @@ const makeUser = (overrides: Partial<Parameters<typeof User.create>[0]> = {}) =>
     isLocal: true,
     homeCountry: 'Colombia',
     verified: false,
+    isRealEstateAgent: false,
     proUntil: null,
     goals: ['networking'],
     onboardingCompleted: true,

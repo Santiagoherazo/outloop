@@ -160,11 +160,28 @@ export function useSendDirectMessage() {
 const MAX_DM_MEDIA_BYTES = 15 * 1024 * 1024 // 15MB
 const ALLOWED_DM_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'audio/webm', 'audio/mp4', 'audio/mpeg']
 
+// Whitelist de extensiones — antes se tomaba lo que viniera después del
+// último punto en file.name sin validar (`file.name.split('.').pop()`).
+// No era explotable como path traversal real (el prefijo `dm/{uid}/` ya
+// lo fija el propio auth.uid(), la policy de storage no deja escribir
+// fuera de ahí), pero es higiene de input floja — ver checklist de
+// lanzamiento, sección 10.
+const EXT_BY_MIME: Record<string, string> = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+  'video/mp4': 'mp4', 'video/quicktime': 'mov',
+  'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3',
+}
+
 export function useUploadDmMedia() {
   const [progress, setProgress] = useState(0)
   const [uploading, setUploading] = useState(false)
 
-  const upload = useCallback(async (file: File, senderId: string): Promise<{ url: string; type: 'image' | 'video' | 'audio' }> => {
+  // Devuelve el PATH dentro del bucket, no una URL pública — el bucket
+  // `dm-media` es privado (ver supabase/migrations/setup.sql, checklist
+  // de lanzamiento sección 0). Leer el archivo después requiere pedir
+  // una signed URL de corta duración vía useSignedDmMediaUrl(path), no
+  // armar un link público fijo.
+  const upload = useCallback(async (file: File, senderId: string): Promise<{ path: string; type: 'image' | 'video' | 'audio' }> => {
     if (!ALLOWED_DM_TYPES.includes(file.type)) {
       throw new Error('Formato no soportado.')
     }
@@ -176,7 +193,7 @@ export function useUploadDmMedia() {
     setUploading(true)
     setProgress(0)
 
-    const ext = file.name.split('.').pop() ?? 'bin'
+    const ext = EXT_BY_MIME[file.type] ?? 'bin'
     const path = `dm/${senderId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
     const type = file.type.startsWith('video') ? 'video'
       : file.type.startsWith('audio') ? 'audio'
@@ -184,19 +201,52 @@ export function useUploadDmMedia() {
 
     const { error } = await supabase.storage
       .from('dm-media')
-      .upload(path, file, { cacheControl: '3600', upsert: false })
+      .upload(path, file, { cacheControl: '3600', upsert: false, contentType: file.type })
 
+    setUploading(false)
     if (error) {
-      setUploading(false)
       throw new Error(error.message)
     }
-
-    const { data } = supabase.storage.from('dm-media').getPublicUrl(path)
-    setUploading(false)
     setProgress(100)
 
-    return { url: data.publicUrl, type }
+    return { path, type }
   }, [])
 
   return { upload, uploading, progress }
+}
+
+const SIGNED_URL_TTL_SECONDS = 60 * 60 // 1h — de sobra para ver el chat de una sentada; se re-pide sola si expira mientras tanto.
+
+/**
+ * Resuelve el path guardado en `direct_messages.media_url` a una signed
+ * URL de corta duración. El bucket `dm-media` es privado — no existe
+ * más una URL fija que sirva para siempre, así que esto se pide cada
+ * vez que se renderiza el mensaje (con cache de react-query para no
+ * repetir la llamada en cada re-render).
+ */
+export function useSignedDmMediaUrl(path: string | null | undefined) {
+  return useQuery({
+    queryKey: ['dm-media-signed-url', path],
+    enabled: !!path,
+    staleTime: (SIGNED_URL_TTL_SECONDS - 300) * 1000, // se refresca antes de que la firma expire
+    queryFn: async (): Promise<string | null> => {
+      if (!path) return null
+      // Mensajes viejos, de antes de este cambio, todavía pueden tener
+      // guardada la URL pública completa en vez del path — si ya
+      // empieza con http, se usa tal cual (va a fallar igual si el
+      // bucket ya se puso privado, pero no rompe el tipo del dato).
+      if (path.startsWith('http')) return path
+
+      const supabase = createClient()
+      const { data, error } = await supabase.storage
+        .from('dm-media')
+        .createSignedUrl(path, SIGNED_URL_TTL_SECONDS)
+
+      if (error) {
+        console.error('No se pudo generar signed URL para dm-media:', error.message)
+        return null
+      }
+      return data.signedUrl
+    },
+  })
 }
