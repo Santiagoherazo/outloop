@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ícono de la barra de notificaciones. Android exige que este sea
+  monocromático (una sola silueta blanca sobre transparente) — a
+  diferencia del ícono de la app (que sí puede ser a color), este se
+  pinta con el color de acento del sistema/canal, y si le pasás un
+  ícono a color, Android lo va a renderizar como un cuadrado gris
+  sólido en Android 5+. Silueta simple de un pin de ubicación, en
+  línea con la marca (Outloop = puntos en el mapa).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z"/>
+</vector>

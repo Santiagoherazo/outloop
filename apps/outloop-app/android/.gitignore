@@ -18,6 +18,13 @@ captures/
 .idea/
 .externalNativeBuild
 .cxx/
+
+# ── Firebase (push notifications) — específico de cada proyecto de
+# Firebase, cada quien lo baja de su propia consola. No es un secret
+# en el sentido estricto (Google dice que es seguro commitearlo), pero
+# es config de ambiente, no código — cada dev/CI debería poner el suyo.
+google-services.json
+
 *.hprof
 freeline.py
 freeline/

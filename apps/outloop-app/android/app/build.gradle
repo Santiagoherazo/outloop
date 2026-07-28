@@ -1,5 +1,16 @@
 apply plugin: 'com.android.application'
 
+// Push notifications (FCM) — el plugin de Google Services necesita
+// google-services.json para funcionar, y ese archivo hay que bajarlo
+// a mano desde la consola de Firebase (ver el comentario grande en
+// supabase/functions/send-push/index.ts para los pasos exactos). Se
+// aplica SOLO si el archivo ya está — así el build de nadie se rompe
+// mientras tanto, y en cuanto alguien ponga el json ahí, este mismo
+// build.gradle empieza a funcionar sin tocar nada más acá.
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+}
+
 android {
     namespace = "com.outloop.app"
     compileSdk = rootProject.ext.compileSdkVersion

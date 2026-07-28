@@ -8,6 +8,12 @@ buildscript {
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.13.0'
+        // Necesario para @capacitor/push-notifications (FCM). No
+        // rompe el build si todavía no hay google-services.json — el
+        // plugin en sí se resuelve igual desde Maven, lo que necesita
+        // ese archivo es *aplicarlo* (ver app/build.gradle, que lo
+        // aplica condicionalmente).
+        classpath 'com.google.gms:google-services:4.4.2'
 
         // NOTE: Do not place your application dependencies here; they belong
         // in the individual module build.gradle files

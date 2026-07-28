@@ -23,6 +23,18 @@ const config: CapacitorConfig = {
       backgroundColor: '#070c12',
       showSpinner: false,
     },
+    // Notificaciones LOCALES — el propio dispositivo las muestra
+    // cuando la app (todavía viva, foreground o background reciente)
+    // recibe un evento nuevo por Realtime. No requieren ningún
+    // servidor de push externo (a diferencia de FCM), pero por eso
+    // mismo tienen un límite real: si Android ya mató el proceso de
+    // la app, no hay nada corriendo que pueda mostrar la notificación
+    // — para eso hace falta push real (FCM), que no está montado acá
+    // a propósito. Ver hooks/useLocalNotifications.ts.
+    LocalNotifications: {
+      smallIcon: 'ic_stat_notify',
+      iconColor: '#7c5cff',
+    },
   },
   android: {
     allowMixedContent: false,

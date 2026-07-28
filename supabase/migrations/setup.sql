@@ -411,6 +411,73 @@ returns uuid as $$
   select creator_id from public.pins where id = p_pin_id;
 $$ language sql security definer set search_path = public stable;
 
+-- `profiles.banned`/`profiles.deactivated` existían desde antes (con su
+-- historial en user_status_history y protegidos contra auto-edición en
+-- protect_profile_admin_columns), pero hasta ahora NINGUNA policy de
+-- escritura los verificaba — banear a alguien no le impedía seguir
+-- creando pines, uniéndose, o mandando mensajes. Esta función es la
+-- fuente de verdad única para "¿esta cuenta puede seguir operando?",
+-- usada en las policies de insert de más abajo (pins, pin_members,
+-- direct_messages, friendships, pin_messages, properties). No se
+-- aplica a SELECT a propósito — alguien baneado/desactivado sigue
+-- pudiendo ver lo que ya existía, solo no puede generar contenido
+-- nuevo. Ver auditoría de seguridad, ronda 2.
+create or replace function public.is_active_user(check_user_id uuid)
+returns boolean as $$
+  select coalesce(
+    (select not (banned or deactivated) from public.profiles where id = check_user_id),
+    false
+  );
+$$ language sql security definer set search_path = public stable;
+
+-- Hasta ahora, el 2FA (MFA) enrolado por un usuario en /security era
+-- puramente cosmético a nivel de datos: signInWithPassword() ya deja
+-- una sesión válida (AAL1) apenas la contraseña es correcta, ANTES de
+-- que la persona vea la pantalla del código — y ninguna policy de RLS
+-- en todo el schema condicionaba el acceso al nivel de assurance de
+-- la sesión. La pantalla de "ingresa tu código" en login/page.tsx era
+-- un `if` de React, no una barrera real: cualquiera con la contraseña
+-- podía usar ese token AAL1 para leer/escribir todo vía la API REST
+-- de Supabase directo, saltándose el 2FA por completo. Ver auditoría
+-- de seguridad, ronda 2, y la documentación oficial de Supabase sobre
+-- MFA (que es explícita en que esto hay que resolverlo acá, en RLS,
+-- no en el cliente).
+--
+-- Esta función es el patrón que la propia documentación de Supabase
+-- recomienda: si la cuenta tiene un factor de MFA verificado
+-- enrolado, exige aal2; si no tiene 2FA activado, aal1 alcanza (no
+-- se le puede exigir 2FA a quien nunca lo activó).
+create or replace function public.session_meets_aal_requirement()
+returns boolean
+language sql
+security definer
+set search_path = public, auth, extensions
+stable
+as $$
+  select case
+    when auth.uid() is null then true
+    when exists (
+      select 1 from auth.mfa_factors
+      where user_id = auth.uid() and status = 'verified'
+    ) then coalesce(auth.jwt()->>'aal', 'aal1') = 'aal2'
+    else true
+  end;
+$$;
+
+-- Se aplica como policy RESTRICTIVE (no permissive) a cada tabla del
+-- schema public — a diferencia de las policies normales (que se
+-- combinan con OR), las restrictive se combinan con AND: esta tiene
+-- que cumplirse SIEMPRE, sin importar qué otra policy permissive ya
+-- haya dado luz verde. service_role e inserts hechos desde dentro de
+-- funciones security definer (create_pin_with_consent, block_user,
+-- etc.) no pasan por acá — corren con los privilegios del dueño de
+-- la función, no del rol de la sesión — así que a esas funciones
+-- puntuales se les agregó el mismo chequeo a mano adentro.
+--
+-- Este bloque se aplica al FINAL del archivo (ver el final de
+-- setup.sql) — tiene que correr después de que TODAS las tablas ya
+-- existan, si no se queda afuera cualquiera creada más adelante.
+
 -- Bloquea a otro usuario de forma atómica: pisa cualquier
 -- pending/accepted previo en cualquier dirección, y corta también el
 -- compartir ubicación en vivo en las dos direcciones — sacar a alguien
@@ -641,35 +708,58 @@ create policy "Users can update own profile"
 create policy "Admins can update any profile"
   on public.profiles for update using (public.is_admin(auth.uid()));
 
--- venues (públicos solo los activos; admin puede ver todos)
+-- venues (públicos solo los activos; admin ve y gestiona todos —
+-- antes esta tabla no tenía NINGUNA policy de escritura, ni para
+-- admin: el panel de gestión de venues fallaba en silencio con RLS
+-- en cualquier insert/update/delete. Ver auditoría, ronda 2.)
 create policy "Active venues are public"
-  on public.venues for select using (active = true);
+  on public.venues for select using (active = true or public.is_admin(auth.uid()));
+create policy "Admins can insert venues"
+  on public.venues for insert with check (public.is_admin(auth.uid()));
+create policy "Admins can update venues"
+  on public.venues for update using (public.is_admin(auth.uid()));
+create policy "Admins can delete venues"
+  on public.venues for delete using (public.is_admin(auth.uid()));
 
--- pins
+-- pins (antes solo el creador podía update/delete — un admin no tenía
+-- forma de bajar un pin reportado. Insert ahora también exige
+-- is_active_user: alguien baneado/desactivado no puede seguir
+-- creando outloops. Ver auditoría, ronda 2.)
 create policy "Active pins are public"
   on public.pins for select using (
-    status in ('active','full')
-    and not public.is_blocked_between(auth.uid(), creator_id)
+    (status in ('active','full') and not public.is_blocked_between(auth.uid(), creator_id))
+    or public.is_admin(auth.uid())
   );
 create policy "Authenticated users can create pins"
-  on public.pins for insert with check (auth.uid() = creator_id);
+  on public.pins for insert with check (
+    auth.uid() = creator_id and public.is_active_user(auth.uid())
+  );
 create policy "Creators can update own pins"
   on public.pins for update using (auth.uid() = creator_id);
+create policy "Admins can update any pin"
+  on public.pins for update using (public.is_admin(auth.uid()));
 create policy "Creators can delete own pins"
   on public.pins for delete using (auth.uid() = creator_id);
+create policy "Admins can delete any pin"
+  on public.pins for delete using (public.is_admin(auth.uid()));
 
--- pin_members
+-- pin_members (insert exige is_active_user; se agrega un update para
+-- admin — puede forzar a alguien a 'left' si hace falta sacarlo de un
+-- grupo por un reporte, sin depender de que la persona se vaya sola).
 create policy "Anyone can see pin members"
   on public.pin_members for select using (true);
 create policy "Authenticated can join pins"
   on public.pin_members for insert with check (
     auth.uid() = user_id
+    and public.is_active_user(auth.uid())
     and not public.is_blocked_between(auth.uid(), public.get_pin_creator(pin_id))
   );
 create policy "Members can update own membership"
   on public.pin_members for update using (auth.uid() = user_id);
+create policy "Admins can update any membership"
+  on public.pin_members for update using (public.is_admin(auth.uid()));
 
--- pin_messages
+-- pin_messages (insert exige is_active_user)
 create policy "Members can read messages"
   on public.pin_messages for select using (
     exists (select 1 from public.pin_members
@@ -679,6 +769,7 @@ create policy "Members can read messages"
 create policy "Members can send messages"
   on public.pin_messages for insert with check (
     auth.uid() = sender_id and
+    public.is_active_user(auth.uid()) and
     exists (select 1 from public.pin_members
             where pin_id = pin_messages.pin_id
               and user_id = auth.uid() and status = 'active')
@@ -692,13 +783,16 @@ create policy "Members can read icebreakers"
               and user_id = auth.uid() and status = 'active')
   );
 
--- friendships
+-- friendships (insert exige is_active_user: alguien baneado no puede
+-- seguir mandando solicitudes de amistad nuevas)
 create policy "Users can see own friendships"
   on public.friendships for select using (
     auth.uid() = requester_id or auth.uid() = addressee_id
   );
 create policy "Users can send friend requests"
-  on public.friendships for insert with check (auth.uid() = requester_id);
+  on public.friendships for insert with check (
+    auth.uid() = requester_id and public.is_active_user(auth.uid())
+  );
 create policy "Addressee can update friendship"
   on public.friendships for update using (auth.uid() = addressee_id);
 create policy "Either party can delete friendship"
@@ -714,6 +808,7 @@ create policy "Users can see own pin invites"
 create policy "Members can send pin invites"
   on public.pin_invites for insert with check (
     auth.uid() = inviter_id and
+    public.is_active_user(auth.uid()) and
     exists (select 1 from public.pin_members
             where pin_id = pin_invites.pin_id
               and user_id = auth.uid() and status = 'active')
@@ -721,7 +816,7 @@ create policy "Members can send pin invites"
 create policy "Invitee can update invite"
   on public.pin_invites for update using (auth.uid() = invitee_id);
 
--- direct_messages
+-- direct_messages (insert exige is_active_user)
 create policy "DM participants can read"
   on public.direct_messages for select using (
     auth.uid() = sender_id or auth.uid() = receiver_id
@@ -729,6 +824,7 @@ create policy "DM participants can read"
 create policy "Send DMs to friends only"
   on public.direct_messages for insert with check (
     auth.uid() = sender_id and
+    public.is_active_user(auth.uid()) and
     exists (
       select 1 from public.friendships where status = 'accepted'
         and ((requester_id = auth.uid() and addressee_id = receiver_id)
@@ -782,11 +878,20 @@ create policy "Admins can grant admin role"
 create policy "Admins can revoke admin role"
   on public.admin_users for delete using (public.is_admin(auth.uid()));
 
--- reports
+-- reports (antes solo existían policies para que el propio reportante
+-- inserte/lea su reporte — NINGÚN admin podía leerlos ni actuar sobre
+-- ellos. El panel /reports de outloop-admin usa la anon key, así que
+-- sin estas policies la página no podía mostrar nunca ningún
+-- reporte. Ver auditoría de seguridad, ronda 2 — el hallazgo más
+-- serio de toda la revisión.)
 create policy "Users can submit reports"
   on public.reports for insert with check (auth.uid() = reporter_id);
 create policy "Users can see own reports"
   on public.reports for select using (auth.uid() = reporter_id);
+create policy "Admins can see all reports"
+  on public.reports for select using (public.is_admin(auth.uid()));
+create policy "Admins can update reports"
+  on public.reports for update using (public.is_admin(auth.uid()));
 
 -- user_status_history: solo lectura/escritura de admins (o service_role
 -- desde el backend); ningún usuario ve su propio historial de moderación.
@@ -1898,9 +2003,32 @@ create table if not exists public.notification_reads (
   primary key (notification_id, user_id)
 );
 
--- Nota: no hay tabla `push_tokens` acá a propósito — el proyecto no
--- usa Firebase, así que no hay push nativo real posible en Android sin
--- FCM. Las notificaciones son puramente in-app (Realtime).
+-- Un token FCM por dispositivo (no por usuario — la misma persona
+-- puede tener la app instalada en dos teléfonos). `platform` guarda
+-- 'android'/'ios'/'web' por si más adelante hace falta diferenciar
+-- el payload que se manda a cada uno. `on delete cascade` en user_id:
+-- si se borra la cuenta, no queda un token huérfano al que alguien
+-- más podría, en teoría, terminar mandándole notificaciones de otra
+-- persona si el mismo device_id se reusara.
+create table if not exists public.push_tokens (
+  id          uuid primary key default uuid_generate_v4(),
+  user_id     uuid references public.profiles(id) on delete cascade not null,
+  token       text not null,
+  platform    text not null default 'android' check (platform in ('android', 'ios', 'web')),
+  device_id   text,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (token)
+);
+
+create index if not exists push_tokens_user on public.push_tokens (user_id);
+
+alter table public.push_tokens enable row level security;
+
+create policy "Users manage own push tokens"
+  on public.push_tokens for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 
 alter table public.notifications enable row level security;
 alter table public.notification_reads enable row level security;
@@ -1932,6 +2060,115 @@ exception when others then null; end $$;
 insert into public.modules (key, name, description, enabled, user_configurable)
 values ('notifications', 'Notificaciones', 'Notificaciones push e in-app enviadas desde el panel admin, manuales o dirigidas a un usuario', true, true)
 on conflict (key) do nothing;
+
+-- ══════════════════════════════════════════════════════════════════
+-- Notificaciones automáticas: DM nuevo, invitación a un outloop nueva
+-- ══════════════════════════════════════════════════════════════════
+-- La tabla `notifications` (de arriba) y todo el sistema de Realtime
+-- que la acompaña (NotificationBell.tsx, useNotifications.ts) ya
+-- funcionaban — pero nada los disparaba nunca. La única forma de que
+-- apareciera una notificación era que un admin la mandara a mano
+-- desde el panel. Un mensaje directo nuevo, o una invitación a un
+-- outloop, no generaban ninguna — la persona solo se enteraba si
+-- entraba directo a esa conversación o a /friends. Deben ser
+-- `security definer`: la policy de insert de `notifications` exige
+-- ser admin, y quien manda el DM/invitación normalmente no lo es.
+create or replace function public.notify_new_direct_message()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sender_name text;
+begin
+  select display_name into v_sender_name from public.profiles where id = new.sender_id;
+
+  insert into public.notifications (title, body, data, target_type, target_user_id, created_by)
+  values (
+    coalesce(v_sender_name, 'Alguien') || ' te escribió',
+    case
+      when new.content is not null and length(trim(new.content)) > 0 then left(new.content, 200)
+      when new.media_type = 'image' then '📷 Te envió una foto'
+      when new.media_type = 'video' then '🎥 Te envió un video'
+      when new.media_type = 'audio' then '🎤 Te envió un audio'
+      else 'Nuevo mensaje'
+    end,
+    jsonb_build_object('type', 'direct_message', 'sender_id', new.sender_id),
+    'user',
+    new.receiver_id,
+    new.sender_id
+  );
+  return new;
+end;
+$$;
+
+drop trigger if exists on_direct_message_notify on public.direct_messages;
+create trigger on_direct_message_notify
+  after insert on public.direct_messages
+  for each row execute procedure public.notify_new_direct_message();
+
+create or replace function public.notify_new_pin_invite()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_inviter_name text;
+  v_pin_title    text;
+begin
+  select display_name into v_inviter_name from public.profiles where id = new.inviter_id;
+  select title into v_pin_title from public.pins where id = new.pin_id;
+
+  insert into public.notifications (title, body, data, target_type, target_user_id, created_by)
+  values (
+    coalesce(v_inviter_name, 'Alguien') || ' te invitó a un outloop',
+    coalesce(v_pin_title, 'Toca para ver los detalles'),
+    jsonb_build_object('type', 'pin_invite', 'pin_id', new.pin_id, 'invite_id', new.id),
+    'user',
+    new.invitee_id,
+    new.inviter_id
+  );
+  return new;
+end;
+$$;
+
+drop trigger if exists on_pin_invite_notify on public.pin_invites;
+create trigger on_pin_invite_notify
+  after insert on public.pin_invites
+  for each row execute procedure public.notify_new_pin_invite();
+
+-- Una solicitud de amistad nueva tenía el mismo hueco.
+create or replace function public.notify_new_friend_request()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_requester_name text;
+begin
+  if new.status = 'pending' then
+    select display_name into v_requester_name from public.profiles where id = new.requester_id;
+    insert into public.notifications (title, body, data, target_type, target_user_id, created_by)
+    values (
+      coalesce(v_requester_name, 'Alguien') || ' quiere ser tu amigo',
+      'Toca para aceptar o rechazar',
+      jsonb_build_object('type', 'friend_request', 'requester_id', new.requester_id),
+      'user',
+      new.addressee_id,
+      new.requester_id
+    );
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_friend_request_notify on public.friendships;
+create trigger on_friend_request_notify
+  after insert on public.friendships
+  for each row execute procedure public.notify_new_friend_request();
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('notification-images', 'notification-images', true, 5242880, array['image/png', 'image/jpeg', 'image/webp'])
@@ -2386,6 +2623,16 @@ begin
     raise exception 'Debes iniciar sesión para crear un outloop';
   end if;
 
+  -- Esta función es security definer — sus inserts no pasan por las
+  -- policies normales de `pins`/`pin_members` (esas SÍ ya exigen
+  -- is_active_user, ver más abajo en el archivo), así que el chequeo
+  -- se repite acá a mano. Sin esto, alguien baneado podía seguir
+  -- creando outloops via este RPC aunque la policy directa a `pins`
+  -- se lo bloqueara. Ver auditoría de seguridad, ronda 2.
+  if not public.is_active_user(v_user_id) then
+    raise exception 'Tu cuenta no puede crear nuevos outloops';
+  end if;
+
   if p_legal_version is null or length(trim(p_legal_version)) = 0 then
     raise exception 'Debes aceptar que el plan es bajo tu responsabilidad';
   end if;
@@ -2417,6 +2664,28 @@ grant execute on function public.create_pin_with_consent(
   text, text, text, double precision, double precision, text, text,
   integer, timestamptz, text, text
 ) to authenticated;
+
+-- ══════════════════════════════════════════════════════════════════
+-- MFA REAL: exigir AAL2 en RLS cuando hay 2FA activo (ver la nota
+-- completa junto a session_meets_aal_requirement(), más arriba en
+-- este archivo). Va acá, al final, a propósito — recién ahora existen
+-- TODAS las tablas de public.
+-- ══════════════════════════════════════════════════════════════════
+do $$
+declare
+  t record;
+begin
+  for t in select tablename from pg_tables where schemaname = 'public' loop
+    execute format(
+      'drop policy if exists "MFA: exige AAL2 si hay 2FA activo" on public.%I',
+      t.tablename
+    );
+    execute format(
+      'create policy "MFA: exige AAL2 si hay 2FA activo" on public.%I as restrictive for all using (public.session_meets_aal_requirement())',
+      t.tablename
+    );
+  end loop;
+end $$;
 
 -- ✅ Setup v5 completo (categorías dinámicas + comunidades + ícono dinámico
 --    + notificaciones + publicidad/VIP + consentimiento de responsabilidad).

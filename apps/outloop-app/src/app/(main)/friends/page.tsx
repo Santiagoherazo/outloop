@@ -43,6 +43,7 @@ export default function FriendsPage() {
   const acceptFriend = useAcceptFriendRequest()
   const removeFriend = useRemoveFriend()
   const respondInvite = useRespondPinInvite()
+  const [inviteError, setInviteError] = useState('')
   const shareLocation = useShareLocation()
   const stopSharing = useStopSharingLocation()
   const { userLocation } = useMapStore()
@@ -298,16 +299,31 @@ export default function FriendsPage() {
                 )}
                 <div className="flex gap-2">
                   <Button
-                    onClick={() => respondInvite.mutate({ inviteId: inv.id, pinId: inv.pin_id, accept: true })}
+                    onClick={() => {
+                      setInviteError('')
+                      respondInvite.mutate(
+                        { inviteId: inv.id, pinId: inv.pin_id, accept: true },
+                        { onError: (e: any) => setInviteError(e?.message ?? 'No se pudo unir al outloop') }
+                      )
+                    }}
                     loading={respondInvite.isPending} variant="accent" size="sm" className="flex-1">
                     ✅ Aceptar y unirme
                   </Button>
                   <Button
-                    onClick={() => respondInvite.mutate({ inviteId: inv.id, pinId: inv.pin_id, accept: false })}
+                    onClick={() => {
+                      setInviteError('')
+                      respondInvite.mutate(
+                        { inviteId: inv.id, pinId: inv.pin_id, accept: false },
+                        { onError: (e: any) => setInviteError(e?.message ?? 'No se pudo declinar la invitación') }
+                      )
+                    }}
                     variant="secondary" size="sm" className="flex-1">
                     Declinar
                   </Button>
                 </div>
+                {inviteError && (
+                  <p className="text-xs text-live-500 mt-2">{inviteError}</p>
+                )}
               </div>
             ))}
           </>

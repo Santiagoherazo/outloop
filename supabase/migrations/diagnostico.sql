@@ -426,6 +426,50 @@ from information_schema.triggers
 where event_object_table = 'pin_members';
 -- ✅ Esperado: before_member_join_capacity_check / INSERT / BEFORE
 
+-- ─── 31. Moderación: admin puede ver y actuar sobre reports/pins/venues
+--         (auditoría de seguridad, ronda 2 — antes 0 policies para admin) ──
+select tablename, policyname, cmd
+from pg_policies
+where schemaname = 'public'
+  and (
+    (tablename = 'reports' and policyname like 'Admins%')
+    or (tablename = 'pins' and policyname like 'Admins%')
+    or (tablename = 'venues' and policyname like 'Admins%')
+    or (tablename = 'pin_members' and policyname like 'Admins%')
+  )
+order by tablename, cmd;
+-- ✅ Esperado: 6 filas (reports: select+update / pins: update+delete /
+--    venues: insert+update+delete se acorta a 3, pin_members: update)
+--    — en total 7 filas contando venues completo
+
+-- ─── 32. is_active_user: banned/deactivated deben bloquear escritura ──
+select routine_name, security_type
+from information_schema.routines
+where routine_schema = 'public' and routine_name = 'is_active_user';
+-- ✅ Esperado: 1 fila, SECURITY DEFINER
+
+-- ─── 33. MFA real: session_meets_aal_requirement aplicado como
+--         RESTRICTIVE a TODAS las tablas (checklist / auditoría ronda 2) ──
+select count(*) as tablas_con_policy_mfa
+from pg_policies
+where schemaname = 'public' and policyname = 'MFA: exige AAL2 si hay 2FA activo';
+-- ✅ Esperado: igual a la cantidad total de tablas de public (36 al momento
+--    de escribir esto — si agregaste tablas nuevas después de este punto,
+--    hay que volver a correr el DO block del final de setup.sql/reset.sql)
+
+select count(*) as total_tablas from pg_tables where schemaname = 'public';
+-- ✅ Esperado: el mismo número que la fila anterior
+
+-- ─── 34. Notificaciones automáticas: DM / invitación / solicitud de
+--         amistad (antes nada las disparaba salvo un admin a mano) ──
+select trigger_name, event_object_table, action_timing, event_manipulation
+from information_schema.triggers
+where trigger_name in (
+  'on_direct_message_notify', 'on_pin_invite_notify', 'on_friend_request_notify'
+)
+order by trigger_name;
+-- ✅ Esperado: 3 filas
+
 -- ══════════════════════════════════════════════════════════════════
 -- ✅ Si todos los bloques devuelven los valores esperados = OK
 -- ══════════════════════════════════════════════════════════════════

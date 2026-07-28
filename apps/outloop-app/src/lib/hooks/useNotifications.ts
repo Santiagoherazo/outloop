@@ -10,6 +10,8 @@ import {
   MarkAllNotificationsRead,
 } from '@/modules/notifications/application'
 import { useCurrentUser } from './useAuth'
+import { useLocalNotifications } from './useLocalNotifications'
+import { usePushRegistration } from './usePushRegistration'
 
 /**
  * Lista + no-leídas del usuario logueado. Se refresca sola por
@@ -19,6 +21,8 @@ import { useCurrentUser } from './useAuth'
  */
 export function useNotifications() {
   const { userId } = useCurrentUser()
+  const { notify } = useLocalNotifications()
+  usePushRegistration(userId)
   const qc = useQueryClient()
   const queryKey = ['notifications', userId]
 
@@ -59,9 +63,23 @@ export function useNotifications() {
 
     const channel = supabase
       .channel(`notifications:${userId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, () => {
-        qc.invalidateQueries({ queryKey })
-      })
+      .on(
+        'postgres_changes',
+        // Antes esto escuchaba TODOS los inserts de `notifications`
+        // sin filtro — cada notificación de CUALQUIER usuario
+        // invalidaba la query de todo el mundo conectado (funcionaba
+        // porque la query en sí sí filtra por destinatario, pero
+        // desperdiciaba una recarga por cada notificación ajena). El
+        // filtro server-side de acá evita ese ruido, y de paso deja
+        // el payload.new con los datos correctos para la
+        // notificación local del punto siguiente.
+        { event: 'INSERT', schema: 'public', table: 'notifications', filter: `target_user_id=eq.${userId}` },
+        (payload) => {
+          qc.invalidateQueries({ queryKey })
+          const row = payload.new as { title?: string; body?: string }
+          if (row?.title) notify(row.title, row.body ?? '')
+        }
+      )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notification_reads', filter: `user_id=eq.${userId}` },

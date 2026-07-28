@@ -3,6 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import { Friendship, Profile, PinInvite } from '@/types'
+import { LIABILITY_VERSION } from '@/lib/legal'
 
 export function useFriends(userId?: string) {
   return useQuery({
@@ -268,13 +269,27 @@ export function useRespondPinInvite() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not authenticated')
 
-      await supabase
-        .from('pin_invites')
-        .update({ status: accept ? 'accepted' : 'declined' })
-        .eq('id', inviteId)
-        .eq('invitee_id', user.id)
-
       if (accept) {
+        // El join va ANTES de marcar la invitación como aceptada — si
+        // el join falla por cualquier motivo (consentimiento, pin ya
+        // lleno, etc.), la invitación se queda en 'pending' en vez de
+        // marcarse 'accepted' sin que la persona haya quedado
+        // realmente adentro. Antes el update de la invitación corría
+        // primero e incondicional: si el insert de pin_members
+        // fallaba después (como pasaba siempre por el bug del
+        // consentimiento faltante), la invitación quedaba marcada
+        // 'accepted' en la base aunque la persona nunca se uniera —
+        // un estado inconsistente encima del bug original.
+        const { error: consentErr } = await supabase.from('plan_liability_acceptances').insert({
+          user_id: user.id,
+          pin_id: pinId,
+          action: 'join_pin',
+          legal_version: LIABILITY_VERSION,
+        })
+        if (consentErr && consentErr.code !== '23505') {
+          throw new Error('No se pudo registrar el consentimiento de responsabilidad')
+        }
+
         const { error } = await supabase.from('pin_members').insert({
           pin_id: pinId,
           user_id: user.id,
@@ -283,6 +298,12 @@ export function useRespondPinInvite() {
         })
         if (error && error.code !== '23505') throw new Error(error.message)
       }
+
+      await supabase
+        .from('pin_invites')
+        .update({ status: accept ? 'accepted' : 'declined' })
+        .eq('id', inviteId)
+        .eq('invitee_id', user.id)
     },
     onSuccess: (_, { pinId }) => {
       qc.invalidateQueries({ queryKey: ['pin-invites'] })

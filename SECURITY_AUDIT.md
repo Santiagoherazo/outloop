@@ -196,3 +196,78 @@ Los problemas reales no eran de arquitectura sino de que faltaba la validación 
 4. Monitorear el release estable de Next ≥16.3.0 para resolver el aviso de `npm audit` sin downgrade.
 5. Hacer privado el bucket `dm-media` + usar signed URLs, si quieres que las fotos de chats directos no sean públicas con la URL.
 6. **Nuevo (sin auditar todavía):** la superficie agregada al fusionar `outloop-monorepo-features.zip` — MFA (`useMFA.ts`, `(main)/security`), tickets de soporte (`useSupport.ts`, `(main)/support`, `outloop-admin/support`) y venues en el mapa (`useVenues.ts`) — no pasó por una revisión de seguridad dedicada como sí la tuvo el resto del proyecto en la Fase 2 de arriba. Antes de producción vale la pena revisar puntualmente: que `support_tickets` no permita a un usuario leer tickets de otro (la policy ya está en `setup.sql`/`reset.sql`, pero no se hizo la prueba funcional en vivo como sí se hizo con el fix de `profiles`), y que el flujo de MFA no tenga forma de bypasearse si `challenge`/`verify` fallan silenciosamente en el cliente.
+
+---
+
+## Auditoría — ronda 2 (2026-07-25)
+
+**Alcance:** revisión sistemática de las 36 tablas con RLS del schema (policy por policy, no solo lectura — cada hallazgo se reprodujo contra una instancia real de Postgres 16 con stub de `auth`/`storage`), MFA, dependencias (`npm audit` real), Android (manifest, Capacitor config), CORS, rate limiting. Incluye la superficie marcada como "sin auditar todavía" en el punto 6 de arriba, más todo lo agregado en sesiones posteriores (módulo de inmuebles, bloqueo global, `dm-media` privado).
+
+### 🔴 CRÍTICO — El sistema de moderación no funciona de punta a punta
+
+Cuatro hallazgos que se refuerzan entre sí, todos verificados con un admin real (`is_admin(auth.uid()) = true`) contra Postgres:
+
+1. **Los admins no pueden leer la tabla `reports`.** Solo existen policies de INSERT/SELECT para el propio `reporter_id` — ninguna para admin. Probado con un reporte real insertado por un usuario: el admin ve `select count(*) from reports` → **0**. Como `outloop-admin` usa la `anon key` (confirmado en `shared/supabase/client.ts`), la página `/reports` no puede mostrar nunca ningún reporte — no es un bug de UI, es la ausencia total de la policy.
+2. **Aunque pudieran verlos, no hay forma de actuar sobre un pin reportado.** `pins` no tiene policy de UPDATE ni DELETE para admin, solo para `creator_id`. Probado: `delete`/`update status='inactive'` desde una sesión admin sobre un pin ajeno → `DELETE 0` / `UPDATE 0`.
+3. **"Banear" a un usuario no bloquea nada.** `profiles.banned` se guarda y se audita (correcto, viene del fix de la auditoría anterior), pero **ninguna policy de RLS en las 36 tablas lo referencia**, y grepeando todo `outloop-app/src` no hay una sola verificación de `profile.banned` en el frontend. Un usuario baneado sigue pudiendo crear pines, unirse, mandar DMs — todo. Mismo hallazgo, exacto, para `deactivated`.
+4. **`venues` no tiene ninguna policy de escritura**, para nadie, ni admin. El repositorio del admin sí intenta `insert`/`update`/`delete` — probado: falla en silencio con RLS, 0 filas.
+
+**Por qué importa más que un bug funcional cualquiera:** esta es una app que junta desconocidos en persona bajo un modelo de "el usuario es responsable, Outloop verifica el punto de encuentro" (texto real del consentimiento en `LiabilityConsent.tsx`). El único mecanismo con el que un admin podría reaccionar ante un reporte de acoso, un pin sospechoso o una cuenta abusiva — está desconectado en cada uno de sus pasos.
+
+### 🔴 CRÍTICO — El 2FA (MFA) no es una barrera real, es cosmética
+
+`login/page.tsx` implementa el flujo de MFA correctamente en apariencia: `signInWithPassword()` → si `getAuthenticatorAssuranceLevel()` pide AAL2 → pantalla de código TOTP → `mfa.verify()` → recién ahí redirige a `/map`.
+
+El problema: `supabase.auth.signInWithPassword()` **ya deja una sesión válida (AAL1) en el cliente apenas la contraseña es correcta** — antes de que la persona siquiera vea la pantalla del código. Confirmé con `grep -in "aal" setup.sql` (0 resultados) que **ninguna policy de RLS en todo el schema condiciona el acceso al nivel de assurance de la sesión**. La pantalla de "ingresa tu código" es un `if` en el componente de React, no una barrera del servidor.
+
+**Impacto concreto:** cualquiera con la contraseña de una cuenta con 2FA activado puede saltarse el código de 2FA por completo llamando directo a la API REST de Supabase con el token que ya recibió en el paso 1 — el 2FA nunca llega a exigirse a nivel de datos. Esto no es un problema exclusivo de Outloop (es un detalle no obvio de cómo funciona MFA en Supabase), pero **la documentación oficial de Supabase es explícita en que las policies de RLS deben chequear `(auth.jwt()->>'aal') = 'aal2'`** para que el 2FA proteja algo más allá de la UI, y acá no se hizo.
+
+### 🟠 ALTO — 4 CVEs de severidad alta en Next.js (ya corregido en esta ronda)
+
+`npm audit --omit=dev` mostró SSRF vía rewrites, DoS con SVG en la Image Optimization API, exposición no autenticada de Server Functions internas, y payload sin límite en Server Actions — los 4 con fix disponible en `next@16.2.11` (el proyecto tenía pineado exacto `16.2.9`, sin motivo aparente para no admitir patches). Aplicado: `next` → `16.2.11` en las 3 apps, reinstalado, **las 4 vulnerabilidades desaparecieron del audit**. `sharp` (usado solo en `scripts/package-app-icon.mjs`, un script de CI que procesa un ícono subido por un admin — no fotos de usuarios finales) → `0.35.3`, también resuelto.
+
+**Sin resolver, y no se puede sin romper algo:** Next.js empaqueta su propia copia interna de `sharp`/`postcss` (para su Image Optimization API) todavía en versión vulnerable — `npm audit fix --force` intenta "arreglar" esto bajando Next a `14.2.35`, una regresión real. Verifiqué que la app **no usa `next/image` en ningún lado** (el único match de "next/image" en el código es la ruta estática `_next/image` dentro de un matcher de `proxy.ts`, no un import) — esa copia interna de sharp nunca se ejecuta en runtime. Riesgo real: prácticamente nulo mientras eso siga así.
+
+### 🟢 Verificado sin hallazgos (esta ronda)
+
+- **Las otras 32 tablas del schema** (todas las que no están en los hallazgos de arriba) tienen exactamente el aislamiento que deberían — probado en varios casos contra Postgres real (`support_tickets`, `friendships`, `direct_messages`, `pin_messages`, `stories`, `community_members`, `subscriptions`, `admin_users`, etc.), revisado por lectura de policy en el resto.
+- **Endpoint `/api/icebreaker`:** sí valida membership real (`pin_members.status='active'`) antes de generar contenido — la autorización de fondo está bien, aunque el rate limiting (`Map` en memoria) y el CORS wildcard de `vercel.json` siguen exactamente como los dejó la auditoría anterior, sin resolver.
+- **AndroidManifest.xml / capacitor.config.ts:** `usesCleartextTraffic=false`, `MainActivity` no exportada (solo alcanzable vía los `activity-alias`, que sí deben estar exportados — es el patrón correcto), `FileProvider` no exportado con `grantUriPermissions`, `PackageReplacedReceiver` no exportado, `allowNavigation` acotado a `*.supabase.co`. Sin hallazgos.
+- **Módulo de inmuebles y bloqueo global (agregados en sesiones posteriores a esta auditoría):** re-probados en esta ronda contra Postgres real — `properties` exige `is_real_estate_agent` para insertar, `featured` es admin-only de verdad (probado: un agente no puede auto-destacarse), `is_blocked_between`/`block_user` sin el blind-spot de RLS que se encontró y corrigió sobre la marcha.
+- **`dm-media` privado + signed URLs:** confirmado — bucket `public=false`, solo remitente/destinatario leen (probado con 3 usuarios: remitente ✅, destinatario ✅, tercero ❌).
+
+## Pendiente de tu decisión (no lo toqué sin tu ok, sigue igual desde la ronda 1)
+
+1. ~~CORS wildcard de `vercel.json` en `/api/*`.~~ ✅ Corregido — ver más abajo.
+2. ~~Rate limit de `/api/icebreaker` en memoria (no confiable en serverless).~~ ✅ Corregido — ver más abajo.
+3. ~~Prompt injection de baja severidad en el mismo endpoint.~~ ✅ Corregido — ver más abajo.
+4. Sharp/postcss empaquetado dentro de Next — sin fix disponible sin downgrade, riesgo real bajo (no se usa `next/image`).
+
+### Correcciones — CORS, rate limiting, prompt injection (2026-07-27)
+
+- **CORS wildcard:** el único llamador de `/api/icebreaker` es el propio frontend (`fetch('/api/icebreaker', ...)`, ruta relativa — mismo origen), y la app de Capacitor carga ese mismo dominio de producción (`server.url` en `capacitor.config.ts`), no un origen distinto. No hay ningún caso de uso legítimo cross-origin. Se quitaron por completo los headers `Access-Control-Allow-Origin: *` de `vercel.json` — un request same-origin no necesita esos headers para nada.
+- **Rate limit en memoria:** reemplazado por la columna `icebreakers.generated_at`, que ya existía en la tabla y ya se leía como fallback de caché — ahora es la única fuente de verdad del cooldown, compartida entre cualquier instancia serverless (antes cada instancia tenía su propia `Map`, sin memoria compartida). Mismo comportamiento para el usuario (429 con minutos restantes), solo cambia dónde se guarda el estado.
+- **Prompt injection:** se separó la instrucción del sistema del contenido de usuario usando `systemInstruction` del SDK de Gemini (en vez de un solo string concatenado), con una instrucción explícita de tratar los datos del grupo como texto descriptivo y nunca como instrucciones. Se agregó `sanitizeForPrompt()` para recortar longitud y quitar saltos de línea/caracteres que podrían simular un cambio de rol en los campos de usuario (título, descripción, nombre, intereses, país) antes de interpolarlos.
+
+Verificado con `tsc --noEmit` y `next build` reales (build de producción completo, incluida la ruta `/api/icebreaker`) — ambos limpios.
+
+---
+
+## Correcciones — ronda 2 (2026-07-26)
+
+Los 2 hallazgos 🔴 de la ronda 2 están corregidos y **reprobados de punta a punta contra Postgres real** (no solo releídos):
+
+### Moderación
+- `reports`: agregadas policies de admin para SELECT y UPDATE. Probado con un reporte real: admin ve `count=1` (antes 0) y `UPDATE 1` (antes 0); un usuario cualquiera (no admin, no reportante) sigue viendo `count=0`.
+- `pins`: agregadas policies de admin para UPDATE y DELETE. Probado: admin cambia el status de un pin ajeno a `cancelled` (antes `UPDATE 0`).
+  - **Bug encontrado y corregido en el camino:** la policy de SELECT (`Active pins are public`, que solo mostraba `active`/`full`) hacía que el UPDATE del admin fallara igual al querer poner `cancelled` — en Postgres, si la policy de UPDATE no define su propio `WITH CHECK`, la fila resultante también tiene que seguir siendo visible bajo SELECT. Se agregó `or is_admin(auth.uid())` a esa policy (mismo patrón que ya tenía `venues`).
+- `venues`: agregadas policies de INSERT/UPDATE/DELETE para admin (no existía ninguna). Probado: admin crea y desactiva un venue.
+- `pin_members`: agregada policy de UPDATE para admin (puede forzar a alguien a `left`). Probado, y confirmado que un usuario no-admin no puede hacer lo mismo con la membership de otro (`UPDATE 0`).
+- Nueva función `is_active_user()`: `banned`/`deactivated` ahora bloquean de verdad la creación de pines, unirse a uno, mandar DMs, solicitudes de amistad y mensajes dentro de un pin — agregado como chequeo en las policies de INSERT correspondientes y, a mano, dentro de `create_pin_with_consent()` (por ser `security definer`, no pasa por las policies normales). Probado: un usuario baneado recibe `ERROR: Tu cuenta no puede crear nuevos outloops` al intentar crear un pin, y `new row violates row-level security policy` al intentar unirse a uno existente.
+
+### MFA real
+Nueva función `session_meets_aal_requirement()` (patrón oficial de Supabase: exige `aal2` solo si la cuenta tiene un factor de MFA verificado; si nunca activó 2FA, `aal1` sigue siendo válido) aplicada como policy **RESTRICTIVE** a las 36 tablas de `public` mediante un `DO` block dinámico. Probado con una cuenta con MFA verificado: en sesión `aal1` el `UPDATE` de su propio perfil da `UPDATE 0`; con la misma cuenta en `aal2`, `UPDATE 1`. Confirmado además que una cuenta sin 2FA activado sigue operando normal en `aal1` (sin falsos positivos).
+
+**Limitación conocida y documentada en el propio código:** las funciones `security definer` (`create_pin_with_consent`, `block_user`, `unblock_user`) no pasan por las policies normales de sus tablas — se les agregó el chequeo de `is_active_user` a mano donde correspondía, pero no llevan chequeo de AAL2 (bloquear/desbloquear a alguien no se considera una acción sensible al punto de requerir 2FA). Si en el futuro se agrega una acción sensible nueva como función `security definer`, hay que agregarle el chequeo a mano — no queda cubierta automáticamente por el DO block.
+
+**`setup.sql` y `reset.sql` corren limpios de punta a punta** (incluida la prueba de idempotencia real: `reset.sql` corrido dos veces seguidas, 0 errores en ambas). El DO block del MFA se movió deliberadamente al final de ambos archivos — tiene que correr después de que existan todas las tablas, o se pierde cualquiera creada más adelante en el script (se detectó y corrigió este problema de orden antes de dar por buena la corrección).

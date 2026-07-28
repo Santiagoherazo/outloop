@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import { Pin, PinCategory, PinDuration } from '@/types'
@@ -7,7 +8,9 @@ import { getExpiryDate } from '@/lib/utils'
 import { LIABILITY_VERSION } from '@/lib/legal'
 
 export function usePins(category?: PinCategory | null, city?: string) {
-  return useQuery({
+  const qc = useQueryClient()
+
+  const query = useQuery({
     queryKey: ['pins', category, city],
     queryFn: async (): Promise<Pin[]> => {
       const supabase = createClient()
@@ -42,10 +45,40 @@ export function usePins(category?: PinCategory | null, city?: string) {
     },
     staleTime: 45_000,
     gcTime: 120_000,
+    // Antes esto era la ÚNICA forma de que un pin nuevo apareciera
+    // para otra persona — sondeaba cada 60s, así que en el peor caso
+    // (alguien publica un pin justo después de la última corrida)
+    // tardaba casi un minuto en aparecerle a los demás. Se deja como
+    // respaldo (por si el canal de Realtime se cae) pero ya no es el
+    // mecanismo principal — ver el useEffect de abajo.
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
   })
+
+  // Sync casi instantánea: cualquier insert/update/delete en `pins` o
+  // `pin_members` (esto último para que member_count/featured se
+  // actualice cuando alguien se une) invalida la query — el próximo
+  // render pide los datos frescos. `pins` y `pin_members` ya estaban
+  // agregados a la publicación `supabase_realtime` desde el schema
+  // (ver setup.sql, sección REALTIME); acá solo faltaba suscribirse
+  // desde el cliente.
+  useEffect(() => {
+    const supabase = createClient()
+    const channel = supabase
+      .channel('pins-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pins' }, () => {
+        qc.invalidateQueries({ queryKey: ['pins'] })
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pin_members' }, () => {
+        qc.invalidateQueries({ queryKey: ['pins'] })
+      })
+      .subscribe()
+
+    return () => { supabase.removeChannel(channel) }
+  }, [qc])
+
+  return query
 }
 
 export function usePin(id: string) {
