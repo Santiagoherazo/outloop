@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+/*
+ * Sistema de diseño de outloop-app — tema oscuro "Work The Room".
+ * Reconstruido a partir del mockup de referencia: fondo navy→teal en
+ * degradado, tarjetas hero de borde a borde, y un par de acentos vívidos
+ * (amarillo para la acción principal, cian para la secundaria/social) en
+ * vez de un solo verde de marca. El teal de marca (#1D9E75) se conserva
+ * como acento terciario — sigue vivo en selects, chips y estados "activo"
+ * discretos — pero ya no carga solo el peso de todos los CTA.
+ * Solo esta app usa este tema — outloop-admin y outloop-venues siguen en
+ * su tema claro de dashboard, son audiencias y productos distintos
+ * (ver DOCUMENTATION.md).
+ */
+@theme {
+  /* Superficies (de más oscuro a más claro) */
+  --color-ink-950: #070c12;   /* canvas — fondo real de la app, navy casi negro */
+  --color-ink-900: #10181f;   /* tarjetas */
+  --color-ink-800: #1b2530;   /* superficie elevada: inputs, pills, modales */
+  --color-ink-700: #2b3742;   /* bordes sutiles sobre fondo oscuro */
+
+  /* Texto */
+  --color-mist-050: #f5f7fa;  /* texto primario — blanco roto, no blanco puro */
+  --color-mist-300: #b6c0ca;  /* texto secundario */
+  --color-mist-500: #7c8a97;  /* texto terciario / placeholders */
+
+  /* Marca (acento terciario — chips, selects, estados discretos) */
+  --color-brand-400: #34c495;
+  --color-brand-500: #1d9e75;
+  --color-brand-600: #15795a;
+
+  /* Acento primario — CTA principal (Join / Aceptar / crear) */
+  --color-accent-400: #ffe066;
+  --color-accent-500: #ffd23f;
+  --color-accent-600: #f0b90b;
+
+  /* Acento secundario — CTA social (Invitar / Mensaje / en vivo) */
+  --color-cyan-400: #7de8f2;
+  --color-cyan-500: #3fd4e6;
+  --color-cyan-600: #22b8ca;
+
+  /* Urgencia / notificaciones */
+  --color-live-500: #ff4757;
+
+  /* Firma: anillo degradado cian→dorado para presencia activa
+     (alguien compartiendo ubicación en vivo, o dentro de un pin en curso) */
+  --color-glow-start: #3fd4e6;
+  --color-glow-end: #ffd23f;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+html, body {
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--color-ink-950);
+  color: var(--color-mist-050);
+  -webkit-font-smoothing: antialiased;
+}
+
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@keyframes slide-up {
+  from { transform: translateY(100%); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+.animate-slide-up { animation: slide-up 0.25s ease-out; }
+
+/* Anillo de presencia activa — el elemento de firma del nuevo diseño.
+   Se usa alrededor del avatar de alguien compartiendo ubicación en vivo
+   o dentro de un pin en curso. */
+.presence-ring {
+  background: linear-gradient(135deg, var(--color-glow-start), var(--color-glow-end));
+  padding: 2px;
+  border-radius: 9999px;
+}
+.presence-ring > * {
+  border-radius: 9999px;
+  display: block;
+}
+
+/* Fondo hero tipo "foto" para tarjetas sin imagen — degradado desde el
+   color de categoría hasta el navy del canvas, replicando la composición
+   fotográfica del mockup (Melodies In The Air / Harmonize and Connect)
+   sin depender de assets reales. Se usa junto a --hc (hero color, inline). */
+.hero-surface {
+  background:
+    radial-gradient(120% 90% at 85% -10%, color-mix(in srgb, var(--hc) 55%, transparent), transparent 60%),
+    linear-gradient(200deg, color-mix(in srgb, var(--hc) 38%, var(--color-ink-900)) 0%, var(--color-ink-950) 92%);
+}
+
+/* Punto pulsante "en vivo" — el pequeño indicador cian del mockup
+   ("• Live Now") usado en el hero de evento y en tarjetas destacadas. */
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--color-cyan-500);
+  animation: live-pulse 1.8s ease-out infinite;
+}
+@keyframes live-pulse {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-cyan-500) 55%, transparent); }
+  70%  { box-shadow: 0 0 0 8px color-mix(in srgb, var(--color-cyan-500) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-cyan-500) 0%, transparent); }
+}

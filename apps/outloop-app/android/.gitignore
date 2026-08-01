@@ -1,0 +1,50 @@
+# ── Builds ────────────────────────────────────────────────────────
+*.apk
+*.aar
+*.ap_
+*.aab
+*.dex
+*.class
+bin/
+gen/
+build/
+.gradle/
+local.properties
+proguard/
+*.log
+.navigation/
+captures/
+*.iml
+.idea/
+.externalNativeBuild
+.cxx/
+
+# ── Firebase (push notifications) — específico de cada proyecto de
+# Firebase, cada quien lo baja de su propia consola. No es un secret
+# en el sentido estricto (Google dice que es seguro commitearlo), pero
+# es config de ambiente, no código — cada dev/CI debería poner el suyo.
+google-services.json
+
+*.hprof
+freeline.py
+freeline/
+freeline_project_description.json
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+fastlane/readme.md
+vcs.xml
+lint/intermediates/
+lint/generated/
+lint/outputs/
+lint/tmp/
+
+# ── Copiados por cap sync — se regeneran en CI ────────────────────
+app/src/main/assets/public
+
+# ── NOTA: los siguientes NO se ignoran (necesarios para CI) ───────
+# capacitor-cordova-android-plugins/   ← en git
+# app/src/main/assets/capacitor.config.json   ← en git
+# app/src/main/assets/capacitor.plugins.json  ← en git
+# app/src/main/res/xml/config.xml             ← en git

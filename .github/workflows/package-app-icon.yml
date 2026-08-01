@@ -1,0 +1,77 @@
+name: Empaquetar variante de ícono
+
+# Se dispara a mano desde la pestaña "Actions" de GitHub (botón "Run
+# workflow"), pidiendo el `key` de la variante pendiente en /app-icon.
+# No corre por horario ni con cada push — es intencional: empaquetar un
+# ícono nuevo es una decisión puntual del admin, no algo que deba pasar
+# solo porque alguien tocó código.
+#
+# Qué automatiza: generar mipmaps + activity-alias (scripts/package-app-icon.mjs).
+# Qué NO automatiza a propósito: mergear directo a main. Abre un Pull
+# Request en vez de pushear — un cambio de ícono se autopublica a todos
+# los usuarios en el próximo build (ver ci.yml), así que igual merece un
+# vistazo humano de los PNG generados antes de aprobar el merge.
+#
+# bundled=true en Supabase NO se marca acá — se marca solo, aparte,
+# cuando el PR que este workflow abre se mergea de verdad (ver
+# mark-icon-bundled.yml). Antes se marcaba apenas terminaba este job,
+# lo cual mentía en /app-icon si el PR tardaba, se rechazaba, o ni
+# llegaba a abrirse.
+on:
+  workflow_dispatch:
+    inputs:
+      variant_key:
+        description: 'Key de la variante en app_icon_variants (ej: evento_verano)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  package:
+    name: Generar assets y abrir PR
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Empaquetar variante
+        working-directory: apps/outloop-app
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/package-app-icon.mjs "${{ inputs.variant_key }}"
+
+      - name: Abrir Pull Request con los assets generados
+        uses: peter-evans/create-pull-request@v6
+        with:
+          commit-message: "app-icon: empaqueta variante '${{ inputs.variant_key }}'"
+          branch: "app-icon/${{ inputs.variant_key }}"
+          title: "Ícono: empaquetar variante '${{ inputs.variant_key }}'"
+          body: |
+            Generado automáticamente por el workflow **Empaquetar variante de ícono**.
+
+            - Mipmaps nuevos en cada densidad (`mdpi`…`xxxhdpi`)
+            - Color `ic_launcher_background_${{ inputs.variant_key }}` en su propio archivo `values/ic_launcher_background_${{ inputs.variant_key }}.xml`
+            - `<activity-alias>` nuevo en `AndroidManifest.xml` (queda `enabled="false"` — el admin lo activa desde el panel)
+            - `AppIconManager.java` actualizado con la entrada nueva en `BUNDLED_ALIASES` (sin esto el ícono queda compilado pero nunca se aplica)
+
+            La fila en Supabase **todavía sigue `bundled = false`** — recién se
+            marca `true` automáticamente cuando este PR se mergea (ver el
+            workflow "Marcar ícono como empaquetado (post-merge)"), así que
+            `/app-icon` no va a mostrarla como disponible hasta ese momento.
+
+            Revisa que los PNG se vean bien y mergea. En cuanto llegue a `main`,
+            este mismo merge dispara ese segundo workflow, y por separado
+            `ci.yml` compila el APK con esta variante incluida y lo publica solo.
+          labels: app-icon

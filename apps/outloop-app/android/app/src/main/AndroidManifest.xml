@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="false"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="false">
+        </activity>
+
+        <!-- ═══ Íconos dinámicos del launcher ═══════════════════════
+             Android no permite reemplazar el ícono en caliente con una
+             imagen bajada de un servidor: solo se puede alternar entre
+             `activity-alias` ya empaquetados en el APK, uno por cada
+             variante. AppIconPlugin (ver AppIconPlugin.java) habilita
+             uno y deshabilita los demás con
+             PackageManager.setComponentEnabledSetting, y fuerza el
+             reinicio del proceso justo después (a propósito, ver
+             AppIconPlugin.java) — necesario para que el ícono se
+             refresque en el home screen de forma confiable en todos los
+             launchers, no solo en los que redibujan bien en caliente.
+             Exactamente UNO debe estar
+             android:enabled="true" en todo momento (el resto
+             "false"); el panel admin controla cuál vía Supabase, ver
+             `app_icon_variants`.
+
+             Para agregar una variante nueva: corre el workflow
+             "Empaquetar variante de ícono" en GitHub Actions
+             (workflow_dispatch, pide el `key` de la fila pendiente) —
+             genera los mipmaps, agrega el <activity-alias> acá abajo con
+             enabled="false" y marca bundled=true en Supabase, todo
+             automático. Abre un Pull Request para revisar antes de
+             mergear (ver scripts/package-app-icon.mjs y
+             .github/workflows/package-app-icon.yml). -->
+
+        <activity-alias
+            android:name=".AppIconDefault"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".AppIconEvento"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_evento"
+            android:roundIcon="@mipmap/ic_launcher_evento_round"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".AppIconTest2"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_test2"
+            android:roundIcon="@mipmap/ic_launcher_test2_round"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".AppIconTest3"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_test3"
+            android:roundIcon="@mipmap/ic_launcher_test3_round"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".AppIconTest4"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_test4"
+            android:roundIcon="@mipmap/ic_launcher_test4_round"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Resincroniza el ícono dinámico apenas Android termina de
+             instalar una actualización de la app — ver
+             PackageReplacedReceiver.java para el porqué. -->
+        <receiver
+            android:name=".PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+    <!-- Internet -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Ubicación -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- Notificaciones push -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+</manifest>
