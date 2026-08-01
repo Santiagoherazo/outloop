@@ -4,6 +4,66 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import { DirectMessage, Profile } from '@/types'
+import { SupabaseNotificationRepository } from '@/modules/notifications/infrastructure/SupabaseNotificationRepository'
+import { MarkNotificationsReadByData } from '@/modules/notifications/application'
+
+/**
+ * Marca `delivered_at` en los mensajes dirigidos a este usuario — es
+ * lo que le falta al esquema para poder distinguir "enviado" de
+ * "entregado" (antes solo existía `seen_at`, que solo se setea al
+ * abrir ESE chat puntual; un mensaje podía estar entregado hace rato
+ * y seguir mostrando un solo check porque el receptor no había
+ * entrado a esa conversación en particular).
+ *
+ * Se monta UNA vez, a nivel global (ver useNotifications, que ya es
+ * el punto de montaje único vía NotificationBell en el layout) — así
+ * cubre CUALQUIER chat, no solo el que esté abierto en este momento:
+ *
+ * 1. Al montar: "pone al día" los mensajes que llegaron mientras el
+ *    usuario no tenía la app abierta (por eso no los agarró el
+ *    Realtime de abajo, que solo ve eventos mientras está conectado).
+ * 2. Realtime: marca delivered_at apenas entra un mensaje nuevo,
+ *    mientras la app sigue viva (foreground o background reciente,
+ *    misma limitación que useLocalNotifications — no cubre la app
+ *    completamente cerrada).
+ */
+export function useDmDeliveryTracker(userId?: string | null) {
+  useEffect(() => {
+    if (!userId) return
+    const supabase = createClient()
+
+    supabase
+      .from('direct_messages')
+      .update({ delivered_at: new Date().toISOString() })
+      .eq('receiver_id', userId)
+      .is('delivered_at', null)
+      .then(({ error }) => {
+        if (error) console.error('No se pudo marcar mensajes como entregados (catch-up):', error.message)
+      })
+
+    const channel = supabase
+      .channel(`dm-delivery:${userId}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'direct_messages',
+        filter: `receiver_id=eq.${userId}`,
+      }, (payload) => {
+        const row = payload.new as { id: string }
+        supabase
+          .from('direct_messages')
+          .update({ delivered_at: new Date().toISOString() })
+          .eq('id', row.id)
+          .is('delivered_at', null)
+          .then(({ error }) => {
+            if (error) console.error('No se pudo marcar mensaje como entregado:', error.message)
+          })
+      })
+      .subscribe()
+
+    return () => { supabase.removeChannel(channel) }
+  }, [userId])
+}
 
 export function useConversations(userId?: string) {
   return useQuery({
@@ -17,7 +77,7 @@ export function useConversations(userId?: string) {
         .from('direct_messages')
         .select(`
           id, sender_id, receiver_id, content, media_type, media_url,
-          expires_at, seen_at, created_at,
+          expires_at, delivered_at, seen_at, created_at,
           sender:profiles!direct_messages_sender_id_fkey(id, display_name, avatar_url, is_local),
           receiver:profiles!direct_messages_receiver_id_fkey(id, display_name, avatar_url, is_local)
         `)
@@ -67,7 +127,7 @@ export function useDirectMessages(myUserId?: string, friendId?: string) {
         .from('direct_messages')
         .select(`
           id, sender_id, receiver_id, content, media_url, media_type,
-          expires_at, seen_at, created_at,
+          expires_at, delivered_at, seen_at, created_at,
           sender:profiles!direct_messages_sender_id_fkey(id, display_name, avatar_url, is_local)
         `)
         .or(
@@ -89,7 +149,21 @@ export function useDirectMessages(myUserId?: string, friendId?: string) {
           .from('direct_messages')
           .update({ seen_at: new Date().toISOString() })
           .in('id', unread)
-          .then(() => qc.invalidateQueries({ queryKey: ['conversations', myUserId] }))
+          .then(() => {
+            qc.invalidateQueries({ queryKey: ['conversations', myUserId] })
+            // Antes esto se quedaba desconectado de la campana: el
+            // chat se marcaba visto, pero la notificación de "Fulano
+            // te escribió" seguía apareciendo sin leer ahí. `friendId`
+            // matchea contra el `sender_id` que guarda el trigger
+            // notify_new_direct_message (ver setup.sql/reset.sql).
+            if (friendId) {
+              const repo = new SupabaseNotificationRepository(supabase)
+              new MarkNotificationsReadByData(repo)
+                .execute(myUserId as string, 'sender_id', friendId)
+                .then(() => qc.invalidateQueries({ queryKey: ['notifications', myUserId] }))
+                .catch((err) => console.error('No se pudo sincronizar la campana con el chat:', err))
+            }
+          })
       }
 
       return typed

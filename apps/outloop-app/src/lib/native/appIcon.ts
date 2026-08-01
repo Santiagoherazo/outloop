@@ -12,8 +12,16 @@ export interface AppIconPlugin {
    * en este build (`success: false, reason: 'not_bundled'`), el
    * llamador no debe reintentar — hace falta una nueva versión de la
    * app que la incluya.
+   *
+   * `silent`: pasar `true` cuando se sabe que la app está en background
+   * (ej. `document.visibilityState === 'hidden'`) — en ese caso el lado
+   * nativo mata el proceso para refrescar el ícono pero NO fuerza que
+   * la app vuelva a foreground (el usuario la dejó atrás a propósito;
+   * forzarla de vuelta sería peor que no tocar nada). Con `silent: false`
+   * (default), el nativo sí se relanza solo después del kill, pensado
+   * para el caso en que el cambio se dispara con la app visible.
    */
-  setIcon(options: { key: string }): Promise<{ success: boolean; key: string; changed?: boolean; reason?: string }>
+  setIcon(options: { key: string; silent?: boolean }): Promise<{ success: boolean; key: string; changed?: boolean; reason?: string }>
   /** Key actualmente aplicada en el dispositivo (persistida en SharedPreferences nativo). */
   getIcon(): Promise<{ key: string }>
   /** Keys que este build sabe aplicar sin necesitar una actualización. */

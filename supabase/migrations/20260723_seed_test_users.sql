@@ -7,9 +7,12 @@
 -- (crear/unirse a un outloop, chat, perfil, etc.) sin tener que
 -- registrarte a mano cada vez.
 --
--- Idempotente: si ya corriste esto antes, los `on conflict do
--- nothing` hacen que se pueda re-ejecutar sin duplicar usuarios ni
--- reventar.
+-- Idempotente: si ya corriste esto antes, el chequeo `if exists (...)
+-- then continue` de más abajo se salta cualquier email que ya exista
+-- en auth.users, así que se puede re-ejecutar sin duplicar usuarios
+-- ni reventar. (Nota: `auth.users` no tiene un índice único simple
+-- sobre `email` con el que un `on conflict` pudiera engancharse acá,
+-- por eso el chequeo se hace a mano con `exists` en vez de eso.)
 --
 -- Login de cada uno: el email de abajo + contraseña
 -- "OutloopTest2026!"

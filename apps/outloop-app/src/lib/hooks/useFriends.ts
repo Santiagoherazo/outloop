@@ -4,6 +4,29 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import { Friendship, Profile, PinInvite } from '@/types'
 import { LIABILITY_VERSION } from '@/lib/legal'
+import { SupabaseNotificationRepository } from '@/modules/notifications/infrastructure/SupabaseNotificationRepository'
+import { MarkNotificationsReadByData } from '@/modules/notifications/application'
+
+// Best-effort: sincroniza la campana cuando una solicitud se resuelve
+// desde CUALQUIER lado (la campana misma, o la lista de /friends) —
+// si falla, no bloquea el aceptar/rechazar en sí, solo deja la
+// notificación sin marcar (problema menor comparado con romper la
+// acción principal).
+function syncFriendRequestNotification(myUserId: string, requesterId: string) {
+  const supabase = createClient()
+  const repo = new SupabaseNotificationRepository(supabase)
+  new MarkNotificationsReadByData(repo)
+    .execute(myUserId, 'requester_id', requesterId)
+    .catch((err) => console.error('No se pudo sincronizar la campana con la solicitud:', err))
+}
+
+function syncPinInviteNotification(myUserId: string, inviteId: string) {
+  const supabase = createClient()
+  const repo = new SupabaseNotificationRepository(supabase)
+  new MarkNotificationsReadByData(repo)
+    .execute(myUserId, 'invite_id', inviteId)
+    .catch((err) => console.error('No se pudo sincronizar la campana con la invitación:', err))
+}
 
 export function useFriends(userId?: string) {
   return useQuery({
@@ -152,11 +175,13 @@ export function useAcceptFriendRequest() {
         .eq('status', 'pending')
 
       if (error) throw new Error(error.message)
+      syncFriendRequestNotification(user.id, requesterId)
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['friends'] })
       qc.invalidateQueries({ queryKey: ['friend-requests'] })
       qc.invalidateQueries({ queryKey: ['friendship-status'] })
+      qc.invalidateQueries({ queryKey: ['notifications'] })
     },
   })
 }
@@ -179,11 +204,17 @@ export function useRemoveFriend() {
           .eq('requester_id', otherUserId)
           .eq('addressee_id', user.id),
       ])
+      // Cubre tanto "dejar de ser amigos" como "rechazar una solicitud
+      // pendiente" (esta misma mutation se usa para las dos cosas) —
+      // en el primer caso simplemente no hay ninguna notificación que
+      // coincida y no hace nada.
+      syncFriendRequestNotification(user.id, otherUserId)
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['friends'] })
       qc.invalidateQueries({ queryKey: ['friend-requests'] })
       qc.invalidateQueries({ queryKey: ['friendship-status'] })
+      qc.invalidateQueries({ queryKey: ['notifications'] })
     },
   })
 }
@@ -304,11 +335,14 @@ export function useRespondPinInvite() {
         .update({ status: accept ? 'accepted' : 'declined' })
         .eq('id', inviteId)
         .eq('invitee_id', user.id)
+
+      syncPinInviteNotification(user.id, inviteId)
     },
     onSuccess: (_, { pinId }) => {
       qc.invalidateQueries({ queryKey: ['pin-invites'] })
       qc.invalidateQueries({ queryKey: ['pin', pinId] })
       qc.invalidateQueries({ queryKey: ['pins'] })
+      qc.invalidateQueries({ queryKey: ['notifications'] })
     },
   })
 }

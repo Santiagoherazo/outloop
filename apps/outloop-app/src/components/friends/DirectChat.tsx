@@ -278,8 +278,10 @@ function DmBubble({ msg, isOwn }: { msg: DirectMessage; isOwn: boolean }) {
           <span className="text-[10px] text-mist-500">{timeAgo(msg.created_at)}</span>
           {isOwn && (
             msg.seen_at
-              ? <CheckCheck className="w-3 h-3 text-cyan-500" />
-              : <Check className="w-3 h-3 text-mist-500" />
+              ? <CheckCheck className="w-3 h-3 text-cyan-500" title="Visto" />
+              : msg.delivered_at
+                ? <CheckCheck className="w-3 h-3 text-mist-500" title="Entregado" />
+                : <Check className="w-3 h-3 text-mist-500" title="Enviado" />
           )}
         </div>
       </div>

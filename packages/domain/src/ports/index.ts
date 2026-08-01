@@ -895,4 +895,10 @@ export interface IUserNotificationRepository {
   unreadCount(userId: string): Promise<number>
   markRead(notificationId: string, userId: string): Promise<void>
   markAllRead(userId: string): Promise<void>
+  // Marca como leídas todas las notificaciones del usuario cuyo campo
+  // `data` (jsonb) tenga `data[matchKey] === matchValue` — pensado para
+  // sincronizar la campana con la acción real que la resuelve (abrir
+  // el chat, aceptar/rechazar una solicitud, responder una invitación),
+  // sin que el usuario tenga que ir a la campana a marcarla a mano.
+  markReadByData(userId: string, matchKey: string, matchValue: string): Promise<void>
 }

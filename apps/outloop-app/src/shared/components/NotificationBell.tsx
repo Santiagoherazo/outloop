@@ -1,10 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { Bell, X } from 'lucide-react'
+import { Bell, X, Check, UserX } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useNotifications } from '@/lib/hooks/useNotifications'
 import { useModules } from '@/lib/hooks/useModules'
+import { useAcceptFriendRequest, useRemoveFriend } from '@/lib/hooks/useFriends'
 import type { UserNotification } from '@outloop/domain'
 
 function timeAgo(iso: string): string {
@@ -18,10 +20,84 @@ function timeAgo(iso: string): string {
   return `hace ${day}d`
 }
 
-function NotificationRow({ n, onRead }: { n: UserNotification; onRead: (id: string) => void }) {
+// A dónde llevar al usuario según el tipo de notificación — antes
+// esto no existía, hacer click en CUALQUIER notificación solo la
+// marcaba leída y no pasaba nada más (ver checklist de lanzamiento).
+// pin_invite todavía no tiene una pantalla propia para responder la
+// invitación puntual, así que por ahora lleva al detalle del pin —
+// mejor eso que un click muerto.
+function resolveNotificationPath(data: Record<string, unknown> | null): string | null {
+  if (!data) return null
+  switch (data.type) {
+    case 'direct_message':
+      return typeof data.sender_id === 'string' ? `/friends/chat/${data.sender_id}` : null
+    case 'pin_invite':
+      return typeof data.pin_id === 'string' ? `/pin/${data.pin_id}` : null
+    default:
+      return null
+  }
+}
+
+function NotificationRow({ n, onRead, onNavigate }: {
+  n: UserNotification
+  onRead: (id: string) => void
+  onNavigate: (path: string) => void
+}) {
+  const acceptRequest = useAcceptFriendRequest()
+  const declineRequest = useRemoveFriend()
+
+  // Solicitud de amistad: se resuelve acá mismo con dos botones, no
+  // hace falta navegar a ningún lado — antes era "solo informativa"
+  // (se podía marcar leída pero no aceptar ni rechazar desde acá).
+  if (n.data?.type === 'friend_request' && typeof n.data.requester_id === 'string') {
+    const requesterId = n.data.requester_id
+    const busy = acceptRequest.isPending || declineRequest.isPending
+    return (
+      <div className={cn(
+        'px-4 py-3 border-b border-ink-800 last:border-b-0',
+        n.read ? 'bg-transparent' : 'bg-accent-500/5'
+      )}>
+        <div className="flex items-start gap-2">
+          {!n.read && <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0" />}
+          <div className={cn('min-w-0 flex-1', n.read && 'pl-3.5')}>
+            <p className={cn('text-sm text-mist-100', !n.read && 'font-semibold')}>{n.title}</p>
+            <p className="text-[11px] text-mist-500 mt-1 mb-2">{timeAgo(n.createdAt)}</p>
+            <div className="flex gap-2">
+              <button
+                disabled={busy}
+                onClick={() => {
+                  acceptRequest.mutate(requesterId)
+                  onRead(n.id)
+                }}
+                className="flex items-center gap-1 text-xs font-medium bg-accent-500 text-ink-950 rounded-full px-3 py-1.5 disabled:opacity-50"
+              >
+                <Check className="w-3.5 h-3.5" /> Aceptar
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  declineRequest.mutate(requesterId)
+                  onRead(n.id)
+                }}
+                className="flex items-center gap-1 text-xs font-medium bg-ink-800 text-mist-300 rounded-full px-3 py-1.5 disabled:opacity-50"
+              >
+                <UserX className="w-3.5 h-3.5" /> Rechazar
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const path = resolveNotificationPath(n.data)
+
   return (
     <button
-      onClick={() => !n.read && onRead(n.id)}
+      onClick={() => {
+        if (!n.read) onRead(n.id)
+        if (path) onNavigate(path)
+      }}
       className={cn(
         'w-full text-left px-4 py-3 border-b border-ink-800 last:border-b-0 transition-colors',
         n.read ? 'bg-transparent' : 'bg-accent-500/5 hover:bg-accent-500/10'
@@ -48,6 +124,7 @@ export function NotificationBell() {
   const { isEnabled } = useModules()
   const { notifications, unreadCount, markRead, markAllRead } = useNotifications()
   const [open, setOpen] = useState(false)
+  const router = useRouter()
 
   if (!isEnabled('notifications')) return null
 
@@ -90,7 +167,12 @@ export function NotificationBell() {
               <p className="px-4 py-8 text-center text-sm text-mist-500">No tienes notificaciones todavía.</p>
             ) : (
               notifications.map((n) => (
-                <NotificationRow key={n.id} n={n} onRead={(id) => markRead.mutate(id)} />
+                <NotificationRow
+                  key={n.id}
+                  n={n}
+                  onRead={(id) => markRead.mutate(id)}
+                  onNavigate={(path) => { setOpen(false); router.push(path) }}
+                />
               ))
             )}
           </div>

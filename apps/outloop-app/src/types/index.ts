@@ -145,6 +145,7 @@ export interface DirectMessage {
   media_url: string | null
   media_type: 'image' | 'video' | 'audio' | null
   expires_at: string | null
+  delivered_at: string | null
   seen_at: string | null
   created_at: string
   sender?: Profile
@@ -278,4 +279,38 @@ export const SUPPORT_TYPE_META: Record<SupportTicketType, { label: string; emoji
   complaint:  { label: 'Queja', emoji: '⚠️' },
   account:    { label: 'Mi cuenta', emoji: '👤' },
   other:      { label: 'Otro', emoji: '💬' },
+}
+
+// Reportes de usuarios/contenido (moderación) — distinto de
+// SupportTicket, que es para soporte técnico/soporte al usuario.
+export type ReportReason =
+  | 'harassment'
+  | 'inappropriate_content'
+  | 'fake_profile'
+  | 'scam'
+  | 'spam'
+  | 'safety_concern'
+  | 'other'
+
+export type ReportStatus = 'pending' | 'reviewed' | 'dismissed'
+
+export interface Report {
+  id: string
+  reporter_id: string
+  target_id: string
+  pin_id: string | null
+  reason: ReportReason
+  details: string | null
+  status: ReportStatus
+  created_at: string
+}
+
+export const REPORT_REASON_META: Record<ReportReason, { label: string; emoji: string }> = {
+  harassment:            { label: 'Acoso o comportamiento abusivo', emoji: '🚫' },
+  inappropriate_content: { label: 'Contenido inapropiado', emoji: '🔞' },
+  fake_profile:          { label: 'Perfil falso o suplantación', emoji: '🎭' },
+  scam:                  { label: 'Estafa o fraude', emoji: '💸' },
+  spam:                  { label: 'Spam o publicidad no deseada', emoji: '📢' },
+  safety_concern:        { label: 'Me siento inseguro/a', emoji: '⚠️' },
+  other:                 { label: 'Otro motivo', emoji: '💬' },
 }

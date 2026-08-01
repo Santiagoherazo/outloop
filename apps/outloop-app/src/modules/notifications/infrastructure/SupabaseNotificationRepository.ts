@@ -76,4 +76,26 @@ export class SupabaseNotificationRepository implements IUserNotificationReposito
       .upsert(rows, { onConflict: 'notification_id,user_id' })
     if (error) throw new Error(error.message)
   }
+
+  async markReadByData(userId: string, matchKey: string, matchValue: string): Promise<void> {
+    // ->> compara el valor jsonb como texto — sirve tanto para el
+    // 'type' ('direct_message', 'friend_request', 'pin_invite') como
+    // para el id de referencia (sender_id, requester_id, invite_id).
+    // Solo se buscan entre las dirigidas a este usuario — 'all' no
+    // aplica acá, esas se marcan a mano desde la campana.
+    const { data: notifs, error: notifErr } = await this.supabase
+      .from('notifications')
+      .select('id')
+      .eq('target_user_id', userId)
+      .eq('target_type', 'user')
+      .filter('data->>' + matchKey, 'eq', matchValue)
+    if (notifErr) throw new Error(notifErr.message)
+    if (!notifs || notifs.length === 0) return
+
+    const rows = notifs.map((n) => ({ notification_id: n.id as string, user_id: userId }))
+    const { error } = await this.supabase
+      .from('notification_reads')
+      .upsert(rows, { onConflict: 'notification_id,user_id' })
+    if (error) throw new Error(error.message)
+  }
 }

@@ -6,10 +6,12 @@ import { LogOut, ChevronRight } from 'lucide-react'
 import { cn } from '@outloop/ui'
 import { createClient } from '@/shared/supabase/client'
 import { ADMIN_NAV } from '@/shared/constants/nav'
+import { usePendingReportsCount } from '@/shared/hooks/usePendingReportsCount'
 
 export function AdminSidebar() {
   const pathname = usePathname()
   const router = useRouter()
+  const pendingReports = usePendingReportsCount()
 
   const handleLogout = async () => {
     const supabase = createClient()
@@ -49,7 +51,13 @@ export function AdminSidebar() {
             >
               <Icon className="w-4 h-4 shrink-0" />
               {label}
-              {active && <ChevronRight className="w-3.5 h-3.5 ml-auto" />}
+              {href === '/reports' && pendingReports > 0 ? (
+                <span className="ml-auto bg-live-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center">
+                  {pendingReports > 99 ? '99+' : pendingReports}
+                </span>
+              ) : (
+                active && <ChevronRight className="w-3.5 h-3.5 ml-auto" />
+              )}
             </Link>
           )
         })}

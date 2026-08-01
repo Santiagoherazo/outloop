@@ -50,7 +50,7 @@ alter table public.profiles add column if not exists deactivation_reason text;
 -- venues
 create table if not exists public.venues (
   id            uuid primary key default uuid_generate_v4(),
-  name          text not null check (length(name) between 1 and 100),
+  name          text not null unique check (length(name) between 1 and 100),
   category      text not null default 'cafe'
                   check (category in ('cafe','bar','restaurant','coworking','arte','deporte')),
   lat           double precision not null,
@@ -203,6 +203,13 @@ create index if not exists dm_receiver on public.direct_messages(receiver_id, cr
 create index if not exists dm_sender   on public.direct_messages(sender_id,   created_at desc);
 create index if not exists dm_expires  on public.direct_messages(expires_at) where expires_at is not null;
 
+-- Retrofit: distingue "entregado" de "visto" — antes solo existía
+-- seen_at. Los mensajes viejos quedan con delivered_at null (no hay
+-- forma retroactiva de saber si de hecho llegaron); el catch-up de
+-- useDmDeliveryTracker en el cliente los va a marcar como entregados
+-- la próxima vez que cada receptor abra la app.
+alter table public.direct_messages add column if not exists delivered_at timestamptz;
+
 -- friend_locations
 create table if not exists public.friend_locations (
   user_id       uuid references public.profiles(id) on delete cascade primary key,
@@ -254,6 +261,48 @@ create table if not exists public.reports (
   constraint no_self_report check (reporter_id != target_id)
 );
 create index if not exists reports_status on public.reports(status, created_at desc);
+create index if not exists reports_target on public.reports(target_id);
+
+-- Retrofit para bases ya existentes: taxonomía fija de motivos (antes
+-- texto libre) + rastro de auditoría de quién resolvió cada reporte y
+-- por qué. Ver piloto de moderación.
+alter table public.reports add column if not exists reviewed_by uuid references auth.users(id) on delete set null;
+alter table public.reports add column if not exists reviewed_at timestamptz;
+alter table public.reports add column if not exists resolution_note text;
+
+-- Si ya había reportes con `reason` en texto libre (previo a esta
+-- taxonomía), se normalizan a 'other' para no romper el constraint de
+-- abajo — no se pierden, `details` conserva el texto original tal cual
+-- se escribió.
+update public.reports
+set reason = 'other'
+where reason not in (
+  'harassment', 'inappropriate_content', 'fake_profile',
+  'scam', 'spam', 'safety_concern', 'other'
+);
+
+alter table public.reports drop constraint if exists reports_reason_check;
+alter table public.reports add constraint reports_reason_check
+  check (reason in (
+    'harassment', 'inappropriate_content', 'fake_profile',
+    'scam', 'spam', 'safety_concern', 'other'
+  ));
+
+alter table public.reports drop constraint if exists reports_details_check;
+alter table public.reports add constraint reports_details_check
+  check (details is null or length(details) <= 1000);
+
+alter table public.reports drop constraint if exists reports_resolution_note_check;
+alter table public.reports add constraint reports_resolution_note_check
+  check (resolution_note is null or length(resolution_note) <= 1000);
+
+-- Evita spam de reportes: el mismo reportante no puede abrir dos
+-- reportes PENDIENTES sobre el mismo target por el mismo motivo (y el
+-- mismo pin, si aplica). Puede volver a reportar si el anterior ya se
+-- resolvió (reviewed/dismissed) — por ejemplo, si la conducta se repite.
+create unique index if not exists reports_no_duplicate_pending
+  on public.reports (reporter_id, target_id, reason, coalesce(pin_id, '00000000-0000-0000-0000-000000000000'))
+  where (status = 'pending');
 
 -- Historial de acciones de moderación/estado de cuenta hechas desde el
 -- admin (ban, verificación, Pro otorgado/quitado, desactivación,
@@ -973,14 +1022,28 @@ select cron.schedule(
 -- 8. SEED — Venues Medellín (activos por defecto)
 -- ══════════════════════════════════════════════════════════════════
 
+-- El seed de acá abajo usa `where not exists (...)` en vez de `on
+-- conflict (name)` a propósito — el constraint único sobre `name` (y
+-- la limpieza de cualquier duplicado histórico que lo bloquearía) se
+-- agregan MÁS ADELANTE en este archivo, en la sección "8.5 LIMPIEZA
+-- RETROACTIVA DE VENUES DUPLICADOS", porque esa limpieza necesita
+-- reasignar referencias en `experiences`, `experience_groups`,
+-- `ad_campaigns` y `subscriptions` — tablas que en este archivo se
+-- crean bastante más abajo que esta sección. Ponerla acá mismo
+-- rompía con "relation does not exist" contra una base recién creada
+-- desde cero (fusionado, corregido, desde el antiguo
+-- `20260728_00_dedupe_venues.sql` — el archivo original tenía este
+-- mismo problema de orden, solo no se notaba corriéndolo contra una
+-- base que ya tenía todo el resto del schema de antes).
 insert into public.venues (name, category, lat, lng, address, neighborhood, discount_pct, partner_tier, active, hours, description)
-values
+select * from (values
   ('Pergamino Café',  'cafe',       6.2088, -75.5676, 'Av. El Poblado #40B-18', 'El Poblado', 10, 'premium', true, 'Lun–Dom 7am–9pm',  'El mejor café de especialidad en Medellín'),
   ('Café Velvet',     'cafe',       6.2476, -75.5803, 'Cra. 73 #44-55',         'Laureles',   15, 'premium', true, 'Lun–Dom 8am–8pm',  'Ambiente acogedor y excelente espresso'),
   ('Urbania Café',    'cafe',       6.2502, -75.5827, 'Cra. 76 #48-50',         'Laureles',   10, 'basic',   true, 'Lun–Sáb 8am–7pm',  'Coworking y café en el corazón de Laureles'),
   ('Huasi',           'restaurant', 6.2455, -75.5780, 'Cra. 70 #44B-22',        'Laureles',   12, 'basic',   true, 'Mar–Dom 12pm–10pm', 'Cocina latinoamericana contemporánea'),
   ('Bonuar',          'restaurant', 6.2091, -75.5673, 'Calle 10 #41-27',        'El Poblado', 10, 'basic',   true, 'Lun–Dom 12pm–11pm', 'Brunch y coctelería artesanal')
-on conflict do nothing;
+) as seed(name, category, lat, lng, address, neighborhood, discount_pct, partner_tier, active, hours, description)
+where not exists (select 1 from public.venues v where v.name = seed.name);
 
 -- ══════════════════════════════════════════════════════════════════
 -- 9. SEED — Módulos (activables/configurables desde el panel admin)
@@ -1464,6 +1527,46 @@ create policy "Admins can update bookings"
 
 -- Seed: un par de Experiences piloto para tener algo visible en la
 -- vitrina/app y en el admin sin tener que crearlas a mano.
+
+-- Limpieza única de duplicados históricos (fusionado desde el antiguo
+-- `20260728_02_dedupe_experiences.sql`): antes de que el seed de abajo
+-- pasara a `where not exists`, usaba `on conflict do nothing` sin que
+-- `experiences` tuviera ningún índice único sobre (title, venue_id) —
+-- cada re-corrida insertaba una fila duplicada nueva. Esto repara lo
+-- que ya haya quedado duplicado en una base existente; en una base al
+-- día no afecta ninguna fila.
+with survivors as (
+  select distinct on (title, venue_id) id, title, venue_id
+  from public.experiences
+  order by title, venue_id, created_at asc, id asc
+),
+dupes as (
+  select e.id as dupe_id, s.id as survivor_id
+  from public.experiences e
+  join survivors s
+    on s.title = e.title
+   and s.venue_id is not distinct from e.venue_id
+  where e.id <> s.id
+)
+update public.experience_bookings eb
+set experience_id = d.survivor_id
+from dupes d
+where eb.experience_id = d.dupe_id;
+
+with survivors as (
+  select distinct on (title, venue_id) id, title, venue_id
+  from public.experiences
+  order by title, venue_id, created_at asc, id asc
+)
+delete from public.experiences e
+using survivors s
+where s.title = e.title
+  and s.venue_id is not distinct from e.venue_id
+  and e.id <> s.id;
+
+-- Idempotente vía `where not exists (...)` — ver comentario igual en
+-- setup.sql sobre por qué `on conflict do nothing` no servía acá
+-- (`experiences` no tiene ningún índice único sobre title/venue_id).
 insert into public.experiences
   (title, description, venue_id, format, price_individual_cents, price_group_cents, group_min_size, capacity, starts_at, ends_at, active)
 select
@@ -1474,7 +1577,10 @@ select
   (now() + interval '7 days' + time '21:00')::timestamptz,
   true
 from public.venues v where v.name = 'Bonuar'
-on conflict do nothing;
+and not exists (
+  select 1 from public.experiences e
+  where e.title = 'Trivia de viernes: Medellín para foráneos' and e.venue_id = v.id
+);
 
 insert into public.experiences
   (title, description, venue_id, format, price_individual_cents, price_group_cents, group_min_size, capacity, starts_at, ends_at, active)
@@ -1486,7 +1592,10 @@ select
   (now() + interval '14 days' + time '22:30')::timestamptz,
   true
 from public.venues v where v.name = 'Huasi'
-on conflict do nothing;
+and not exists (
+  select 1 from public.experiences e
+  where e.title = 'Cena temática: sabores latinoamericanos' and e.venue_id = v.id
+);
 
 -- 14b. GRUPOS RECURRENTES — a diferencia de una Experience (evento
 -- puntual con cupo suelto), un grupo se reúne repetidamente (ej. club de
@@ -1556,13 +1665,65 @@ drop policy if exists "Admins can update memberships" on public.group_membership
 create policy "Admins can update memberships"
   on public.group_memberships for update using (public.is_admin(auth.uid()));
 
+-- Limpieza única de duplicados históricos (fusionado desde el antiguo
+-- `20260728_01_dedupe_experience_groups.sql`): misma causa raíz que la
+-- limpieza de `experiences` de más arriba, pero acá en
+-- `experience_groups`. Reasigna las membresías de los duplicados al
+-- sobreviviente más viejo (salvo que eso violara
+-- `group_memberships_active_unique`, en cuyo caso la membresía
+-- duplicada se descarta porque el usuario ya está activo en el grupo
+-- sobreviviente), y borra las filas duplicadas — el
+-- `on delete cascade` de `group_memberships` limpia solo cualquier
+-- membresía que haya quedado sin reasignar. Segura de correr más de
+-- una vez.
+with survivors as (
+  select distinct on (title, venue_id) id, title, venue_id
+  from public.experience_groups
+  order by title, venue_id, created_at asc, id asc
+),
+dupes as (
+  select eg.id as dupe_id, s.id as survivor_id
+  from public.experience_groups eg
+  join survivors s
+    on s.title = eg.title
+   and s.venue_id is not distinct from eg.venue_id
+  where eg.id <> s.id
+)
+update public.group_memberships gm
+set group_id = d.survivor_id
+from dupes d
+where gm.group_id = d.dupe_id
+  and not exists (
+    select 1 from public.group_memberships gm2
+    where gm2.group_id = d.survivor_id
+      and gm2.user_id = gm.user_id
+      and gm2.status = 'active'
+  );
+
+with survivors as (
+  select distinct on (title, venue_id) id, title, venue_id
+  from public.experience_groups
+  order by title, venue_id, created_at asc, id asc
+)
+delete from public.experience_groups eg
+using survivors s
+where s.title = eg.title
+  and s.venue_id is not distinct from eg.venue_id
+  and eg.id <> s.id;
+
+-- Seed: un par de grupos piloto.
+-- Idempotente vía `where not exists (...)` — ver comentario igual en
+-- setup.sql sobre por qué `on conflict do nothing` no servía acá.
 insert into public.experience_groups
   (title, description, venue_id, cadence, weekday, meeting_time, capacity, price_cents, currency, active)
 select
   'Running Club El Poblado', 'Trote suave de 5-8km todos los sábados, terminando con café. Para locales y viajeros que quieran mantener la rutina mientras están en la ciudad.',
   v.id, 'weekly', 6, '07:00', 30, 25000, 'COP', true
 from public.venues v where v.name = 'Bonuar'
-on conflict do nothing;
+and not exists (
+  select 1 from public.experience_groups eg
+  where eg.title = 'Running Club El Poblado' and eg.venue_id = v.id
+);
 
 insert into public.experience_groups
   (title, description, venue_id, cadence, weekday, meeting_time, capacity, price_cents, currency, active)
@@ -1570,7 +1731,10 @@ select
   'Club de conversación en inglés', 'Encuentro quincenal para practicar inglés en un ambiente relajado, con temas guiados por un facilitador.',
   v.id, 'biweekly', 3, '18:30', 20, 15000, 'COP', true
 from public.venues v where v.name = 'Huasi'
-on conflict do nothing;
+and not exists (
+  select 1 from public.experience_groups eg
+  where eg.title = 'Club de conversación en inglés' and eg.venue_id = v.id
+);
 
 
 -- ══════════════════════════════════════════════════════════════════
@@ -1662,6 +1826,86 @@ insert into public.legal_policies (slug, title, disclaimer, sections) values (
   '[{"title": "1. ¿Qué datos recolectamos?", "body": ["Datos de cuenta: correo electrónico, nombre para mostrar, nombre de usuario y contraseña (cifrada).", "Datos de perfil: foto de perfil, biografía, idiomas, intereses, objetivos en la app (networking, amigos, experiencias, conexión) y si eres local o visitante.", "Ubicación: tu ubicación aproximada en tiempo real mientras usas el mapa, para mostrarte outloops y negocios aliados cercanos. No almacenamos tu historial de ubicaciones.", "Contenido que generas: los outloops que creas, mensajes de chat con amigos, mensajes dentro de un outloop, reportes que envíes y tickets de soporte.", "Datos técnicos: tipo de dispositivo, sistema operativo y datos de uso básicos para diagnosticar errores."]}, {"title": "2. ¿Para qué usamos tus datos?", "body": ["Mostrarte outloops y negocios aliados relevantes cerca de tu ubicación.", "Permitirte conectar, chatear y coordinar encuentros con otras personas de la comunidad.", "Verificar tu identidad y proteger la comunidad (moderación de reportes, prevención de abuso).", "Responder tus solicitudes de soporte y sugerencias.", "Mejorar la app a partir de patrones de uso agregados y anónimos."]}, {"title": "3. ¿Con quién compartimos tus datos?", "body": ["Con otros usuarios: tu nombre, foto y perfil son visibles para otras personas de la comunidad, según la privacidad configurada.", "Con negocios aliados: si visitas un negocio aliado para reclamar un descuento, podemos confirmarle que eres usuario verificado de Outloop — no compartimos tu ubicación en tiempo real con negocios.", "No vendemos tus datos personales a terceros ni los usamos con fines publicitarios externos.", "Podemos divulgar información si la ley lo exige o para proteger la seguridad de la comunidad."]}, {"title": "4. Tus derechos", "body": ["De acuerdo con la Ley 1581 de 2012 (Habeas Data) de Colombia, tienes derecho a conocer, actualizar, rectificar y solicitar la eliminación de tus datos personales.", "Puedes editar tu perfil directamente desde la app en cualquier momento.", "Puedes solicitar la eliminación completa de tu cuenta y datos asociados escribiendo a soporte desde la app.", "Puedes revocar tu autorización para el tratamiento de tus datos, lo que puede implicar la desactivación de tu cuenta."]}, {"title": "5. Seguridad", "body": ["Tus datos se almacenan cifrados en reposo y en tránsito.", "El acceso administrativo a datos de usuarios está restringido a personal autorizado de Outloop.", "Puedes activar la verificación en dos pasos (2FA) desde tu perfil para reforzar la seguridad de tu cuenta."]}, {"title": "6. Contacto", "body": ["Para cualquier solicitud sobre tus datos personales, escríbenos desde la sección de Soporte dentro de la app."]}]'::jsonb
 )
 on conflict (slug) do nothing;
+
+-- ══════════════════════════════════════════════════════════════════
+-- 16.5 CONFIGURACIÓN DEL SITIO — fila única editable desde /settings
+-- en el panel admin (nombre, tagline, logo, favicon, color de marca,
+-- contacto). La app la lee de solo lectura, con fallback a los
+-- defaults que antes estaban hardcodeados (ver DEFAULTS en
+-- SupabaseSiteSettingsRepository.ts en ambas apps). Esta tabla y el
+-- bucket `branding` de más abajo faltaban por completo en esta
+-- migración — el código ya los usaba (`from('site_settings')` /
+-- `storage.from('branding')`) pero nunca se habían creado acá.
+-- ══════════════════════════════════════════════════════════════════
+create table if not exists public.site_settings (
+  id            integer primary key default 1,
+  site_name     text not null default 'Outloop',
+  tagline       text,
+  logo_url      text,
+  favicon_url   text,
+  primary_color text,
+  support_email text,
+  contact_phone text,
+  updated_at    timestamptz default now(),
+  updated_by    uuid references auth.users(id) on delete set null,
+  constraint site_settings_singleton check (id = 1)
+);
+
+alter table public.site_settings enable row level security;
+
+-- Cualquiera puede leer (el nombre/logo/colores se muestran en la app
+-- sin necesidad de sesión). Solo admins pueden crear o editar la fila
+-- — el `update()` del repo admin hace `upsert(..., {onConflict:'id'})`,
+-- por eso necesita también el `insert` además del `update`.
+drop policy if exists "Anyone can read site settings" on public.site_settings;
+create policy "Anyone can read site settings"
+  on public.site_settings for select using (true);
+drop policy if exists "Admins can insert site settings" on public.site_settings;
+create policy "Admins can insert site settings"
+  on public.site_settings for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Admins can update site settings" on public.site_settings;
+create policy "Admins can update site settings"
+  on public.site_settings for update using (public.is_admin(auth.uid()));
+
+-- Semilla: fila única con los mismos valores por defecto que antes
+-- estaban hardcodeados en el código, para que el panel admin ya tenga
+-- algo real que editar desde el primer momento.
+insert into public.site_settings (id, site_name, tagline)
+values (1, 'Outloop', 'Conecta con personas que vibran igual')
+on conflict (id) do nothing;
+
+-- Bucket para el logo/favicon del sitio (mismo patrón que `app-icons`
+-- más abajo, pero acá el nombre de archivo es fijo por tipo —
+-- `logo.<ext>` / `favicon.<ext>`, ver `uploadAsset()` en el repo admin
+-- — porque solo hay UNA marca para todo el sitio; cada subida nueva
+-- reemplaza la anterior). Límite y tipos MIME calcados de
+-- `MAX_BYTES`/`ALLOWED_FAVICON_TYPES` en
+-- apps/outloop-admin/src/app/settings/page.tsx.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('branding', 'branding', true, 2097152, array['image/jpeg','image/png','image/webp','image/svg+xml','image/x-icon'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Branding assets are publicly readable" on storage.objects;
+create policy "Branding assets are publicly readable"
+  on storage.objects for select using (bucket_id = 'branding');
+
+drop policy if exists "Admins can upload branding assets" on storage.objects;
+create policy "Admins can upload branding assets"
+  on storage.objects for insert
+  with check (bucket_id = 'branding' and public.is_admin(auth.uid()));
+
+drop policy if exists "Admins can replace branding assets" on storage.objects;
+create policy "Admins can replace branding assets"
+  on storage.objects for update
+  using (bucket_id = 'branding' and public.is_admin(auth.uid()));
+
+drop policy if exists "Admins can delete branding assets" on storage.objects;
+create policy "Admins can delete branding assets"
+  on storage.objects for delete
+  using (bucket_id = 'branding' and public.is_admin(auth.uid()));
 
 -- ══════════════════════════════════════════════════════════════════
 -- 17. CATEGORÍAS DINÁMICAS — editables desde /categories en el admin
@@ -2173,6 +2417,43 @@ create trigger on_friend_request_notify
   after insert on public.friendships
   for each row execute procedure public.notify_new_friend_request();
 
+-- Un reporte nuevo tenía el mismo hueco: nada avisaba a los admins,
+-- había que entrar a /reports a mirar si había algo pendiente. Manda
+-- una notificación individual a cada admin (la tabla `notifications`
+-- no tiene un target_type='admins', solo 'all'/'user', así que se
+-- inserta una fila por admin en lugar de una sola fila compartida).
+create or replace function public.notify_admins_new_report()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_reporter_name text;
+  v_admin         record;
+begin
+  select display_name into v_reporter_name from public.profiles where id = new.reporter_id;
+
+  for v_admin in select user_id from public.admin_users loop
+    insert into public.notifications (title, body, data, target_type, target_user_id, created_by)
+    values (
+      '🚩 Nuevo reporte',
+      coalesce(v_reporter_name, 'Alguien') || ' reportó a un usuario · ' || new.reason,
+      jsonb_build_object('type', 'report', 'report_id', new.id, 'target_id', new.target_id),
+      'user',
+      v_admin.user_id,
+      new.reporter_id
+    );
+  end loop;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_report_notify_admins on public.reports;
+create trigger on_report_notify_admins
+  after insert on public.reports
+  for each row execute procedure public.notify_admins_new_report();
+
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('notification-images', 'notification-images', true, 5242880, array['image/png', 'image/jpeg', 'image/webp'])
 on conflict (id) do update set
@@ -2651,6 +2932,160 @@ grant execute on function public.create_pin_with_consent(
 --
 -- Después de eso, ya puedes otorgar/revocar admins desde el propio
 -- panel admin (/admin-users), sin volver a tocar el SQL Editor.
+
+-- ══════════════════════════════════════════════════════════════════
+-- 8.5 LIMPIEZA RETROACTIVA DE VENUES DUPLICADOS
+-- ══════════════════════════════════════════════════════════════════
+-- Va acá, al final del archivo — a propósito, no junto al seed de la
+-- sección 8 de más arriba. Fusionado (y corregido) desde el antiguo
+-- `20260728_00_dedupe_venues.sql`: antes de que `venues.name` tuviera
+-- `unique`, cada re-corrida de este archivo sin un constraint con el
+-- que `on conflict` pudiera engancharse insertaba un venue duplicado
+-- nuevo — y como `experiences`/`experience_groups` referencian su
+-- venue por nombre, cada duplicado se propagaba también a esos seeds.
+-- Esta sección limpia cualquier duplicado que haya quedado de esas
+-- re-corridas viejas y agrega el constraint único de forma
+-- retroactiva. Necesita que `pins`, `experiences`, `experience_groups`,
+-- `ad_campaigns` y `subscriptions` ya existan — por eso no puede ir en
+-- la sección 8 original (esas tablas se crean más abajo en el
+-- archivo) y sí acá, después de que todas ya están creadas. Segura de
+-- correr las veces que haga falta: si no hay duplicados ni falta el
+-- constraint, ningún statement de acá abajo afecta ninguna fila.
+
+-- (a.1) FKs simples — sin ninguna constraint única que pueda chocar al
+--       reasignar, así que se hace de una.
+with survivors as (
+  select distinct on (name) id, name
+  from public.venues
+  order by name, created_at asc, id asc
+),
+dupes as (
+  select v.id as dupe_id, s.id as survivor_id
+  from public.venues v
+  join survivors s on s.name = v.name
+  where v.id <> s.id
+)
+update public.pins p
+set venue_id = d.survivor_id
+from dupes d
+where p.venue_id = d.dupe_id;
+
+with survivors as (
+  select distinct on (name) id, name
+  from public.venues
+  order by name, created_at asc, id asc
+),
+dupes as (
+  select v.id as dupe_id, s.id as survivor_id
+  from public.venues v
+  join survivors s on s.name = v.name
+  where v.id <> s.id
+)
+update public.experiences e
+set venue_id = d.survivor_id
+from dupes d
+where e.venue_id = d.dupe_id;
+
+with survivors as (
+  select distinct on (name) id, name
+  from public.venues
+  order by name, created_at asc, id asc
+),
+dupes as (
+  select v.id as dupe_id, s.id as survivor_id
+  from public.venues v
+  join survivors s on s.name = v.name
+  where v.id <> s.id
+)
+update public.experience_groups eg
+set venue_id = d.survivor_id
+from dupes d
+where eg.venue_id = d.dupe_id;
+
+with survivors as (
+  select distinct on (name) id, name
+  from public.venues
+  order by name, created_at asc, id asc
+),
+dupes as (
+  select v.id as dupe_id, s.id as survivor_id
+  from public.venues v
+  join survivors s on s.name = v.name
+  where v.id <> s.id
+)
+update public.ad_campaigns ac
+set venue_id = d.survivor_id
+from dupes d
+where ac.venue_id = d.dupe_id;
+
+-- (a.2) subscriptions — tiene `subscriptions_active_venue_unique` (un
+--       venue no puede tener dos suscripciones activas/trialing/
+--       past_due a la vez). Si el sobreviviente YA tiene una
+--       suscripción en ese estado y el duplicado también, reasignar
+--       rompería esa constraint — en ese caso se deja la suscripción
+--       del duplicado tal cual está (no se pierde, solo sigue
+--       apuntando al venue duplicado, que por eso mismo no se va a
+--       borrar en el paso (a.3)). Es el único caso donde esta
+--       limpieza no deja todo 100% resuelto sola — si pasa, queda un
+--       venue "huérfano" con nombre repetido para revisar a mano (ver
+--       query de verificación al final de esta sección).
+with survivors as (
+  select distinct on (name) id, name
+  from public.venues
+  order by name, created_at asc, id asc
+),
+dupes as (
+  select v.id as dupe_id, s.id as survivor_id
+  from public.venues v
+  join survivors s on s.name = v.name
+  where v.id <> s.id
+)
+update public.subscriptions s
+set venue_id = d.survivor_id
+from dupes d
+where s.venue_id = d.dupe_id
+  and not (
+    s.status in ('active', 'trialing', 'past_due')
+    and exists (
+      select 1 from public.subscriptions s2
+      where s2.venue_id = d.survivor_id
+        and s2.status in ('active', 'trialing', 'past_due')
+    )
+  );
+
+-- (a.3) Borrar venues duplicados — solo los que ya quedaron sin NADA
+--       apuntándoles. Si algo no se pudo reasignar (el caso de
+--       subscriptions de arriba), ese venue puntual se deja intacto
+--       en vez de arriesgar perder historial de facturación.
+with survivors as (
+  select distinct on (name) id, name
+  from public.venues
+  order by name, created_at asc, id asc
+)
+delete from public.venues v
+using survivors s
+where s.name = v.name
+  and v.id <> s.id
+  and not exists (select 1 from public.pins p where p.venue_id = v.id)
+  and not exists (select 1 from public.subscriptions sub where sub.venue_id = v.id)
+  and not exists (select 1 from public.experiences e where e.venue_id = v.id)
+  and not exists (select 1 from public.experience_groups eg where eg.venue_id = v.id)
+  and not exists (select 1 from public.ad_campaigns ac where ac.venue_id = v.id);
+
+-- (b) Constraint único retroactivo — ahora que (a.3) garantiza que no
+--     quedan nombres duplicados que lo bloqueen (salvo el caso raro de
+--     (a.2), que de existir hace fallar este ALTER a propósito — mejor
+--     que fallar acá y avisar, a que la deuda técnica original vuelva
+--     a colarse sin que nadie se entere).
+alter table public.venues drop constraint if exists venues_name_unique;
+alter table public.venues add constraint venues_name_unique unique (name);
+
+-- Verificación manual opcional: si esta query devuelve filas después de
+-- correr esta sección, es el caso raro de (a.2) — dos venues con el
+-- mismo nombre que quedaron con suscripciones activas en paralelo.
+-- Revisar a mano cuál merece quedar activa antes de fusionarlos.
+--
+-- select name, count(*) from public.venues group by name having count(*) > 1;
 
 -- ══════════════════════════════════════════════════════════════════
 -- MFA REAL: exigir AAL2 en RLS cuando hay 2FA activo (ver la nota

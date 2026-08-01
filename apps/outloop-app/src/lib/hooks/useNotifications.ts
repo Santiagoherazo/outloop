@@ -8,10 +8,12 @@ import {
   ListMyNotifications,
   MarkNotificationRead,
   MarkAllNotificationsRead,
+  MarkNotificationsReadByData,
 } from '@/modules/notifications/application'
 import { useCurrentUser } from './useAuth'
 import { useLocalNotifications } from './useLocalNotifications'
 import { usePushRegistration } from './usePushRegistration'
+import { useDmDeliveryTracker } from './useDirectMessages'
 
 /**
  * Lista + no-leídas del usuario logueado. Se refresca sola por
@@ -23,6 +25,7 @@ export function useNotifications() {
   const { userId } = useCurrentUser()
   const { notify } = useLocalNotifications()
   usePushRegistration(userId)
+  useDmDeliveryTracker(userId)
   const qc = useQueryClient()
   const queryKey = ['notifications', userId]
 
@@ -53,6 +56,23 @@ export function useNotifications() {
       const supabase = createClient()
       const repo = new SupabaseNotificationRepository(supabase)
       await new MarkAllNotificationsRead(repo).execute(userId as string)
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey }),
+  })
+
+  // Para sincronizar la campana con la acción real que resuelve una
+  // notificación (abrir el chat, aceptar/rechazar solicitud, responder
+  // invitación) — ver useDirectMessages/useFriends. `mutate` en vez de
+  // `mutateAsync` en la mayoría de los usos porque es un side-effect
+  // de "mejor esfuerzo": si falla, la notificación sigue apareciendo
+  // sin leer, que es un problema menor comparado con bloquear la
+  // acción principal (mandar el mensaje, aceptar la solicitud) por un
+  // error acá.
+  const markReadByData = useMutation({
+    mutationFn: async ({ matchKey, matchValue }: { matchKey: string; matchValue: string }) => {
+      const supabase = createClient()
+      const repo = new SupabaseNotificationRepository(supabase)
+      await new MarkNotificationsReadByData(repo).execute(userId as string, matchKey, matchValue)
     },
     onSuccess: () => qc.invalidateQueries({ queryKey }),
   })
@@ -90,5 +110,5 @@ export function useNotifications() {
     return () => { supabase.removeChannel(channel) }
   }, [userId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { notifications, unreadCount, isLoading, markRead, markAllRead }
+  return { notifications, unreadCount, isLoading, markRead, markAllRead, markReadByData }
 }

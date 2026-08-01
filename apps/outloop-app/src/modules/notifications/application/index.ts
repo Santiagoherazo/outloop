@@ -27,3 +27,10 @@ export class MarkAllNotificationsRead {
     await this.repo.markAllRead(userId)
   }
 }
+
+export class MarkNotificationsReadByData {
+  constructor(private readonly repo: IUserNotificationRepository) {}
+  async execute(userId: string, matchKey: string, matchValue: string): Promise<void> {
+    await this.repo.markReadByData(userId, matchKey, matchValue)
+  }
+}

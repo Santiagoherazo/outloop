@@ -5,7 +5,8 @@ import { createClient } from '@/lib/supabase/client'
 import { Profile } from '@/types'
 import { Avatar } from '@/components/ui/Avatar'
 import { FriendButton } from '@/components/friends/FriendButton'
-import { ArrowLeft } from 'lucide-react'
+import { ReportModal } from '@/components/moderation/ReportModal'
+import { ArrowLeft, Flag } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 interface PageProps { params: Promise<{ id: string }> }
@@ -16,6 +17,7 @@ export default function PublicProfilePage({ params }: PageProps) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [myUserId, setMyUserId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [showReport, setShowReport] = useState(false)
 
   useEffect(() => {
     const load = async () => {
@@ -59,6 +61,15 @@ export default function PublicProfilePage({ params }: PageProps) {
             <ArrowLeft className="w-5 h-5 text-mist-300" />
           </button>
           <h1 className="text-base font-semibold text-mist-050 flex-1">Perfil</h1>
+          {!isOwnProfile && myUserId && (
+            <button
+              onClick={() => setShowReport(true)}
+              title="Reportar este perfil"
+              className="p-2 rounded-xl hover:bg-ink-800"
+            >
+              <Flag className="w-4.5 h-4.5 text-mist-500 hover:text-live-500" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -121,6 +132,14 @@ export default function PublicProfilePage({ params }: PageProps) {
           </div>
         )}
       </div>
+
+      {showReport && (
+        <ReportModal
+          targetId={profile.id}
+          targetName={profile.display_name}
+          onClose={() => setShowReport(false)}
+        />
+      )}
     </div>
   )
 }

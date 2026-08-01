@@ -41,7 +41,7 @@ create table if not exists public.profiles (
 -- venues
 create table if not exists public.venues (
   id            uuid primary key default uuid_generate_v4(),
-  name          text not null check (length(name) between 1 and 100),
+  name          text not null unique check (length(name) between 1 and 100),
   category      text not null default 'cafe'
                   check (category in ('cafe','bar','restaurant','coworking','arte','deporte')),
   lat           double precision not null,
@@ -181,6 +181,7 @@ create table if not exists public.direct_messages (
   media_url    text,
   media_type   text check (media_type in ('image','video','audio')),
   expires_at   timestamptz,
+  delivered_at timestamptz,
   seen_at      timestamptz,
   created_at   timestamptz default now(),
   constraint dm_has_content check (content is not null or media_url is not null),
@@ -229,18 +230,39 @@ create table if not exists public.admin_users (
 );
 
 -- reports
+-- `reason` con taxonomía fija (antes texto libre): necesario para poder
+-- priorizar y sacar métricas del piloto de moderación (cuántos reportes
+-- por categoría, cuáles requieren respuesta más urgente). `reviewed_by`
+-- + `resolution_note` quedan como rastro de auditoría de qué admin
+-- resolvió cada reporte y por qué — antes solo se sabía el estado
+-- final, sin quién ni por qué.
 create table if not exists public.reports (
-  id           uuid primary key default uuid_generate_v4(),
-  reporter_id  uuid references public.profiles(id) on delete cascade not null,
-  target_id    uuid references public.profiles(id) on delete cascade not null,
-  pin_id       uuid references public.pins(id) on delete set null,
-  reason       text not null,
-  details      text,
-  status       text not null default 'pending' check (status in ('pending','reviewed','dismissed')),
-  created_at   timestamptz default now(),
+  id              uuid primary key default uuid_generate_v4(),
+  reporter_id     uuid references public.profiles(id) on delete cascade not null,
+  target_id       uuid references public.profiles(id) on delete cascade not null,
+  pin_id          uuid references public.pins(id) on delete set null,
+  reason          text not null check (reason in (
+                     'harassment', 'inappropriate_content', 'fake_profile',
+                     'scam', 'spam', 'safety_concern', 'other'
+                   )),
+  details         text check (details is null or length(details) <= 1000),
+  status          text not null default 'pending' check (status in ('pending','reviewed','dismissed')),
+  reviewed_by     uuid references auth.users(id) on delete set null,
+  reviewed_at     timestamptz,
+  resolution_note text check (resolution_note is null or length(resolution_note) <= 1000),
+  created_at      timestamptz default now(),
   constraint no_self_report check (reporter_id != target_id)
 );
 create index if not exists reports_status on public.reports(status, created_at desc);
+create index if not exists reports_target on public.reports(target_id);
+
+-- Evita spam de reportes: el mismo reportante no puede abrir dos
+-- reportes PENDIENTES sobre el mismo target por el mismo motivo (y el
+-- mismo pin, si aplica). Puede volver a reportar si el anterior ya se
+-- resolvió (reviewed/dismissed) — por ejemplo, si la conducta se repite.
+create unique index if not exists reports_no_duplicate_pending
+  on public.reports (reporter_id, target_id, reason, coalesce(pin_id, '00000000-0000-0000-0000-000000000000'))
+  where (status = 'pending');
 
 -- Historial de acciones de moderación/estado de cuenta hechas desde el
 -- admin (ban, verificación, Pro otorgado/quitado, desactivación,
@@ -961,6 +983,15 @@ select cron.schedule(
 -- 8. SEED — Venues Medellín (activos por defecto)
 -- ══════════════════════════════════════════════════════════════════
 
+-- `on conflict (name)` explícito: antes era `on conflict do nothing` a
+-- secas, pero `venues` no tenía ningún índice único más allá de `id`
+-- (que siempre es un uuid nuevo) — así que la cláusula nunca detectaba
+-- nada y cada re-corrida de este seed (reset de dev, CI, docker-compose)
+-- insertaba un venue duplicado nuevo. Como `experiences` y
+-- `experience_groups` buscan su venue por nombre (`where v.name = ...`),
+-- cada venue duplicado multiplicaba también esos seeds. Ahora que
+-- `name` tiene `unique` en la definición de la tabla, el conflicto se
+-- detecta de verdad.
 insert into public.venues (name, category, lat, lng, address, neighborhood, discount_pct, partner_tier, active, hours, description)
 values
   ('Pergamino Café',  'cafe',       6.2088, -75.5676, 'Av. El Poblado #40B-18', 'El Poblado', 10, 'premium', true, 'Lun–Dom 7am–9pm',  'El mejor café de especialidad en Medellín'),
@@ -968,7 +999,7 @@ values
   ('Urbania Café',    'cafe',       6.2502, -75.5827, 'Cra. 76 #48-50',         'Laureles',   10, 'basic',   true, 'Lun–Sáb 8am–7pm',  'Coworking y café en el corazón de Laureles'),
   ('Huasi',           'restaurant', 6.2455, -75.5780, 'Cra. 70 #44B-22',        'Laureles',   12, 'basic',   true, 'Mar–Dom 12pm–10pm', 'Cocina latinoamericana contemporánea'),
   ('Bonuar',          'restaurant', 6.2091, -75.5673, 'Calle 10 #41-27',        'El Poblado', 10, 'basic',   true, 'Lun–Dom 12pm–11pm', 'Brunch y coctelería artesanal')
-on conflict do nothing;
+on conflict (name) do nothing;
 
 -- ══════════════════════════════════════════════════════════════════
 -- 9. SEED — Módulos (activables/configurables desde el panel admin)
@@ -1433,6 +1464,14 @@ create policy "Admins can update bookings"
 -- Seed: un par de Experiences piloto para tener algo visible en la
 -- vitrina/app y en el admin sin tener que crearlas a mano. Ajusta
 -- fechas/precios reales antes de producción.
+--
+-- Idempotente vía `where not exists (...)` en vez de `on conflict do
+-- nothing` — igual que en experience_groups más abajo, `experiences`
+-- tampoco tiene ningún índice único sobre (title, venue_id), solo
+-- `id` (siempre un uuid nuevo). `on conflict do nothing` sin ninguna
+-- constraint con la que chocar era un no-op silencioso: cada
+-- re-corrida de este seed (reset de dev, CI, docker-compose) insertaba
+-- una fila duplicada nueva con el mismo título/venue.
 insert into public.experiences
   (title, description, venue_id, format, price_individual_cents, price_group_cents, group_min_size, capacity, starts_at, ends_at, active)
 select
@@ -1443,7 +1482,10 @@ select
   (now() + interval '7 days' + time '21:00')::timestamptz,
   true
 from public.venues v where v.name = 'Bonuar'
-on conflict do nothing;
+and not exists (
+  select 1 from public.experiences e
+  where e.title = 'Trivia de viernes: Medellín para foráneos' and e.venue_id = v.id
+);
 
 insert into public.experiences
   (title, description, venue_id, format, price_individual_cents, price_group_cents, group_min_size, capacity, starts_at, ends_at, active)
@@ -1455,7 +1497,10 @@ select
   (now() + interval '14 days' + time '22:30')::timestamptz,
   true
 from public.venues v where v.name = 'Huasi'
-on conflict do nothing;
+and not exists (
+  select 1 from public.experiences e
+  where e.title = 'Cena temática: sabores latinoamericanos' and e.venue_id = v.id
+);
 
 -- 14b. GRUPOS RECURRENTES — a diferencia de una Experience (evento
 -- puntual con cupo suelto), un grupo se reúne repetidamente (ej. club de
@@ -1522,13 +1567,23 @@ create policy "Admins can update memberships"
   on public.group_memberships for update using (public.is_admin(auth.uid()));
 
 -- Seed: un par de grupos piloto.
+-- Idempotente vía `where not exists (...)` en vez de `on conflict do
+-- nothing`: la tabla no tiene ningún índice único sobre (title, venue_id)
+-- — solo `id`, que siempre es un uuid nuevo — así que `on conflict`
+-- nunca detectaba nada y cada re-corrida de este seed insertaba una fila
+-- duplicada nueva. No agregamos una unique constraint acá a propósito:
+-- eso restringiría para siempre que un admin cree dos grupos con el
+-- mismo título en el mismo venue desde el panel, que sí es válido.
 insert into public.experience_groups
   (title, description, venue_id, cadence, weekday, meeting_time, capacity, price_cents, currency, active)
 select
   'Running Club El Poblado', 'Trote suave de 5-8km todos los sábados, terminando con café. Para locales y viajeros que quieran mantener la rutina mientras están en la ciudad.',
   v.id, 'weekly', 6, '07:00', 30, 25000, 'COP', true
 from public.venues v where v.name = 'Bonuar'
-on conflict do nothing;
+and not exists (
+  select 1 from public.experience_groups eg
+  where eg.title = 'Running Club El Poblado' and eg.venue_id = v.id
+);
 
 insert into public.experience_groups
   (title, description, venue_id, cadence, weekday, meeting_time, capacity, price_cents, currency, active)
@@ -1536,7 +1591,10 @@ select
   'Club de conversación en inglés', 'Encuentro quincenal para practicar inglés en un ambiente relajado, con temas guiados por un facilitador.',
   v.id, 'biweekly', 3, '18:30', 20, 15000, 'COP', true
 from public.venues v where v.name = 'Huasi'
-on conflict do nothing;
+and not exists (
+  select 1 from public.experience_groups eg
+  where eg.title = 'Club de conversación en inglés' and eg.venue_id = v.id
+);
 
 
 -- ══════════════════════════════════════════════════════════════════
@@ -1621,6 +1679,76 @@ insert into public.legal_policies (slug, title, disclaimer, sections) values (
   '[{"title": "1. ¿Qué datos recolectamos?", "body": ["Datos de cuenta: correo electrónico, nombre para mostrar, nombre de usuario y contraseña (cifrada).", "Datos de perfil: foto de perfil, biografía, idiomas, intereses, objetivos en la app (networking, amigos, experiencias, conexión) y si eres local o visitante.", "Ubicación: tu ubicación aproximada en tiempo real mientras usas el mapa, para mostrarte outloops y negocios aliados cercanos. No almacenamos tu historial de ubicaciones.", "Contenido que generas: los outloops que creas, mensajes de chat con amigos, mensajes dentro de un outloop, reportes que envíes y tickets de soporte.", "Datos técnicos: tipo de dispositivo, sistema operativo y datos de uso básicos para diagnosticar errores."]}, {"title": "2. ¿Para qué usamos tus datos?", "body": ["Mostrarte outloops y negocios aliados relevantes cerca de tu ubicación.", "Permitirte conectar, chatear y coordinar encuentros con otras personas de la comunidad.", "Verificar tu identidad y proteger la comunidad (moderación de reportes, prevención de abuso).", "Responder tus solicitudes de soporte y sugerencias.", "Mejorar la app a partir de patrones de uso agregados y anónimos."]}, {"title": "3. ¿Con quién compartimos tus datos?", "body": ["Con otros usuarios: tu nombre, foto y perfil son visibles para otras personas de la comunidad, según la privacidad configurada.", "Con negocios aliados: si visitas un negocio aliado para reclamar un descuento, podemos confirmarle que eres usuario verificado de Outloop — no compartimos tu ubicación en tiempo real con negocios.", "No vendemos tus datos personales a terceros ni los usamos con fines publicitarios externos.", "Podemos divulgar información si la ley lo exige o para proteger la seguridad de la comunidad."]}, {"title": "4. Tus derechos", "body": ["De acuerdo con la Ley 1581 de 2012 (Habeas Data) de Colombia, tienes derecho a conocer, actualizar, rectificar y solicitar la eliminación de tus datos personales.", "Puedes editar tu perfil directamente desde la app en cualquier momento.", "Puedes solicitar la eliminación completa de tu cuenta y datos asociados escribiendo a soporte desde la app.", "Puedes revocar tu autorización para el tratamiento de tus datos, lo que puede implicar la desactivación de tu cuenta."]}, {"title": "5. Seguridad", "body": ["Tus datos se almacenan cifrados en reposo y en tránsito.", "El acceso administrativo a datos de usuarios está restringido a personal autorizado de Outloop.", "Puedes activar la verificación en dos pasos (2FA) desde tu perfil para reforzar la seguridad de tu cuenta."]}, {"title": "6. Contacto", "body": ["Para cualquier solicitud sobre tus datos personales, escríbenos desde la sección de Soporte dentro de la app."]}]'::jsonb
 )
 on conflict (slug) do nothing;
+
+-- ══════════════════════════════════════════════════════════════════
+-- 16.5 CONFIGURACIÓN DEL SITIO — fila única editable desde /settings
+-- en el panel admin (nombre, tagline, logo, favicon, color de marca,
+-- contacto). La app la lee de solo lectura, con fallback a los
+-- defaults que antes estaban hardcodeados (ver DEFAULTS en
+-- SupabaseSiteSettingsRepository.ts en ambas apps). Esta tabla y el
+-- bucket `branding` de más abajo faltaban por completo en esta
+-- migración — el código ya los usaba (`from('site_settings')` /
+-- `storage.from('branding')`) pero nunca se habían creado acá.
+-- ══════════════════════════════════════════════════════════════════
+create table if not exists public.site_settings (
+  id            integer primary key default 1,
+  site_name     text not null default 'Outloop',
+  tagline       text,
+  logo_url      text,
+  favicon_url   text,
+  primary_color text,
+  support_email text,
+  contact_phone text,
+  updated_at    timestamptz default now(),
+  updated_by    uuid references auth.users(id) on delete set null,
+  constraint site_settings_singleton check (id = 1)
+);
+
+alter table public.site_settings enable row level security;
+
+-- Cualquiera puede leer (el nombre/logo/colores se muestran en la app
+-- sin necesidad de sesión). Solo admins pueden crear o editar la fila
+-- — el `update()` del repo admin hace `upsert(..., {onConflict:'id'})`,
+-- por eso necesita también el `insert` además del `update`.
+create policy "Anyone can read site settings"
+  on public.site_settings for select using (true);
+create policy "Admins can insert site settings"
+  on public.site_settings for insert with check (public.is_admin(auth.uid()));
+create policy "Admins can update site settings"
+  on public.site_settings for update using (public.is_admin(auth.uid()));
+
+-- Semilla: fila única con los mismos valores por defecto que antes
+-- estaban hardcodeados en el código, para que el panel admin ya tenga
+-- algo real que editar desde el primer momento.
+insert into public.site_settings (id, site_name, tagline)
+values (1, 'Outloop', 'Conecta con personas que vibran igual')
+on conflict (id) do nothing;
+
+-- Bucket para el logo/favicon del sitio (mismo patrón que `app-icons`
+-- más abajo, pero acá el nombre de archivo es fijo por tipo —
+-- `logo.<ext>` / `favicon.<ext>`, ver `uploadAsset()` en el repo admin
+-- — porque solo hay UNA marca para todo el sitio; cada subida nueva
+-- reemplaza la anterior). Límite y tipos MIME calcados de
+-- `MAX_BYTES`/`ALLOWED_FAVICON_TYPES` en
+-- apps/outloop-admin/src/app/settings/page.tsx.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('branding', 'branding', true, 2097152, array['image/jpeg','image/png','image/webp','image/svg+xml','image/x-icon'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "Branding assets are publicly readable"
+  on storage.objects for select using (bucket_id = 'branding');
+create policy "Admins can upload branding assets"
+  on storage.objects for insert
+  with check (bucket_id = 'branding' and public.is_admin(auth.uid()));
+create policy "Admins can replace branding assets"
+  on storage.objects for update
+  using (bucket_id = 'branding' and public.is_admin(auth.uid()));
+create policy "Admins can delete branding assets"
+  on storage.objects for delete
+  using (bucket_id = 'branding' and public.is_admin(auth.uid()));
 
 -- ══════════════════════════════════════════════════════════════════
 -- 17. CATEGORÍAS DINÁMICAS — editables desde /categories en el admin
@@ -2169,6 +2297,43 @@ drop trigger if exists on_friend_request_notify on public.friendships;
 create trigger on_friend_request_notify
   after insert on public.friendships
   for each row execute procedure public.notify_new_friend_request();
+
+-- Un reporte nuevo tenía el mismo hueco: nada avisaba a los admins,
+-- había que entrar a /reports a mirar si había algo pendiente. Manda
+-- una notificación individual a cada admin (la tabla `notifications`
+-- no tiene un target_type='admins', solo 'all'/'user', así que se
+-- inserta una fila por admin en lugar de una sola fila compartida).
+create or replace function public.notify_admins_new_report()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_reporter_name text;
+  v_admin         record;
+begin
+  select display_name into v_reporter_name from public.profiles where id = new.reporter_id;
+
+  for v_admin in select user_id from public.admin_users loop
+    insert into public.notifications (title, body, data, target_type, target_user_id, created_by)
+    values (
+      '🚩 Nuevo reporte',
+      coalesce(v_reporter_name, 'Alguien') || ' reportó a un usuario · ' || new.reason,
+      jsonb_build_object('type', 'report', 'report_id', new.id, 'target_id', new.target_id),
+      'user',
+      v_admin.user_id,
+      new.reporter_id
+    );
+  end loop;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_report_notify_admins on public.reports;
+create trigger on_report_notify_admins
+  after insert on public.reports
+  for each row execute procedure public.notify_admins_new_report();
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('notification-images', 'notification-images', true, 5242880, array['image/png', 'image/jpeg', 'image/webp'])

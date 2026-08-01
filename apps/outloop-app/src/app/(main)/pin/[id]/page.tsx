@@ -11,7 +11,8 @@ import { LiveBadge } from '@/components/ui/LiveBadge'
 import { Button } from '@/components/ui/Button'
 import { InviteFriendsModal } from '@/components/friends/InviteFriendsModal'
 import { LiabilityConsent } from '@/components/pin/LiabilityConsent'
-import { ArrowLeft, MapPin, Users, Sparkles, UserPlus, Star } from 'lucide-react'
+import { ReportModal } from '@/components/moderation/ReportModal'
+import { ArrowLeft, MapPin, Users, Sparkles, UserPlus, Star, Flag } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useCategories } from '@/lib/hooks/useCategories'
 import { cn } from '@/lib/utils'
@@ -31,6 +32,7 @@ export default function PinPage({ params }: PageProps) {
   const [showInvite, setShowInvite] = useState(false)
   const [joinConsented, setJoinConsented] = useState(false)
   const [tab, setTab] = useState<Tab>('members')
+  const [reportingMember, setReportingMember] = useState<{ id: string; name: string } | null>(null)
 
   const { data: pin, isLoading } = usePin(id)
   const joinPin = useJoinPin()
@@ -239,12 +241,21 @@ export default function PinPage({ params }: PageProps) {
                   </p>
                 </div>
                 {m.user_id !== userId && (
-                  <Button
-                    onClick={() => router.push(`/friends/chat/${m.user_id}`)}
-                    variant="secondary" size="sm"
-                  >
-                    Mensaje
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      onClick={() => router.push(`/friends/chat/${m.user_id}`)}
+                      variant="secondary" size="sm"
+                    >
+                      Mensaje
+                    </Button>
+                    <button
+                      onClick={() => setReportingMember({ id: m.user_id, name: m.profile.display_name })}
+                      title={`Reportar a ${m.profile.display_name}`}
+                      className="p-2 rounded-xl hover:bg-ink-700"
+                    >
+                      <Flag className="w-3.5 h-3.5 text-mist-500 hover:text-live-500" />
+                    </button>
+                  </div>
                 )}
               </div>
             ))}
@@ -273,6 +284,15 @@ export default function PinPage({ params }: PageProps) {
           pinTitle={pin.title}
           currentMembers={memberIds}
           onClose={() => setShowInvite(false)}
+        />
+      )}
+
+      {reportingMember && (
+        <ReportModal
+          targetId={reportingMember.id}
+          targetName={reportingMember.name}
+          pinId={id}
+          onClose={() => setReportingMember(null)}
         />
       )}
     </div>
