@@ -90,6 +90,8 @@ export interface IVenueRepository {
     category: string
     address: string
     neighborhood: string
+    email: string
+    phone: string
     city: string
     discountPct: number
     partnerTier: 'basic' | 'premium'
@@ -237,9 +239,26 @@ export interface AppModule {
   description: string | null
   enabled: boolean
   userConfigurable: boolean
+  // Motivo visible para el usuario cuando enabled = false (ej. "en
+  // mantenimiento"). Null → la función simplemente se oculta, sin
+  // aviso (comportamiento histórico). Aplica a cualquier módulo, no
+  // solo a los internos del mapa.
+  disabledReason: string | null
   config: Record<string, unknown>
   updatedAt: string | null
 }
+
+// Módulo núcleo: no se puede apagar desde /modules. `map` es la
+// pantalla de entrada de la app — no tiene sentido de negocio dejarla
+// sin navegación principal.
+//
+// `friends` y `chats` (antes un solo módulo `friends`) SÍ se pueden
+// apagar aunque también sean centrales, a propósito: son dos
+// funciones independientes (agregar/gestionar amigos vs. mensajería)
+// y useModules() ya resuelve cada una por separado en la app — así
+// que si una falla se puede apagar sin tumbar la otra. Ver ADMIN
+// /modules — solo `map` se muestra con badge "Núcleo" sin toggle.
+export const CORE_MODULE_KEYS = ['map'] as const
 
 export interface UserModuleSetting {
   moduleKey: string
@@ -250,8 +269,8 @@ export interface UserModuleSetting {
 export interface IModuleRepository {
   /** Todos los módulos con su config global (para el panel admin). */
   findAll(): Promise<AppModule[]>
-  /** Actualiza el flag global y/o la config de un módulo (solo admin). */
-  updateModule(key: string, updates: Partial<{ enabled: boolean; config: Record<string, unknown> }>): Promise<void>
+  /** Actualiza el flag global, la razón de apagado y/o la config de un módulo (solo admin). */
+  updateModule(key: string, updates: Partial<{ enabled: boolean; disabledReason: string | null; config: Record<string, unknown> }>): Promise<void>
   /** Módulos + resolución final para un usuario puntual (para la app). */
   findEnabledForUser(userId: string): Promise<Array<AppModule & { enabledForUser: boolean }>>
   /** Guarda la preferencia propia de un usuario dentro de un módulo user_configurable. */

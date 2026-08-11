@@ -60,7 +60,7 @@ export function ReportModal({ targetId, targetName, pinId, onClose }: ReportModa
               <p className="text-xs text-mist-500 mt-0.5 truncate max-w-[220px]">{targetName}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-ink-800">
+          <button onClick={onClose} aria-label="Cerrar" className="p-1.5 rounded-xl hover:bg-ink-800">
             <X className="w-5 h-5 text-mist-500" />
           </button>
         </div>

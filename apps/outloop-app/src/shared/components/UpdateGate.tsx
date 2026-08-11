@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { Download, RefreshCw, Moon } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { SupabaseUpdateSource } from '@/modules/updates/infrastructure/SupabaseUpdateSource'
@@ -14,9 +14,9 @@ const RELOAD_GUARD_KEY = 'outloop_update_reload_guard'
 
 function detectPlatform(): ReleasePlatform {
   if (typeof window === 'undefined') return 'web'
-  // @ts-expect-error — Capacitor se inyecta en runtime en el shell nativo
+  // @ts-expect-error -- Capacitor se inyecta en runtime en el shell nativo, no existe en los tipos de window
   if (window.Capacitor?.isNativePlatform?.()) {
-    // @ts-expect-error
+    // @ts-expect-error -- mismo motivo: Capacitor no está tipado en window
     return window.Capacitor.getPlatform?.() === 'ios' ? 'ios' : 'android'
   }
   return 'web'
@@ -39,6 +39,64 @@ export function UpdateGate({ children }: { children: React.ReactNode }) {
   const [decision, setDecision] = useState<UpdateDecision | null>(null)
   const [dismissedOptional, setDismissedOptional] = useState(false)
   const recheckTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const applyUpdate = useCallback((result: UpdateDecision, platform: ReleasePlatform) => {
+    if (!result.release) return
+    if (typeof window === 'undefined') return
+
+    if (platform === 'web') {
+      // Evita loops de reload: solo una vez por versión detectada.
+      const guard = sessionStorage.getItem(RELOAD_GUARD_KEY)
+      if (guard === result.release.version) return
+      sessionStorage.setItem(RELOAD_GUARD_KEY, result.release.version)
+      localStorage.setItem(APPLIED_KEY, result.release.version)
+      window.location.reload()
+      return
+    }
+
+    // Android/iOS: el shell nativo carga el sitio en vivo (siempre al día
+    // en contenido); lo que hace falta actualizar acá es el binario del
+    // APK. Disparamos la descarga automáticamente; la instalación final
+    // requiere UNA confirmación del sistema operativo Android (no se
+    // puede saltar sin firma/permiso a nivel de plugin nativo), así que
+    // dejamos un aviso claro en vez de fingir que fue 100% silenciosa.
+    if (result.release.downloadUrl) {
+      localStorage.setItem(APPLIED_KEY, result.release.version)
+      const a = document.createElement('a')
+      a.href = result.release.downloadUrl
+      a.setAttribute('download', '')
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+    }
+  }, [])
+
+  const applyOrSchedule = useCallback((result: UpdateDecision, platform: ReleasePlatform) => {
+    if (!result.release) return
+    const alreadyApplied = typeof window !== 'undefined' && localStorage.getItem(APPLIED_KEY) === result.release.version
+
+    if (result.action === 'immediate' || result.action === 'optional') {
+      if (alreadyApplied) return
+      applyUpdate(result, platform)
+      return
+    }
+
+    if (result.action === 'deferred') {
+      // Reintenta cada pocos minutos: en cuanto entremos a la ventana de
+      // bajo uso configurada, se aplica sola sin que el usuario haga nada.
+      recheckTimer.current = setInterval(async () => {
+        if (!result.release) return
+        const nowResult = new CheckForUpdate().execute({
+          platform, currentVersion: APP_VERSION, release: result.release,
+          lightUpdateMaxMb: 15, // conservador si no se puede releer la config
+        })
+        if (nowResult.action === 'optional' || nowResult.action === 'immediate') {
+          if (recheckTimer.current) clearInterval(recheckTimer.current)
+          applyUpdate(nowResult, platform)
+        }
+      }, RECHECK_MS)
+    }
+  }, [applyUpdate])
 
   useEffect(() => {
     let cancelled = false
@@ -76,65 +134,7 @@ export function UpdateGate({ children }: { children: React.ReactNode }) {
       cancelled = true
       if (recheckTimer.current) clearInterval(recheckTimer.current)
     }
-  }, [])
-
-  function applyOrSchedule(result: UpdateDecision, platform: ReleasePlatform) {
-    if (!result.release) return
-    const alreadyApplied = typeof window !== 'undefined' && localStorage.getItem(APPLIED_KEY) === result.release.version
-
-    if (result.action === 'immediate' || result.action === 'optional') {
-      if (alreadyApplied) return
-      applyUpdate(result, platform)
-      return
-    }
-
-    if (result.action === 'deferred') {
-      // Reintenta cada pocos minutos: en cuanto entremos a la ventana de
-      // bajo uso configurada, se aplica sola sin que el usuario haga nada.
-      recheckTimer.current = setInterval(async () => {
-        if (!result.release) return
-        const nowResult = new CheckForUpdate().execute({
-          platform, currentVersion: APP_VERSION, release: result.release,
-          lightUpdateMaxMb: 15, // conservador si no se puede releer la config
-        })
-        if (nowResult.action === 'optional' || nowResult.action === 'immediate') {
-          if (recheckTimer.current) clearInterval(recheckTimer.current)
-          applyUpdate(nowResult, platform)
-        }
-      }, RECHECK_MS)
-    }
-  }
-
-  function applyUpdate(result: UpdateDecision, platform: ReleasePlatform) {
-    if (!result.release) return
-    if (typeof window === 'undefined') return
-
-    if (platform === 'web') {
-      // Evita loops de reload: solo una vez por versión detectada.
-      const guard = sessionStorage.getItem(RELOAD_GUARD_KEY)
-      if (guard === result.release.version) return
-      sessionStorage.setItem(RELOAD_GUARD_KEY, result.release.version)
-      localStorage.setItem(APPLIED_KEY, result.release.version)
-      window.location.reload()
-      return
-    }
-
-    // Android/iOS: el shell nativo carga el sitio en vivo (siempre al día
-    // en contenido); lo que hace falta actualizar acá es el binario del
-    // APK. Disparamos la descarga automáticamente; la instalación final
-    // requiere UNA confirmación del sistema operativo Android (no se
-    // puede saltar sin firma/permiso a nivel de plugin nativo), así que
-    // dejamos un aviso claro en vez de fingir que fue 100% silenciosa.
-    if (result.release.downloadUrl) {
-      localStorage.setItem(APPLIED_KEY, result.release.version)
-      const a = document.createElement('a')
-      a.href = result.release.downloadUrl
-      a.setAttribute('download', '')
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-    }
-  }
+  }, [applyOrSchedule])
 
   // Solo bloqueamos la pantalla para actualizaciones obligatorias sin las
   // cuales la app no debe seguir funcionando. Todo lo demás pasa en

@@ -8,6 +8,7 @@ function toAppModule(row: Record<string, unknown>): AppModule {
     description: (row.description as string) ?? null,
     enabled: (row.enabled as boolean) ?? false,
     userConfigurable: (row.user_configurable as boolean) ?? false,
+    disabledReason: (row.disabled_reason as string) ?? null,
     config: (row.config as Record<string, unknown>) ?? {},
     updatedAt: (row.updated_at as string) ?? null,
   }

@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Script de build en CommonJS puro (se corre con `node`, no se
+    // transpila) — no aplican las reglas de TS/ESM del resto de la app.
+    "scripts/**",
   ]),
 ]);
 

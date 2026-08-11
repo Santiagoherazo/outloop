@@ -1,5 +1,5 @@
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { CompleteOnboarding, type OnboardingData } from '../index'
 import { User, ValidationError } from '@outloop/domain'
 import type { IUserRepository } from '@outloop/domain'

@@ -28,8 +28,8 @@ export function InviteFriendsModal({ pinId, pinTitle, currentMembers, onClose }:
     try {
       await inviteToPin.mutateAsync({ pinId, friendId: friend.id })
       setInvited(prev => new Set([...prev, friend.id]))
-    } catch (e: any) {
-      if (e?.message?.includes('Ya invitaste')) {
+    } catch (e) {
+      if (e instanceof Error && e.message.includes('Ya invitaste')) {
         setInvited(prev => new Set([...prev, friend.id]))
       }
     }
@@ -43,7 +43,7 @@ export function InviteFriendsModal({ pinId, pinTitle, currentMembers, onClose }:
             <h2 className="text-base font-semibold text-mist-050">Invitar amigos</h2>
             <p className="text-xs text-mist-500 mt-0.5 truncate max-w-[220px]">{pinTitle}</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-ink-800">
+          <button onClick={onClose} aria-label="Cerrar" className="p-1.5 rounded-xl hover:bg-ink-800">
             <X className="w-5 h-5 text-mist-500" />
           </button>
         </div>

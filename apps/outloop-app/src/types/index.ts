@@ -90,7 +90,11 @@ export interface Pin {
   meeting_point: string | null
   created_at: string
   featured_until: string | null
-  creator?: Profile
+  // Solo trae 5 campos (ver usePins.ts) — es lo único que necesita
+  // PinCard para el avatar del creador en la lista. Si algún consumidor
+  // llega a necesitar más del perfil del creador, hay que ampliar el
+  // select en usePins.ts primero y recién entonces este tipo.
+  creator?: Pick<Profile, 'id' | 'display_name' | 'avatar_url' | 'is_local' | 'home_country'>
   member_count?: number
   members?: PinMember[]
   is_member?: boolean
@@ -204,6 +208,8 @@ export interface Venue {
   city: string
   address: string | null
   neighborhood: string | null
+  email: string | null
+  phone: string | null
   discount_pct: number
   partner_tier: 'basic' | 'premium'
   active: boolean

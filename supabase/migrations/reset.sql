@@ -89,6 +89,69 @@ alter table public.venues drop constraint if exists venues_description_check;
 alter table public.venues add constraint venues_description_check
   check (description is null or length(description) <= 800);
 
+-- Por si `venues` ya existía sin estas columnas.
+alter table public.venues add column if not exists email text;
+alter table public.venues add column if not exists phone text;
+
+-- ══════════════════════════════════════════════════════════════════
+-- DASHBOARD DE NEGOCIOS (outloop-venues) — ver setup.sql para el
+-- razonamiento completo de cada tabla/policy.
+-- ══════════════════════════════════════════════════════════════════
+create table if not exists public.venue_members (
+  id           uuid primary key default uuid_generate_v4(),
+  venue_id     uuid references public.venues(id) on delete cascade not null,
+  user_id      uuid references auth.users(id) on delete cascade,
+  email        text not null,
+  role         text not null default 'owner' check (role in ('owner','staff')),
+  invited_by   uuid references auth.users(id) on delete set null,
+  invited_at   timestamptz default now(),
+  accepted_at  timestamptz,
+  created_at   timestamptz default now(),
+  unique (venue_id, email)
+);
+create index if not exists venue_members_user  on public.venue_members (user_id);
+create index if not exists venue_members_venue on public.venue_members (venue_id);
+
+create or replace function public.is_venue_member(check_venue_id uuid, check_user_id uuid)
+returns boolean as $$
+  select exists (
+    select 1 from public.venue_members
+    where venue_id = check_venue_id and user_id = check_user_id and accepted_at is not null
+  );
+$$ language sql security definer;
+
+create or replace function public.is_venue_owner(check_venue_id uuid, check_user_id uuid)
+returns boolean as $$
+  select exists (
+    select 1 from public.venue_members
+    where venue_id = check_venue_id and user_id = check_user_id
+      and role = 'owner' and accepted_at is not null
+  );
+$$ language sql security definer;
+
+create table if not exists public.venue_promotions (
+  id            uuid primary key default uuid_generate_v4(),
+  venue_id      uuid references public.venues(id) on delete cascade not null,
+  title         text not null check (length(title) between 1 and 80),
+  description   text check (description is null or length(description) <= 400),
+  discount_pct  integer check (discount_pct is null or discount_pct between 0 and 100),
+  active        boolean not null default true,
+  starts_at     timestamptz not null default now(),
+  ends_at       timestamptz,
+  created_by    uuid references auth.users(id) on delete set null,
+  created_at    timestamptz default now(),
+  constraint venue_promotions_window check (ends_at is null or ends_at > starts_at)
+);
+create index if not exists venue_promotions_venue on public.venue_promotions (venue_id);
+
+create table if not exists public.venue_events (
+  id          uuid primary key default uuid_generate_v4(),
+  venue_id    uuid references public.venues(id) on delete cascade not null,
+  event_type  text not null check (event_type in ('view','click_directions','click_call')),
+  created_at  timestamptz default now()
+);
+create index if not exists venue_events_venue_date on public.venue_events (venue_id, created_at);
+
 -- pins
 create table if not exists public.pins (
   id             uuid primary key default uuid_generate_v4(),
@@ -304,6 +367,20 @@ create unique index if not exists reports_no_duplicate_pending
   on public.reports (reporter_id, target_id, reason, coalesce(pin_id, '00000000-0000-0000-0000-000000000000'))
   where (status = 'pending');
 
+-- module_health_events — tabla nueva, ver setup.sql para el detalle
+-- de las decisiones de diseño.
+create table if not exists public.module_health_events (
+  id           uuid primary key default uuid_generate_v4(),
+  module_key   text not null check (length(module_key) between 1 and 100),
+  message      text not null check (length(message) <= 2000),
+  stack        text check (stack is null or length(stack) <= 4000),
+  route        text check (route is null or length(route) <= 300),
+  user_id      uuid references auth.users(id) on delete set null,
+  created_at   timestamptz default now()
+);
+create index if not exists module_health_events_module on public.module_health_events(module_key, created_at desc);
+create index if not exists module_health_events_recent on public.module_health_events(created_at desc);
+
 -- Historial de acciones de moderación/estado de cuenta hechas desde el
 -- admin (ban, verificación, Pro otorgado/quitado, desactivación,
 -- reactivación). Nunca se borran datos de un usuario: si una cuenta se
@@ -348,10 +425,15 @@ create table if not exists public.modules (
   description        text,
   enabled            boolean not null default true,
   user_configurable  boolean not null default false,
+  disabled_reason    text,
   config             jsonb not null default '{}'::jsonb,
   updated_at         timestamptz default now(),
   updated_by         uuid references auth.users(id) on delete set null
 );
+
+-- Por si `modules` ya existía de una corrida anterior de reset.sql
+-- (create table if not exists no la habría creado con esta columna).
+alter table public.modules add column if not exists disabled_reason text;
 
 create table if not exists public.user_module_settings (
   user_id     uuid references auth.users(id) on delete cascade not null,
@@ -697,6 +779,7 @@ alter table public.reports          enable row level security;
 alter table public.user_status_history enable row level security;
 alter table public.modules              enable row level security;
 alter table public.user_module_settings enable row level security;
+alter table public.module_health_events enable row level security;
 
 -- profiles
 drop policy if exists "Profiles are public" on public.profiles;
@@ -717,16 +800,88 @@ create policy "Admins can update any profile"
 -- ronda 2.)
 drop policy if exists "Active venues are public" on public.venues;
 create policy "Active venues are public"
-  on public.venues for select using (active = true or public.is_admin(auth.uid()));
+  on public.venues for select using (
+    active = true or public.is_admin(auth.uid()) or public.is_venue_member(id, auth.uid())
+  );
 drop policy if exists "Admins can insert venues" on public.venues;
 create policy "Admins can insert venues"
   on public.venues for insert with check (public.is_admin(auth.uid()));
+-- Bug encontrado en la auditoría del dashboard de negocios: el
+-- formulario público de registro nunca tuvo permiso de insertar —
+-- llevaba roto desde el principio. Solo en estado pendiente.
+drop policy if exists "Anyone can submit a pending venue application" on public.venues;
+create policy "Anyone can submit a pending venue application"
+  on public.venues for insert with check (active = false);
 drop policy if exists "Admins can update venues" on public.venues;
 create policy "Admins can update venues"
   on public.venues for update using (public.is_admin(auth.uid()));
+drop policy if exists "Venue owners can update their own venue" on public.venues;
+create policy "Venue owners can update their own venue"
+  on public.venues for update using (public.is_venue_owner(id, auth.uid()));
 drop policy if exists "Admins can delete venues" on public.venues;
 create policy "Admins can delete venues"
   on public.venues for delete using (public.is_admin(auth.uid()));
+
+-- venue_members
+alter table public.venue_members enable row level security;
+drop policy if exists "Members see their own venue's team" on public.venue_members;
+create policy "Members see their own venue's team"
+  on public.venue_members for select using (
+    public.is_admin(auth.uid()) or public.is_venue_member(venue_id, auth.uid())
+  );
+drop policy if exists "Admins can invite venue members" on public.venue_members;
+create policy "Admins can invite venue members"
+  on public.venue_members for insert with check (public.is_admin(auth.uid()));
+drop policy if exists "Owners can invite staff to their own venue" on public.venue_members;
+create policy "Owners can invite staff to their own venue"
+  on public.venue_members for insert with check (public.is_venue_owner(venue_id, auth.uid()));
+drop policy if exists "First registrant becomes the venue's owner" on public.venue_members;
+create policy "First registrant becomes the venue's owner"
+  on public.venue_members for insert with check (
+    auth.uid() = user_id and role = 'owner'
+    and not exists (select 1 from public.venue_members vm2 where vm2.venue_id = venue_members.venue_id)
+  );
+drop policy if exists "Invited users can accept their own invite" on public.venue_members;
+create policy "Invited users can accept their own invite"
+  on public.venue_members for update
+  using (user_id is null and email = (auth.jwt() ->> 'email'))
+  with check (user_id = auth.uid());
+drop policy if exists "Admins can remove venue members" on public.venue_members;
+create policy "Admins can remove venue members"
+  on public.venue_members for delete using (public.is_admin(auth.uid()));
+drop policy if exists "Owners can remove staff from their own venue" on public.venue_members;
+create policy "Owners can remove staff from their own venue"
+  on public.venue_members for delete using (public.is_venue_owner(venue_id, auth.uid()));
+
+-- venue_promotions
+alter table public.venue_promotions enable row level security;
+drop policy if exists "Anyone can read active promotions of public venues" on public.venue_promotions;
+create policy "Anyone can read active promotions of public venues"
+  on public.venue_promotions for select using (
+    (active = true and exists (select 1 from public.venues v where v.id = venue_id and v.active = true))
+    or public.is_admin(auth.uid())
+    or public.is_venue_member(venue_id, auth.uid())
+  );
+drop policy if exists "Venue members can manage their own promotions" on public.venue_promotions;
+create policy "Venue members can manage their own promotions"
+  on public.venue_promotions for insert with check (public.is_venue_member(venue_id, auth.uid()) or public.is_admin(auth.uid()));
+drop policy if exists "Venue members can update their own promotions" on public.venue_promotions;
+create policy "Venue members can update their own promotions"
+  on public.venue_promotions for update using (public.is_venue_member(venue_id, auth.uid()) or public.is_admin(auth.uid()));
+drop policy if exists "Venue members can delete their own promotions" on public.venue_promotions;
+create policy "Venue members can delete their own promotions"
+  on public.venue_promotions for delete using (public.is_venue_member(venue_id, auth.uid()) or public.is_admin(auth.uid()));
+
+-- venue_events
+alter table public.venue_events enable row level security;
+drop policy if exists "Anyone can log a venue event" on public.venue_events;
+create policy "Anyone can log a venue event"
+  on public.venue_events for insert with check (true);
+drop policy if exists "Venue members read their own stats" on public.venue_events;
+create policy "Venue members read their own stats"
+  on public.venue_events for select using (
+    public.is_admin(auth.uid()) or public.is_venue_member(venue_id, auth.uid())
+  );
 
 -- pins (admin ahora puede update/delete cualquier pin; insert exige
 -- is_active_user. Auditoría, ronda 2.)
@@ -929,6 +1084,14 @@ drop policy if exists "Admins can update reports" on public.reports;
 create policy "Admins can update reports"
   on public.reports for update using (public.is_admin(auth.uid()));
 
+drop policy if exists "Users can report their own client errors" on public.module_health_events;
+create policy "Users can report their own client errors"
+  on public.module_health_events for insert
+  with check (user_id is null or auth.uid() = user_id);
+drop policy if exists "Admins can read health events" on public.module_health_events;
+create policy "Admins can read health events"
+  on public.module_health_events for select using (public.is_admin(auth.uid()));
+
 -- user_status_history: solo lectura/escritura de admins (o service_role
 -- desde el backend); ningún usuario ve su propio historial de moderación.
 drop policy if exists "Admins can view user status history" on public.user_status_history;
@@ -988,6 +1151,26 @@ do $$ begin
 exception when others then null; end $$;
 do $$ begin
   alter publication supabase_realtime add table public.stories;
+exception when others then null; end $$;
+-- Sin esto, un cambio del admin en /modules (activar/desactivar,
+-- cambiar config) o la propia preferencia del usuario nunca le llegan
+-- al cliente ya conectado — se quedaba con el estado de cuando cargó
+-- la página hasta que la recargara a mano. Ver useModules() en la app.
+do $$ begin
+  alter publication supabase_realtime add table public.modules;
+exception when others then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.user_module_settings;
+exception when others then null; end $$;
+-- Igual para el badge de reportes pendientes del sidebar admin
+-- (usePendingReportsCount) — sin esto tampoco se actualiza solo.
+do $$ begin
+  alter publication supabase_realtime add table public.reports;
+exception when others then null; end $$;
+-- Para el panel de monitoreo de módulos (/monitoring) — sin esto, un
+-- error que acaba de pasar no aparece ahí hasta recargar la página.
+do $$ begin
+  alter publication supabase_realtime add table public.module_health_events;
 exception when others then null; end $$;
 
 -- ══════════════════════════════════════════════════════════════════
@@ -1056,7 +1239,8 @@ where not exists (select 1 from public.venues v where v.name = seed.name);
 
 insert into public.modules (key, name, description, enabled, user_configurable, config) values
   ('map',            'Mapa',                'Mapa principal con pines/eventos geolocalizados',        true,  false, '{}'),
-  ('friends',        'Amigos y Chat',        'Lista de amigos, solicitudes, chat directo y grupal',    true,  false, '{}'),
+  ('friends',        'Amigos',               'Agregar amigos, solicitudes y lista de contactos',       true,  false, '{}'),
+  ('chats',          'Chats',                'Mensajería directa y grupal (chat de pines)',            true,  false, '{}'),
   ('stories',        'Stories',              'Historias efímeras de 24h en el perfil',                 true,  true,  '{"expire_hours": 24}'),
   ('location_share',  'Compartir ubicación', 'Compartir ubicación en vivo con amigos',                 true,  true,  '{}'),
   ('icebreaker_ai',   'Icebreaker con IA',   'Genera un mensaje de icebreaker con Gemini en el chat grupal de un pin', true, false, '{"cooldown_seconds": 300}'),
@@ -1070,6 +1254,17 @@ insert into public.modules (key, name, description, enabled, user_configurable, 
     false, false,
     '{"free_trial_days": 30, "zones": {"medellin": {"billing_enabled": false}}}')
 on conflict (key) do nothing;
+
+-- Split de 'friends' (antes "Amigos y Chat", un solo módulo) en
+-- 'friends' (solo amigos) + 'chats' (mensajería). El insert de arriba
+-- ya crea 'chats' si no existía, pero como 'friends' YA existía en
+-- entornos corridos antes de este cambio, `on conflict do nothing` no
+-- toca su name/description — hay que renombrarlo a mano. Solo si
+-- sigue con el texto original: si un admin ya lo editó desde /modules,
+-- no lo pisamos.
+update public.modules
+set name = 'Amigos', description = 'Agregar amigos, solicitudes y lista de contactos'
+where key = 'friends' and name = 'Amigos y Chat';
 
 -- ══════════════════════════════════════════════════════════════════
 -- 10. STORAGE — buckets, límites por archivo y RLS de storage.objects
@@ -1827,6 +2022,14 @@ insert into public.legal_policies (slug, title, disclaimer, sections) values (
 )
 on conflict (slug) do nothing;
 
+insert into public.legal_policies (slug, title, disclaimer, sections) values (
+  'terms_venues',
+  'Términos y condiciones — Outloop para negocios',
+  'Este texto es una plantilla informativa generada para Outloop y describe, en términos generales, las condiciones para negocios aliados que se registran en la plataforma. No sustituye asesoría legal — antes de publicarlo, pídele a un abogado que lo revise y lo ajuste a la normativa aplicable en tu país.',
+  '[{"title": "1. Registro y aprobación", "body": ["El registro de tu negocio queda sujeto a revisión y aprobación por parte del equipo de Outloop.", "La información que envíes (nombre del negocio, categoría, ubicación, datos de contacto) debe ser veraz y estar actualizada."]}, {"title": "2. Beneficios y promociones", "body": ["Los negocios aliados pueden ofrecer descuentos o beneficios exclusivos a usuarios verificados de Outloop.", "El negocio es responsable de honrar los beneficios publicados mientras estén activos en la plataforma."]}, {"title": "3. Publicidad y visibilidad", "body": ["Outloop puede ofrecer espacios de publicidad pagada dentro del mapa y otras secciones de la app, sujetos a disponibilidad y a las tarifas vigentes.", "La aprobación de una campaña de publicidad no garantiza resultados específicos de visitas o conversiones."]}, {"title": "4. Cancelación", "body": ["El negocio puede solicitar la baja de su perfil en cualquier momento contactando al equipo de Outloop.", "Outloop se reserva el derecho de suspender o dar de baja un perfil que incumpla estos términos o que reciba reportes reiterados de la comunidad."]}, {"title": "5. Contacto", "body": ["Para cualquier consulta sobre estos términos, escríbenos a través de los datos de contacto publicados en outloop.app."]}]'::jsonb
+)
+on conflict (slug) do nothing;
+
 -- ══════════════════════════════════════════════════════════════════
 -- 16.5 CONFIGURACIÓN DEL SITIO — fila única editable desde /settings
 -- en el panel admin (nombre, tagline, logo, favicon, color de marca,
@@ -2516,6 +2719,7 @@ create policy "Anyone can read active campaigns in window"
   using (
     (active = true and now() between starts_at and ends_at)
     or public.is_admin(auth.uid())
+    or public.is_venue_member(venue_id, auth.uid())
   );
 drop policy if exists "Admins can insert campaigns" on public.ad_campaigns;
 create policy "Admins can insert campaigns"
@@ -2526,6 +2730,22 @@ create policy "Admins can update campaigns"
 drop policy if exists "Admins can delete campaigns" on public.ad_campaigns;
 create policy "Admins can delete campaigns"
   on public.ad_campaigns for delete using (public.is_admin(auth.uid()));
+drop policy if exists "Venue owners can manage campaigns if subscribed" on public.ad_campaigns;
+create policy "Venue owners can manage campaigns if subscribed"
+  on public.ad_campaigns for insert with check (
+    public.is_venue_owner(venue_id, auth.uid())
+    and exists (
+      select 1 from public.subscriptions s
+      where s.venue_id = ad_campaigns.venue_id and s.subscriber_type = 'venue'
+        and s.status in ('active','trialing')
+    )
+  );
+drop policy if exists "Venue owners can update their own campaigns" on public.ad_campaigns;
+create policy "Venue owners can update their own campaigns"
+  on public.ad_campaigns for update using (public.is_venue_owner(venue_id, auth.uid()));
+drop policy if exists "Venue owners can delete their own campaigns" on public.ad_campaigns;
+create policy "Venue owners can delete their own campaigns"
+  on public.ad_campaigns for delete using (public.is_venue_owner(venue_id, auth.uid()));
 
 insert into public.modules (key, name, description, enabled, user_configurable, config)
 values (

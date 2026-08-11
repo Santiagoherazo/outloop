@@ -48,6 +48,8 @@ create table if not exists public.venues (
   lng           double precision not null,
   address       text check (address is null or length(address) <= 200),
   neighborhood  text,
+  email         text,
+  phone         text,
   discount_pct  integer     default 10,
   partner_tier  text        default 'basic' check (partner_tier in ('basic','premium')),
   active        boolean     default false,
@@ -56,6 +58,10 @@ create table if not exists public.venues (
   description   text check (description is null or length(description) <= 800),
   created_at    timestamptz default now()
 );
+
+-- Por si `venues` ya existía de una corrida anterior sin estas columnas.
+alter table public.venues add column if not exists email text;
+alter table public.venues add column if not exists phone text;
 
 -- Retrofit para bases ya existentes: el `create table if not exists` de
 -- arriba no altera una tabla que ya existe, así que estos checks se
@@ -74,6 +80,81 @@ alter table public.venues add constraint venues_hours_check
 alter table public.venues drop constraint if exists venues_description_check;
 alter table public.venues add constraint venues_description_check
   check (description is null or length(description) <= 800);
+
+-- ══════════════════════════════════════════════════════════════════
+-- DASHBOARD DE NEGOCIOS (outloop-venues)
+-- ══════════════════════════════════════════════════════════════════
+-- Quién puede administrar cada venue desde /dashboard. Dos formas de
+-- llegar acá: (1) el dueño se registra solo desde el landing público
+-- (crea su cuenta + su venue en el mismo flujo, se auto-asigna como
+-- 'owner' — ver policy más abajo), o (2) un admin lo invita por email
+-- desde outloop-admin (crea la fila con user_id null + accepted_at
+-- null hasta que la persona complete la invitación de Supabase Auth y
+-- quede vinculada).
+create table if not exists public.venue_members (
+  id           uuid primary key default uuid_generate_v4(),
+  venue_id     uuid references public.venues(id) on delete cascade not null,
+  user_id      uuid references auth.users(id) on delete cascade,
+  email        text not null,
+  role         text not null default 'owner' check (role in ('owner','staff')),
+  invited_by   uuid references auth.users(id) on delete set null,
+  invited_at   timestamptz default now(),
+  accepted_at  timestamptz,
+  created_at   timestamptz default now(),
+  unique (venue_id, email)
+);
+create index if not exists venue_members_user  on public.venue_members (user_id);
+create index if not exists venue_members_venue on public.venue_members (venue_id);
+
+-- security definer para evitar recursión de RLS al chequear membresía
+-- desde las policies de venues/venue_promotions/venue_events.
+create or replace function public.is_venue_member(check_venue_id uuid, check_user_id uuid)
+returns boolean as $$
+  select exists (
+    select 1 from public.venue_members
+    where venue_id = check_venue_id and user_id = check_user_id and accepted_at is not null
+  );
+$$ language sql security definer;
+
+create or replace function public.is_venue_owner(check_venue_id uuid, check_user_id uuid)
+returns boolean as $$
+  select exists (
+    select 1 from public.venue_members
+    where venue_id = check_venue_id and user_id = check_user_id
+      and role = 'owner' and accepted_at is not null
+  );
+$$ language sql security definer;
+
+-- Beneficios/promos con vigencia propia — separado del discount_pct
+-- fijo de `venues` para poder tener varias promos rotando en el
+-- tiempo (ej. "2x1 martes" en junio, "20% en julio") sin perder el
+-- descuento base que ya se muestra en el mapa.
+create table if not exists public.venue_promotions (
+  id            uuid primary key default uuid_generate_v4(),
+  venue_id      uuid references public.venues(id) on delete cascade not null,
+  title         text not null check (length(title) between 1 and 80),
+  description   text check (description is null or length(description) <= 400),
+  discount_pct  integer check (discount_pct is null or discount_pct between 0 and 100),
+  active        boolean not null default true,
+  starts_at     timestamptz not null default now(),
+  ends_at       timestamptz,
+  created_by    uuid references auth.users(id) on delete set null,
+  created_at    timestamptz default now(),
+  constraint venue_promotions_window check (ends_at is null or ends_at > starts_at)
+);
+create index if not exists venue_promotions_venue on public.venue_promotions (venue_id);
+
+-- Estadísticas básicas — un evento por cada vez que alguien ve el
+-- venue en el mapa desde outloop-app. Deliberadamente mínimo (nombre
+-- de evento + venue + fecha, nada de datos personales) para no
+-- necesitar retención/anonimización especial.
+create table if not exists public.venue_events (
+  id          uuid primary key default uuid_generate_v4(),
+  venue_id    uuid references public.venues(id) on delete cascade not null,
+  event_type  text not null check (event_type in ('view','click_directions','click_call')),
+  created_at  timestamptz default now()
+);
+create index if not exists venue_events_venue_date on public.venue_events (venue_id, created_at);
 
 -- pins
 create table if not exists public.pins (
@@ -264,6 +345,27 @@ create unique index if not exists reports_no_duplicate_pending
   on public.reports (reporter_id, target_id, reason, coalesce(pin_id, '00000000-0000-0000-0000-000000000000'))
   where (status = 'pending');
 
+-- module_health_events — lo que capturan FeatureBoundary/error.tsx
+-- (ver apps/outloop-app/src/shared/components/FeatureBoundary.tsx)
+-- cuando un widget o pantalla se rompe en el cliente. `module_key`
+-- guarda el nombre del boundary que lo atrapó (no necesariamente un
+-- key de `modules` — ej. "bottom-nav" no es un módulo togglable, es
+-- solo el nombre del widget). No hay FK a `modules(key)` a propósito:
+-- un boundary puede envolver cosas que no son módulos, y no queremos
+-- que un typo en el nombre del boundary rompa el propio logueo de
+-- errores.
+create table if not exists public.module_health_events (
+  id           uuid primary key default uuid_generate_v4(),
+  module_key   text not null check (length(module_key) between 1 and 100),
+  message      text not null check (length(message) <= 2000),
+  stack        text check (stack is null or length(stack) <= 4000),
+  route        text check (route is null or length(route) <= 300),
+  user_id      uuid references auth.users(id) on delete set null,
+  created_at   timestamptz default now()
+);
+create index if not exists module_health_events_module on public.module_health_events(module_key, created_at desc);
+create index if not exists module_health_events_recent on public.module_health_events(created_at desc);
+
 -- Historial de acciones de moderación/estado de cuenta hechas desde el
 -- admin (ban, verificación, Pro otorgado/quitado, desactivación,
 -- reactivación). Nunca se borran datos de un usuario: si una cuenta se
@@ -295,6 +397,12 @@ create table if not exists public.modules (
   description        text,
   enabled            boolean not null default true,
   user_configurable  boolean not null default false,
+  -- Motivo visible para el usuario cuando enabled = false (ej. "en
+  -- mantenimiento, volvemos pronto"). Genérico para cualquier módulo,
+  -- no solo mapa/chat. Si es null y el módulo está apagado, la UI
+  -- simplemente oculta la función sin mostrar aviso (comportamiento
+  -- de siempre) — esto es opt-in, no rompe módulos existentes.
+  disabled_reason    text,
   config             jsonb not null default '{}'::jsonb,
   updated_at         timestamptz default now(),
   updated_by         uuid references auth.users(id) on delete set null
@@ -719,6 +827,7 @@ alter table public.reports          enable row level security;
 alter table public.user_status_history enable row level security;
 alter table public.modules              enable row level security;
 alter table public.user_module_settings enable row level security;
+alter table public.module_health_events enable row level security;
 
 -- profiles
 create policy "Profiles are public"
@@ -735,13 +844,79 @@ create policy "Admins can update any profile"
 -- admin: el panel de gestión de venues fallaba en silencio con RLS
 -- en cualquier insert/update/delete. Ver auditoría, ronda 2.)
 create policy "Active venues are public"
-  on public.venues for select using (active = true or public.is_admin(auth.uid()));
+  on public.venues for select using (
+    active = true or public.is_admin(auth.uid()) or public.is_venue_member(id, auth.uid())
+  );
 create policy "Admins can insert venues"
   on public.venues for insert with check (public.is_admin(auth.uid()));
+-- Bug encontrado en la auditoría del dashboard de negocios: el
+-- formulario público de registro (outloop-venues) nunca tuvo permiso
+-- de insertar — llevaba roto desde el principio. Cualquiera puede
+-- crear una solicitud, pero SOLO en estado pendiente (active=false);
+-- activarla sigue siendo exclusivo de un admin vía la policy de update.
+create policy "Anyone can submit a pending venue application"
+  on public.venues for insert with check (active = false);
 create policy "Admins can update venues"
   on public.venues for update using (public.is_admin(auth.uid()));
+create policy "Venue owners can update their own venue"
+  on public.venues for update using (public.is_venue_owner(id, auth.uid()));
 create policy "Admins can delete venues"
   on public.venues for delete using (public.is_admin(auth.uid()));
+
+-- venue_members
+alter table public.venue_members enable row level security;
+create policy "Members see their own venue's team"
+  on public.venue_members for select using (
+    public.is_admin(auth.uid()) or public.is_venue_member(venue_id, auth.uid())
+  );
+create policy "Admins can invite venue members"
+  on public.venue_members for insert with check (public.is_admin(auth.uid()));
+create policy "Owners can invite staff to their own venue"
+  on public.venue_members for insert with check (public.is_venue_owner(venue_id, auth.uid()));
+-- Auto-registro público: la primera persona en aparecer para un venue
+-- recién creado (sin ningún miembro todavía) se vuelve su 'owner'. Ver
+-- RegisterVenue — crea la cuenta y esta fila en el mismo flujo.
+create policy "First registrant becomes the venue's owner"
+  on public.venue_members for insert with check (
+    auth.uid() = user_id and role = 'owner'
+    and not exists (select 1 from public.venue_members vm2 where vm2.venue_id = venue_members.venue_id)
+  );
+-- Aceptar una invitación: la fila ya existe (creada por admin/owner
+-- con user_id null) y la persona invitada, ya autenticada con el
+-- mismo correo, la reclama.
+create policy "Invited users can accept their own invite"
+  on public.venue_members for update
+  using (user_id is null and email = (auth.jwt() ->> 'email'))
+  with check (user_id = auth.uid());
+create policy "Admins can remove venue members"
+  on public.venue_members for delete using (public.is_admin(auth.uid()));
+create policy "Owners can remove staff from their own venue"
+  on public.venue_members for delete using (public.is_venue_owner(venue_id, auth.uid()));
+
+-- venue_promotions
+alter table public.venue_promotions enable row level security;
+create policy "Anyone can read active promotions of public venues"
+  on public.venue_promotions for select using (
+    (active = true and exists (select 1 from public.venues v where v.id = venue_id and v.active = true))
+    or public.is_admin(auth.uid())
+    or public.is_venue_member(venue_id, auth.uid())
+  );
+create policy "Venue members can manage their own promotions"
+  on public.venue_promotions for insert with check (public.is_venue_member(venue_id, auth.uid()) or public.is_admin(auth.uid()));
+create policy "Venue members can update their own promotions"
+  on public.venue_promotions for update using (public.is_venue_member(venue_id, auth.uid()) or public.is_admin(auth.uid()));
+create policy "Venue members can delete their own promotions"
+  on public.venue_promotions for delete using (public.is_venue_member(venue_id, auth.uid()) or public.is_admin(auth.uid()));
+
+-- venue_events — cualquiera (incluido anon) puede insertar un evento
+-- de vista/clic desde outloop-app; nadie puede leer eventos de otros.
+alter table public.venue_events enable row level security;
+create policy "Anyone can log a venue event"
+  on public.venue_events for insert with check (true);
+create policy "Venue members read their own stats"
+  on public.venue_events for select using (
+    public.is_admin(auth.uid()) or public.is_venue_member(venue_id, auth.uid())
+  );
 
 -- pins (antes solo el creador podía update/delete — un admin no tenía
 -- forma de bajar un pin reportado. Insert ahora también exige
@@ -915,6 +1090,17 @@ create policy "Admins can see all reports"
 create policy "Admins can update reports"
   on public.reports for update using (public.is_admin(auth.uid()));
 
+-- module_health_events: cualquier usuario logueado puede reportar SU
+-- PROPIO error (nunca a nombre de otro — `user_id` tiene que ser el
+-- suyo o null si el boundary no llegó a resolver el usuario todavía),
+-- pero solo los admins pueden leer la tabla — es telemetría interna,
+-- no algo que un usuario deba poder ver de otro.
+create policy "Users can report their own client errors"
+  on public.module_health_events for insert
+  with check (user_id is null or auth.uid() = user_id);
+create policy "Admins can read health events"
+  on public.module_health_events for select using (public.is_admin(auth.uid()));
+
 -- user_status_history: solo lectura/escritura de admins (o service_role
 -- desde el backend); ningún usuario ve su propio historial de moderación.
 create policy "Admins can view user status history"
@@ -952,6 +1138,18 @@ alter publication supabase_realtime add table public.pin_invites;
 alter publication supabase_realtime add table public.direct_messages;
 alter publication supabase_realtime add table public.friend_locations;
 alter publication supabase_realtime add table public.stories;
+-- Sin esto, un cambio del admin en /modules (activar/desactivar,
+-- cambiar config) o la propia preferencia del usuario nunca le llegan
+-- al cliente ya conectado — se quedaba con el estado de cuando cargó
+-- la página hasta que la recargara a mano. Ver useModules() en la app.
+alter publication supabase_realtime add table public.modules;
+alter publication supabase_realtime add table public.user_module_settings;
+-- Igual para el badge de reportes pendientes del sidebar admin
+-- (usePendingReportsCount) — sin esto tampoco se actualiza solo.
+alter publication supabase_realtime add table public.reports;
+-- Para el panel de monitoreo de módulos (/monitoring) — sin esto, un
+-- error que acaba de pasar no aparece ahí hasta recargar la página.
+alter publication supabase_realtime add table public.module_health_events;
 
 -- ══════════════════════════════════════════════════════════════════
 -- 7. CRON JOBS
@@ -1012,7 +1210,8 @@ on conflict (name) do nothing;
 
 insert into public.modules (key, name, description, enabled, user_configurable, config) values
   ('map',            'Mapa',                'Mapa principal con pines/eventos geolocalizados',        true,  false, '{}'),
-  ('friends',        'Amigos y Chat',        'Lista de amigos, solicitudes, chat directo y grupal',    true,  false, '{}'),
+  ('friends',        'Amigos',               'Agregar amigos, solicitudes y lista de contactos',       true,  false, '{}'),
+  ('chats',          'Chats',                'Mensajería directa y grupal (chat de pines)',            true,  false, '{}'),
   ('stories',        'Stories',              'Historias efímeras de 24h en el perfil',                 true,  true,  '{"expire_hours": 24}'),
   ('location_share',  'Compartir ubicación', 'Compartir ubicación en vivo con amigos',                 true,  true,  '{}'),
   ('icebreaker_ai',   'Icebreaker con IA',   'Genera un mensaje de icebreaker con Gemini en el chat grupal de un pin', true, false, '{"cooldown_seconds": 300}'),
@@ -1677,6 +1876,14 @@ insert into public.legal_policies (slug, title, disclaimer, sections) values (
   'Privacidad y datos',
   'Este texto es una plantilla informativa generada para Outloop y describe, en términos generales, los datos que la app recolecta según su funcionamiento actual. No sustituye asesoría legal — antes de publicarlo, pídele a un abogado que lo revise y lo ajuste a la normativa aplicable (Ley 1581 de 2012 y demás regulación vigente en Colombia).',
   '[{"title": "1. ¿Qué datos recolectamos?", "body": ["Datos de cuenta: correo electrónico, nombre para mostrar, nombre de usuario y contraseña (cifrada).", "Datos de perfil: foto de perfil, biografía, idiomas, intereses, objetivos en la app (networking, amigos, experiencias, conexión) y si eres local o visitante.", "Ubicación: tu ubicación aproximada en tiempo real mientras usas el mapa, para mostrarte outloops y negocios aliados cercanos. No almacenamos tu historial de ubicaciones.", "Contenido que generas: los outloops que creas, mensajes de chat con amigos, mensajes dentro de un outloop, reportes que envíes y tickets de soporte.", "Datos técnicos: tipo de dispositivo, sistema operativo y datos de uso básicos para diagnosticar errores."]}, {"title": "2. ¿Para qué usamos tus datos?", "body": ["Mostrarte outloops y negocios aliados relevantes cerca de tu ubicación.", "Permitirte conectar, chatear y coordinar encuentros con otras personas de la comunidad.", "Verificar tu identidad y proteger la comunidad (moderación de reportes, prevención de abuso).", "Responder tus solicitudes de soporte y sugerencias.", "Mejorar la app a partir de patrones de uso agregados y anónimos."]}, {"title": "3. ¿Con quién compartimos tus datos?", "body": ["Con otros usuarios: tu nombre, foto y perfil son visibles para otras personas de la comunidad, según la privacidad configurada.", "Con negocios aliados: si visitas un negocio aliado para reclamar un descuento, podemos confirmarle que eres usuario verificado de Outloop — no compartimos tu ubicación en tiempo real con negocios.", "No vendemos tus datos personales a terceros ni los usamos con fines publicitarios externos.", "Podemos divulgar información si la ley lo exige o para proteger la seguridad de la comunidad."]}, {"title": "4. Tus derechos", "body": ["De acuerdo con la Ley 1581 de 2012 (Habeas Data) de Colombia, tienes derecho a conocer, actualizar, rectificar y solicitar la eliminación de tus datos personales.", "Puedes editar tu perfil directamente desde la app en cualquier momento.", "Puedes solicitar la eliminación completa de tu cuenta y datos asociados escribiendo a soporte desde la app.", "Puedes revocar tu autorización para el tratamiento de tus datos, lo que puede implicar la desactivación de tu cuenta."]}, {"title": "5. Seguridad", "body": ["Tus datos se almacenan cifrados en reposo y en tránsito.", "El acceso administrativo a datos de usuarios está restringido a personal autorizado de Outloop.", "Puedes activar la verificación en dos pasos (2FA) desde tu perfil para reforzar la seguridad de tu cuenta."]}, {"title": "6. Contacto", "body": ["Para cualquier solicitud sobre tus datos personales, escríbenos desde la sección de Soporte dentro de la app."]}]'::jsonb
+)
+on conflict (slug) do nothing;
+
+insert into public.legal_policies (slug, title, disclaimer, sections) values (
+  'terms_venues',
+  'Términos y condiciones — Outloop para negocios',
+  'Este texto es una plantilla informativa generada para Outloop y describe, en términos generales, las condiciones para negocios aliados que se registran en la plataforma. No sustituye asesoría legal — antes de publicarlo, pídele a un abogado que lo revise y lo ajuste a la normativa aplicable en tu país.',
+  '[{"title": "1. Registro y aprobación", "body": ["El registro de tu negocio queda sujeto a revisión y aprobación por parte del equipo de Outloop.", "La información que envíes (nombre del negocio, categoría, ubicación, datos de contacto) debe ser veraz y estar actualizada."]}, {"title": "2. Beneficios y promociones", "body": ["Los negocios aliados pueden ofrecer descuentos o beneficios exclusivos a usuarios verificados de Outloop.", "El negocio es responsable de honrar los beneficios publicados mientras estén activos en la plataforma."]}, {"title": "3. Publicidad y visibilidad", "body": ["Outloop puede ofrecer espacios de publicidad pagada dentro del mapa y otras secciones de la app, sujetos a disponibilidad y a las tarifas vigentes.", "La aprobación de una campaña de publicidad no garantiza resultados específicos de visitas o conversiones."]}, {"title": "4. Cancelación", "body": ["El negocio puede solicitar la baja de su perfil en cualquier momento contactando al equipo de Outloop.", "Outloop se reserva el derecho de suspender o dar de baja un perfil que incumpla estos términos o que reciba reportes reiterados de la comunidad."]}, {"title": "5. Contacto", "body": ["Para cualquier consulta sobre estos términos, escríbenos a través de los datos de contacto publicados en outloop.app."]}]'::jsonb
 )
 on conflict (slug) do nothing;
 
@@ -2405,6 +2612,7 @@ create policy "Anyone can read active campaigns in window"
   using (
     (active = true and now() between starts_at and ends_at)
     or public.is_admin(auth.uid())
+    or public.is_venue_member(venue_id, auth.uid())
   );
 create policy "Admins can insert campaigns"
   on public.ad_campaigns for insert with check (public.is_admin(auth.uid()));
@@ -2412,6 +2620,22 @@ create policy "Admins can update campaigns"
   on public.ad_campaigns for update using (public.is_admin(auth.uid()));
 create policy "Admins can delete campaigns"
   on public.ad_campaigns for delete using (public.is_admin(auth.uid()));
+-- Autogestión desde el dashboard del negocio: solo si ese venue tiene
+-- una suscripción vigente (la publicidad es un beneficio de pago, hoy
+-- gestionada manualmente por un admin en /billing — ver AUD-09).
+create policy "Venue owners can manage campaigns if subscribed"
+  on public.ad_campaigns for insert with check (
+    public.is_venue_owner(venue_id, auth.uid())
+    and exists (
+      select 1 from public.subscriptions s
+      where s.venue_id = ad_campaigns.venue_id and s.subscriber_type = 'venue'
+        and s.status in ('active','trialing')
+    )
+  );
+create policy "Venue owners can update their own campaigns"
+  on public.ad_campaigns for update using (public.is_venue_owner(venue_id, auth.uid()));
+create policy "Venue owners can delete their own campaigns"
+  on public.ad_campaigns for delete using (public.is_venue_owner(venue_id, auth.uid()));
 
 insert into public.modules (key, name, description, enabled, user_configurable, config)
 values (

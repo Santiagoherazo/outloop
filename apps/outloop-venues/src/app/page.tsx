@@ -1,6 +1,8 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import Link from 'next/link'
 import { useMutation } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import {
@@ -12,6 +14,7 @@ import { Button, Input } from '@outloop/ui'
 import { createClient } from '@/shared/supabase/client'
 import { SupabaseVenueRepository } from '@/modules/venues/infrastructure/SupabaseVenueRepository'
 import { RegisterVenue, type RegisterVenueInput } from '@/modules/venues/application'
+import { SupabaseDashboardRepository } from '@/modules/dashboard/infrastructure/SupabaseDashboardRepository'
 import { ValidationError } from '@outloop/domain'
 
 const CATEGORIES = [
@@ -46,23 +49,40 @@ function BrandMark({ size = 40 }: { size?: number }) {
 export default function VenuesLandingPage() {
   const [submitted, setSubmitted] = useState(false)
   const [apiError, setApiError] = useState('')
+  const router = useRouter()
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm<
-    Omit<RegisterVenueInput, 'lat' | 'lng'> & { lat: string; lng: string }
+    Omit<RegisterVenueInput, 'lat' | 'lng'> & { lat: string; lng: string; password: string }
   >()
 
   const selectedCategory = watch('category')
 
   const mutation = useMutation({
-    mutationFn: async (data: RegisterVenueInput) => {
+    mutationFn: async (formData: RegisterVenueInput & { password: string }) => {
+      const { password, ...data } = formData
       const supabase = createClient()
-      const repo = new SupabaseVenueRepository(supabase)
-      const useCase = new RegisterVenue(repo)
-      return useCase.execute(data)
+
+      // Orden importa: primero la cuenta (para tener auth.uid()), recién
+      // después el venue (RLS permite insertar en estado pendiente a
+      // cualquiera, autenticado o no — ver setup.sql), y al final la
+      // membresía que la vuelve 'owner' desde el día uno.
+      const { data: authData, error: authError } = await supabase.auth.signUp({ email: data.email, password })
+      if (authError) throw new Error(authError.message.includes('already registered') ? 'Ya existe una cuenta con ese correo.' : authError.message)
+      if (!authData.user) throw new Error('No se pudo crear la cuenta. Intenta de nuevo.')
+
+      const venueRepo = new SupabaseVenueRepository(supabase)
+      const venue = await new RegisterVenue(venueRepo).execute(data)
+
+      const dashboardRepo = new SupabaseDashboardRepository(supabase)
+      await dashboardRepo.claimAsOwner(venue.id, authData.user.id, data.email)
+
+      return venue
     },
     onSuccess: () => setSubmitted(true),
     onError: (err) => {
       if (err instanceof ValidationError) {
+        setApiError(err.message)
+      } else if (err instanceof Error) {
         setApiError(err.message)
       } else {
         setApiError('Error al registrar. Intenta de nuevo.')
@@ -87,6 +107,12 @@ export default function VenuesLandingPage() {
               </div>
             ))}
           </div>
+          <Button onClick={() => router.push('/dashboard')} size="lg" fullWidth className="mt-6">
+            Ir a mi dashboard
+          </Button>
+          <p className="text-xs text-mist-500 mt-3">
+            Ya podés editar tu perfil, cargar promociones y ver estadísticas mientras esperas la aprobación.
+          </p>
         </div>
       </div>
     )
@@ -251,6 +277,38 @@ export default function VenuesLandingPage() {
               />
             </div>
 
+            <div className="pt-2 border-t border-ink-800">
+              <p className="text-sm font-medium text-mist-050 mb-3">Tu cuenta</p>
+              <p className="text-xs text-mist-500 mb-3">
+                Con esto vas a poder entrar al dashboard para editar tu negocio, cargar promociones
+                y ver estadísticas — incluso mientras esperas la aprobación.
+              </p>
+              <div className="space-y-4">
+                <Input
+                  label="Tu correo"
+                  type="email"
+                  placeholder="tu@negocio.com"
+                  error={errors.email?.message}
+                  {...register('email', { required: 'El correo es obligatorio' })}
+                />
+                <Input
+                  label="Teléfono (opcional)"
+                  placeholder="+57 300 000 0000"
+                  {...register('phone')}
+                />
+                <Input
+                  label="Contraseña"
+                  type="password"
+                  placeholder="Mínimo 8 caracteres"
+                  error={errors.password?.message}
+                  {...register('password', {
+                    required: 'La contraseña es obligatoria',
+                    minLength: { value: 8, message: 'Mínimo 8 caracteres' },
+                  })}
+                />
+              </div>
+            </div>
+
             {apiError && <p className="text-xs text-live-500">{apiError}</p>}
 
             <Button
@@ -265,7 +323,7 @@ export default function VenuesLandingPage() {
 
             <p className="text-xs text-mist-500 text-center">
               Al enviar aceptas los{' '}
-              <a href="#" className="underline">términos y condiciones</a> de Outloop para negocios.
+              <Link href="/terminos" target="_blank" className="underline">términos y condiciones</Link> de Outloop para negocios.
             </p>
           </form>
         </div>

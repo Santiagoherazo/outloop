@@ -7,7 +7,8 @@ import {
   useAcceptFriendRequest,
   useRemoveFriend,
 } from '@/lib/hooks/useFriends'
-import { UserPlus, UserCheck, UserX, Clock } from 'lucide-react'
+import { useModules } from '@/lib/hooks/useModules'
+import { UserPlus, UserCheck, Clock } from 'lucide-react'
 
 interface FriendButtonProps {
   otherUserId: string
@@ -19,8 +20,14 @@ export function FriendButton({ otherUserId, myUserId }: FriendButtonProps) {
   const sendRequest = useSendFriendRequest()
   const acceptRequest = useAcceptFriendRequest()
   const removeFriend = useRemoveFriend()
+  const { isEnabled } = useModules()
 
   if (isLoading || otherUserId === myUserId) return null
+
+  // El módulo 'friends' solo gobierna agregar/solicitar — una
+  // amistad ya aceptada (más abajo) se sigue viendo igual, porque no
+  // es una acción de "agregar" sino una relación que ya existe.
+  if (status !== 'accepted' && !isEnabled('friends')) return null
 
   if (status === 'none') {
     return (

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { Plus, X, ChevronLeft, ChevronRight, Eye } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Story, Profile } from '@/types'
@@ -18,6 +18,7 @@ export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [viewingAuthorId, setViewingAuthorId] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
 
   const authors = Array.from(storiesMap.entries()).sort(([idA, storiesA]: [string, Story[]], [idB, storiesB]: [string, Story[]]) => {
     if (idA === myUserId) return -1
@@ -31,11 +32,12 @@ export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
     const file = e.target.files?.[0]
     if (!file) return
     setUploading(true)
+    setUploadError('')
     try {
       const { url, type } = await uploadStoryMedia(file, myUserId)
       await postStory.mutateAsync({ mediaUrl: url, mediaType: type })
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'No se pudo subir la historia.')
+      setUploadError(err instanceof Error ? err.message : 'No se pudo subir la historia.')
     } finally {
       setUploading(false)
       e.target.value = ''
@@ -44,6 +46,9 @@ export function StoriesBar({ myUserId, myProfile }: StoriesBarProps) {
 
   return (
     <>
+      {uploadError && (
+        <p className="px-4 pt-2 text-xs text-live-500">{uploadError}</p>
+      )}
       <div className="flex gap-3 px-4 py-3 overflow-x-auto scrollbar-hide">
         {/* Mi historia */}
         <div className="flex flex-col items-center gap-1 shrink-0">
@@ -123,33 +128,24 @@ function StoryViewer({
   myUserId: string
 }) {
   const [idx, setIdx] = useState(0)
-  const [progress, setProgress] = useState(0)
   const markViewed = useMarkStoryViewed()
   const deleteStory = useDeleteStory()
-  const timerRef = useRef<NodeJS.Timeout | null>(null)
   const story = stories[idx]
   const DURATION = story?.media_type === 'video' ? 15000 : 5000
 
+  const advance = useCallback(() => {
+    setIdx(i => (i < stories.length - 1 ? i + 1 : i))
+    if (idx >= stories.length - 1) onClose()
+  }, [idx, stories.length, onClose])
+
+  // Solo sincroniza con el servidor (marcar como vista) — el timer de
+  // la barra de progreso vive aparte, en StoryProgressBar, remontado
+  // con key={idx} en vez de resetearse con un setProgress(0) síncrono
+  // acá (llamar setState directo en el cuerpo de un efecto dispara
+  // renders en cascada innecesarios).
   useEffect(() => {
     if (!story) return
     markViewed.mutate(story.id)
-    setProgress(0)
-
-    const start = Date.now()
-    timerRef.current = setInterval(() => {
-      const elapsed = Date.now() - start
-      const pct = Math.min((elapsed / DURATION) * 100, 100)
-      setProgress(pct)
-      if (pct >= 100) {
-        if (idx < stories.length - 1) {
-          setIdx(i => i + 1)
-        } else {
-          onClose()
-        }
-      }
-    }, 50)
-
-    return () => { if (timerRef.current) clearInterval(timerRef.current) }
   }, [idx]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!story) return null
@@ -160,10 +156,13 @@ function StoryViewer({
       <div className="flex gap-1 px-3 pt-safe pt-3">
         {stories.map((s, i) => (
           <div key={s.id} className="flex-1 h-0.5 bg-white/30 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-white rounded-full transition-none"
-              style={{ width: i < idx ? '100%' : i === idx ? `${progress}%` : '0%' }}
-            />
+            {i < idx ? (
+              <div className="h-full bg-white rounded-full" style={{ width: '100%' }} />
+            ) : i === idx ? (
+              <StoryProgressBar key={idx} duration={DURATION} onComplete={advance} />
+            ) : (
+              <div className="h-full bg-white rounded-full" style={{ width: '0%' }} />
+            )}
           </div>
         ))}
       </div>
@@ -190,7 +189,7 @@ function StoryViewer({
             </button>
           )}
           {story.author_id !== myUserId && (
-            <button onClick={onClose} className="text-white/70">
+            <button onClick={onClose} aria-label="Cerrar" className="text-white/70">
               <X className="w-5 h-5" />
             </button>
           )}
@@ -235,6 +234,27 @@ function StoryViewer({
       )}
     </div>
   )
+}
+
+// Dueño único del intervalo y de su propio `progress` — se remonta con
+// key={idx} desde StoryViewer, así que cada historia arranca en 0 de
+// forma natural (estado inicial de un componente nuevo), sin necesidad
+// de resetearlo a mano con un setState síncrono en un efecto.
+function StoryProgressBar({ duration, onComplete }: { duration: number; onComplete: () => void }) {
+  const [progress, setProgress] = useState(0)
+
+  useEffect(() => {
+    const start = Date.now()
+    const id = setInterval(() => {
+      const elapsed = Date.now() - start
+      const pct = Math.min((elapsed / duration) * 100, 100)
+      setProgress(pct)
+      if (pct >= 100) onComplete()
+    }, 50)
+    return () => clearInterval(id)
+  }, [duration, onComplete])
+
+  return <div className="h-full bg-white rounded-full transition-none" style={{ width: `${progress}%` }} />
 }
 
 function timeAgoStory(date: string): string {

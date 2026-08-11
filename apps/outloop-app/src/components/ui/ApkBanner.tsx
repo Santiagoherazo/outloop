@@ -9,7 +9,8 @@ const DISMISS_KEY = 'outloop_apk_banner_dismissed'
 function isAndroidBrowser(): boolean {
   if (typeof navigator === 'undefined') return false
   const ua = navigator.userAgent
-  if ((window as any).Capacitor?.isNativePlatform?.()) return false
+  const win = window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }
+  if (win.Capacitor?.isNativePlatform?.()) return false
   return /android/i.test(ua)
 }
 

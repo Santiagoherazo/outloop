@@ -1,10 +1,11 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { ArrowLeft, Send, Image, Video, Clock, Check, CheckCheck, X, Play, MoreVertical, UserX } from 'lucide-react'
+import { ArrowLeft, Send, Image as ImageIcon, Clock, Check, CheckCheck, X, Play, MoreVertical, UserX } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { cn, timeAgo } from '@/lib/utils'
 import { useDirectMessages, useSendDirectMessage, useUploadDmMedia, useSignedDmMediaUrl } from '@/lib/hooks/useDirectMessages'
 import { useBlockUser } from '@/lib/hooks/useFriends'
@@ -22,6 +23,8 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
   const [preview, setPreview] = useState<{ path: string; localUrl: string; type: 'image' | 'video' } | null>(null)
   const [sending, setSending] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
+  const [confirmingBlock, setConfirmingBlock] = useState(false)
+  const [fileError, setFileError] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -31,7 +34,6 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
   const blockUser = useBlockUser()
 
   const handleBlock = async () => {
-    if (!confirm(`¿Bloquear a ${friend.display_name}? No va a poder ver tus outloops, unirse a ellos, ni mandarte mensajes.`)) return
     await blockUser.mutateAsync(friend.id)
     router.back()
   }
@@ -66,6 +68,7 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    setFileError('')
     try {
       // Preview local con URL.createObjectURL — no depende de una URL
       // de red (el bucket es privado, no hay una URL pública fija que
@@ -75,7 +78,7 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
       const { path, type } = await upload(file, myUserId)
       setPreview({ path, localUrl, type: type as 'image' | 'video' })
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'No se pudo subir el archivo.')
+      setFileError(err instanceof Error ? err.message : 'No se pudo subir el archivo.')
     } finally {
       e.target.value = ''
     }
@@ -100,7 +103,7 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
           {showMenu && (
             <div className="absolute right-0 top-full mt-1 w-44 bg-ink-800 border border-ink-700 rounded-xl shadow-xl overflow-hidden z-20">
               <button
-                onClick={() => { setShowMenu(false); handleBlock() }}
+                onClick={() => { setShowMenu(false); setConfirmingBlock(true) }}
                 className="w-full text-left px-4 py-2.5 text-xs text-live-500 hover:bg-ink-700 transition-colors flex items-center gap-2"
               >
                 <UserX className="w-3.5 h-3.5" /> Bloquear a {friend.display_name.split(' ')[0]}
@@ -109,6 +112,10 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
           )}
         </div>
       </div>
+
+      {fileError && (
+        <p className="px-4 py-2 text-xs text-live-500 bg-live-500/10 border-b border-ink-800">{fileError}</p>
+      )}
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
@@ -179,10 +186,11 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
           />
           <button
             onClick={() => fileRef.current?.click()}
+            aria-label="Adjuntar imagen"
             className="p-2.5 rounded-xl bg-ink-800 hover:bg-ink-700 transition-colors flex-shrink-0"
             disabled={uploading}
           >
-            <Image className="w-4 h-4 text-mist-300" />
+            <ImageIcon className="w-4 h-4 text-mist-300" aria-hidden="true" />
           </button>
 
           <textarea
@@ -206,6 +214,17 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
           </Button>
         </div>
       </div>
+
+      {confirmingBlock && (
+        <ConfirmDialog
+          title={`Bloquear a ${friend.display_name}`}
+          message="No va a poder ver tus outloops, unirse a ellos, ni mandarte mensajes."
+          confirmLabel="Bloquear"
+          danger
+          onConfirm={() => { setConfirmingBlock(false); handleBlock() }}
+          onCancel={() => setConfirmingBlock(false)}
+        />
+      )}
     </div>
   )
 }
@@ -278,10 +297,10 @@ function DmBubble({ msg, isOwn }: { msg: DirectMessage; isOwn: boolean }) {
           <span className="text-[10px] text-mist-500">{timeAgo(msg.created_at)}</span>
           {isOwn && (
             msg.seen_at
-              ? <CheckCheck className="w-3 h-3 text-cyan-500" title="Visto" />
+              ? <span title="Visto"><CheckCheck className="w-3 h-3 text-cyan-500" /></span>
               : msg.delivered_at
-                ? <CheckCheck className="w-3 h-3 text-mist-500" title="Entregado" />
-                : <Check className="w-3 h-3 text-mist-500" title="Enviado" />
+                ? <span title="Entregado"><CheckCheck className="w-3 h-3 text-mist-500" /></span>
+                : <span title="Enviado"><Check className="w-3 h-3 text-mist-500" /></span>
           )}
         </div>
       </div>

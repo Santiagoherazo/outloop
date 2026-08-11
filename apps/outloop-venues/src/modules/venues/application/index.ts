@@ -10,6 +10,8 @@ export interface RegisterVenueInput {
   lng: number
   address: string
   neighborhood: string
+  email: string
+  phone: string
   discountPct: number
   hours: string
   description: string
@@ -32,6 +34,9 @@ export class RegisterVenue {
     if (!input.hours || input.hours.trim().length === 0) {
       throw new ValidationError('Los horarios son obligatorios', 'hours')
     }
+    if (!input.email || !input.email.includes('@')) {
+      throw new ValidationError('Correo inválido', 'email')
+    }
 
     const coordinates = Coordinates.create(input.lat, input.lng)
 
@@ -42,6 +47,8 @@ export class RegisterVenue {
       city: 'medellin',
       address: input.address.trim(),
       neighborhood: input.neighborhood.trim(),
+      email: input.email.trim().toLowerCase(),
+      phone: input.phone?.trim() || null,
       discountPct: input.discountPct,
       partnerTier: 'basic',
       active: false, // pending admin approval

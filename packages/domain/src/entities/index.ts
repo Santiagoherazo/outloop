@@ -1,5 +1,5 @@
 
-import { BusinessRuleError, UnauthorizedError } from '../errors'
+import { BusinessRuleError } from '../errors'
 import {
   PinCategory,
   PinStatus,
@@ -168,6 +168,8 @@ export interface VenueProps {
   city: string
   address: string | null
   neighborhood: string | null
+  email: string | null
+  phone: string | null
   discountPct: number
   partnerTier: 'basic' | 'premium'
   active: boolean
@@ -194,6 +196,8 @@ export class Venue {
   get city(): string { return this.props.city }
   get address(): string | null { return this.props.address }
   get neighborhood(): string | null { return this.props.neighborhood }
+  get email(): string | null { return this.props.email }
+  get phone(): string | null { return this.props.phone }
   get discountPct(): number { return this.props.discountPct }
   get partnerTier(): 'basic' | 'premium' { return this.props.partnerTier }
   get active(): boolean { return this.props.active }
