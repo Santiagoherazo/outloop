@@ -103,7 +103,7 @@ describe('GrantPro', () => {
     const useCase = new GrantPro(repo)
     await useCase.execute('u1', 30, 'admin-1')
     expect(repo.grantPro).toHaveBeenCalledTimes(1)
-    const [, untilDate, actorId] = (repo.grantPro as any).mock.calls[0]
+    const [, untilDate, actorId] = vi.mocked(repo.grantPro).mock.calls[0]
     expect(untilDate).toBeInstanceOf(Date)
     expect(untilDate.getTime()).toBeGreaterThan(Date.now())
     expect(actorId).toBe('admin-1')

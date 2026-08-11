@@ -13,6 +13,7 @@ import {
 import { useCityStore } from '@/lib/stores'
 import { Button } from '@/components/ui/Button'
 import { BottomNav } from '@/components/ui/BottomNav'
+import { FeatureBoundary } from '@/shared/components/FeatureBoundary'
 import { cn } from '@/lib/utils'
 
 type Tab = 'discover' | 'mine'
@@ -104,7 +105,9 @@ export default function CommunitiesPage() {
         <ProposeCommunityModal userId={userId} city={activeCityKey} onClose={() => setShowForm(false)} />
       )}
 
-      <BottomNav />
+      <FeatureBoundary name="bottom-nav">
+        <BottomNav />
+      </FeatureBoundary>
     </div>
   )
 }
@@ -217,7 +220,7 @@ function ProposeCommunityModal({
             <h2 className="text-lg font-semibold text-mist-050">Proponer comunidad</h2>
             <p className="text-xs text-mist-500 mt-0.5">Un admin la revisa antes de publicarla</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-ink-800 transition-colors">
+          <button onClick={onClose} aria-label="Cerrar" className="p-1.5 rounded-xl hover:bg-ink-800 transition-colors">
             <X className="w-5 h-5 text-mist-500" />
           </button>
         </div>

@@ -4,6 +4,7 @@ import { use } from 'react'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import { useFriends } from '@/lib/hooks/useFriends'
 import { DirectChat } from '@/components/friends/DirectChat'
+import { ModuleGate } from '@/shared/components/ModuleGate'
 
 export default function ChatPage({ params }: { params: Promise<{ friendId: string }> }) {
   const { friendId } = use(params)
@@ -19,5 +20,9 @@ export default function ChatPage({ params }: { params: Promise<{ friendId: strin
     )
   }
 
-  return <DirectChat myUserId={userId} friend={friend} />
+  return (
+    <ModuleGate moduleKey="chats" alwaysShowNotice>
+      <DirectChat myUserId={userId} friend={friend} />
+    </ModuleGate>
+  )
 }

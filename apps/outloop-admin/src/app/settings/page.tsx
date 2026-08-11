@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Image as ImageIcon, Upload, Clock, Trash2 } from 'lucide-react'
 import { Spinner, Button, Input } from '@outloop/ui'
 import { createClient } from '@/shared/supabase/client'
 import { SupabaseSiteSettingsRepository } from '@/modules/site-settings/infrastructure/SupabaseSiteSettingsRepository'
 import { GetSiteSettings, UpdateSiteSettings } from '@/modules/site-settings/application'
+import type { SiteSettings } from '@outloop/domain'
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml']
 const ALLOWED_FAVICON_TYPES = [...ALLOWED_IMAGE_TYPES, 'image/x-icon']
@@ -31,36 +32,47 @@ function formatDate(iso: string | null): string {
 
 export default function SettingsPage() {
   const deps = useDeps()
-  const qc = useQueryClient()
 
   const { data: settings, isLoading } = useQuery({
     queryKey: ['admin', 'site-settings'],
     queryFn: () => deps.getSiteSettings.execute(),
   })
 
-  const [siteName, setSiteName] = useState('')
-  const [tagline, setTagline] = useState('')
-  const [supportEmail, setSupportEmail] = useState('')
-  const [contactPhone, setContactPhone] = useState('')
-  const [primaryColor, setPrimaryColor] = useState('')
-  const [logoUrl, setLogoUrl] = useState<string | null>(null)
-  const [faviconUrl, setFaviconUrl] = useState<string | null>(null)
+  if (isLoading) {
+    return <div className="py-20"><Spinner /></div>
+  }
+  if (!settings) return null
+
+  // key={settings.updatedAt} en vez de un useEffect que sincroniza el
+  // formulario cada vez que cambian `settings`: así el estado local
+  // (siteName, tagline, etc.) se inicializa directo desde las props al
+  // montar, sin setState síncrono dentro de un efecto. Cuando se
+  // guarda un cambio, invalidateQueries trae un `settings` con
+  // updatedAt distinto → React remonta el formulario con los valores
+  // ya persistidos (que son los mismos que el usuario acababa de
+  // escribir, así que no se pierde nada).
+  return <SettingsForm key={settings.updatedAt ?? 'new'} initialSettings={settings} deps={deps} />
+}
+
+function SettingsForm({
+  initialSettings,
+  deps,
+}: {
+  initialSettings: SiteSettings
+  deps: ReturnType<typeof useDeps>
+}) {
+  const qc = useQueryClient()
+
+  const [siteName, setSiteName] = useState(initialSettings.siteName)
+  const [tagline, setTagline] = useState(initialSettings.tagline ?? '')
+  const [supportEmail, setSupportEmail] = useState(initialSettings.supportEmail ?? '')
+  const [contactPhone, setContactPhone] = useState(initialSettings.contactPhone ?? '')
+  const [primaryColor, setPrimaryColor] = useState(initialSettings.primaryColor ?? '')
+  const [logoUrl, setLogoUrl] = useState<string | null>(initialSettings.logoUrl)
+  const [faviconUrl, setFaviconUrl] = useState<string | null>(initialSettings.faviconUrl)
   const [formError, setFormError] = useState('')
   const [uploadingLogo, setUploadingLogo] = useState(false)
   const [uploadingFavicon, setUploadingFavicon] = useState(false)
-
-  // Hidrata el formulario una vez que llegan los datos (solo la primera vez
-  // que cambian, para no pisar lo que el admin esté escribiendo).
-  useEffect(() => {
-    if (!settings) return
-    setSiteName(settings.siteName)
-    setTagline(settings.tagline ?? '')
-    setSupportEmail(settings.supportEmail ?? '')
-    setContactPhone(settings.contactPhone ?? '')
-    setPrimaryColor(settings.primaryColor ?? '')
-    setLogoUrl(settings.logoUrl)
-    setFaviconUrl(settings.faviconUrl)
-  }, [settings])
 
   const update = useMutation({
     mutationFn: (updates: Parameters<typeof deps.updateSiteSettings.execute>[0]) =>
@@ -116,10 +128,6 @@ export default function SettingsPage() {
     })
   }
 
-  if (isLoading) {
-    return <div className="py-20"><Spinner /></div>
-  }
-
   return (
     <div className="space-y-6 max-w-2xl">
       <div>
@@ -134,10 +142,10 @@ export default function SettingsPage() {
       <div className="bg-ink-900 rounded-2xl border border-ink-800 p-5 space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-mist-050">Identidad</h2>
-          {settings?.updatedAt && (
+          {initialSettings.updatedAt && (
             <span className="flex items-center gap-1.5 text-xs text-mist-500">
               <Clock className="w-3.5 h-3.5" />
-              {formatDate(settings.updatedAt)}
+              {formatDate(initialSettings.updatedAt)}
             </span>
           )}
         </div>

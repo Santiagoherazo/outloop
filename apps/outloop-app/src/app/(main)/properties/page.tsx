@@ -10,6 +10,8 @@ import { useCityStore } from '@/lib/stores'
 import { PropertyListingType, PropertyType } from '@/types'
 import { Button } from '@/components/ui/Button'
 import { BottomNav } from '@/components/ui/BottomNav'
+import { FeatureBoundary } from '@/shared/components/FeatureBoundary'
+import { QueryError } from '@/shared/components/QueryError'
 import { PropertyCard } from '@/components/property/PropertyCard'
 import { NewPropertyForm } from '@/components/property/NewPropertyForm'
 import { cn } from '@/lib/utils'
@@ -47,7 +49,7 @@ export default function PropertiesPage() {
   // /properties?publish=1, o mejor, que otro admin le prenda el flag.
   const canPublish = !!profile?.is_real_estate_agent
 
-  const { data: properties = [], isLoading } = useProperties({
+  const { data: properties = [], isLoading, isError, refetch } = useProperties({
     city: activeCityKey ?? undefined,
     listing_type: listingFilter === 'todos' ? undefined : listingFilter,
     property_type: typeFilter === 'todos' ? undefined : typeFilter,
@@ -127,6 +129,8 @@ export default function PropertiesPage() {
           <div className="flex justify-center py-16">
             <div className="w-6 h-6 border-2 border-[#7c5cff] border-t-transparent rounded-full animate-spin" />
           </div>
+        ) : isError ? (
+          <QueryError what="los inmuebles" onRetry={refetch} />
         ) : !properties.length ? (
           <div className="text-center py-16 px-6">
             <p className="text-3xl mb-2">🏠</p>
@@ -143,7 +147,9 @@ export default function PropertiesPage() {
 
       {showForm && <NewPropertyForm onClose={() => setShowForm(false)} />}
 
-      <BottomNav />
+      <FeatureBoundary name="bottom-nav">
+        <BottomNav />
+      </FeatureBoundary>
     </div>
   )
 }

@@ -8,6 +8,7 @@ function toAppModule(row: Record<string, unknown>): AppModule {
     description: (row.description as string) ?? null,
     enabled: (row.enabled as boolean) ?? false,
     userConfigurable: (row.user_configurable as boolean) ?? false,
+    disabledReason: (row.disabled_reason as string) ?? null,
     config: (row.config as Record<string, unknown>) ?? {},
     updatedAt: (row.updated_at as string) ?? null,
   }
@@ -28,10 +29,15 @@ export class SupabaseModuleRepository implements IModuleRepository {
 
   async updateModule(
     key: string,
-    updates: Partial<{ enabled: boolean; config: Record<string, unknown> }>
+    updates: Partial<{ enabled: boolean; disabledReason: string | null; config: Record<string, unknown> }>
   ): Promise<void> {
     const mapped: Record<string, unknown> = { updated_at: new Date().toISOString() }
     if (updates.enabled !== undefined) mapped.enabled = updates.enabled
+    if (updates.disabledReason !== undefined) mapped.disabled_reason = updates.disabledReason
+    // Al reactivar un módulo, la razón vieja ya no aplica — que la
+    // próxima vez que se apague, el admin escriba una razón fresca en
+    // vez de arrastrar el aviso anterior sin querer.
+    if (updates.enabled === true && updates.disabledReason === undefined) mapped.disabled_reason = null
     if (updates.config !== undefined) mapped.config = updates.config
 
     const { error } = await this.supabase.from('modules').update(mapped).eq('key', key)

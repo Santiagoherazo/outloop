@@ -23,14 +23,18 @@ import { useShareLocation, useStopSharingLocation, useAutoShareLocation } from '
 import { useMapStore } from '@/lib/stores'
 import { useModules } from '@/lib/hooks/useModules'
 import { BottomNav } from '@/components/ui/BottomNav'
+import { FeatureBoundary } from '@/shared/components/FeatureBoundary'
+import { MaintenanceNotice } from '@/shared/components/ModuleGate'
 
 type Tab = 'chats' | 'friends' | 'requests' | 'invites'
 
 export default function FriendsPage() {
   const { userId, profile } = useCurrentUser()
-  const [tab, setTab] = useState<Tab>('chats')
+  const [rawTab, setRawTab] = useState<Tab>('chats')
   const [sharingLocation, setSharingLocation] = useState(false)
-  const { isEnabled } = useModules()
+  const { isEnabled, getModule, isLoading: modulesLoading } = useModules()
+  const friendsEnabled = isEnabled('friends')
+  const chatsEnabled = isEnabled('chats')
   const router = useRouter()
   const { getMeta } = useCategories('pin')
 
@@ -69,12 +73,26 @@ export default function FriendsPage() {
     }
   }
 
+  // Mientras useModules() todavía está cargando, isEnabled() devuelve
+  // false por seguridad (ver ese hook) — eso haría que 'chats' y
+  // 'requests' parpadearan al desaparecer y reaparecer apenas carga.
+  // Los mostramos igual mientras carga, optimistamente.
   const TABS: { key: Tab; label: string; badge?: number }[] = [
-    { key: 'chats',    label: 'Chats',       badge: totalUnread },
+    ...(modulesLoading || chatsEnabled   ? [{ key: 'chats' as const,    label: 'Chats',        badge: totalUnread }] : []),
     { key: 'friends',  label: 'Amigos',      badge: friends.length },
-    { key: 'requests', label: 'Solicitudes', badge: requests.length },
+    ...(modulesLoading || friendsEnabled ? [{ key: 'requests' as const, label: 'Solicitudes',  badge: requests.length }] : []),
     { key: 'invites',  label: 'Invitaciones', badge: invites.length },
   ]
+
+  // Si el tab seleccionado (rawTab) dejó de estar disponible una vez
+  // que los módulos ya cargaron — el admin lo apagó, o la app cargó
+  // con ese módulo ya apagado — usamos la primera pestaña visible en
+  // su lugar. Se deriva en el render en vez de corregirse con un
+  // setState en un efecto (que tarda un render de más y dispara un
+  // renderizado en cascada innecesario). Mientras carga, confiamos en
+  // rawTab tal cual para no pelear con el parpadeo de arriba.
+  const tab: Tab = (modulesLoading || TABS.some(t => t.key === rawTab)) ? rawTab : (TABS[0]?.key ?? 'friends')
+  const setTab = setRawTab
 
   return (
     <div className="min-h-screen bg-ink-950 flex flex-col">
@@ -112,6 +130,11 @@ export default function FriendsPage() {
 
       <div className="px-4 pt-2">
         <h1 className="text-xl font-semibold text-mist-050 tracking-tight">Amigos</h1>
+        {friends.length > 0 && userLocation && !isEnabled('location_share') && getModule('location_share')?.disabledReason && (
+          <p className="text-[11px] text-mist-500 mt-1">
+            📍 Compartir ubicación: {getModule('location_share')?.disabledReason}
+          </p>
+        )}
       </div>
 
       {/* Selector en cápsula — mismo patrón "Room / Chat" del mockup */}
@@ -148,7 +171,8 @@ export default function FriendsPage() {
       <div className="flex-1 p-4 max-w-md mx-auto w-full space-y-3 pb-28">
 
         {/* CHATS */}
-        {tab === 'chats' && (
+        {tab === 'chats' && !chatsEnabled && <MaintenanceNotice />}
+        {tab === 'chats' && chatsEnabled && (
           <>
             {lC && <Spinner />}
             {!lC && conversations.length === 0 && (
@@ -211,12 +235,14 @@ export default function FriendsPage() {
                       {f.is_local ? '🏠 Local' : `✈️ ${f.home_country ?? 'Visitante'}`}
                     </p>
                   </div>
-                  <Button
-                    onClick={() => router.push(`/friends/chat/${f.id}`)}
-                    variant="secondary" size="sm" className="gap-1.5 flex-shrink-0"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" /> Mensaje
-                  </Button>
+                  {chatsEnabled && (
+                    <Button
+                      onClick={() => router.push(`/friends/chat/${f.id}`)}
+                      variant="secondary" size="sm" className="gap-1.5 flex-shrink-0"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" /> Mensaje
+                    </Button>
+                  )}
                   <Button onClick={() => removeFriend.mutate(f.id)} loading={removeFriend.isPending}
                     variant="ghost" size="sm" className="text-mist-500 hover:text-live-500 flex-shrink-0">
                     <UserX className="w-4 h-4" />
@@ -228,7 +254,8 @@ export default function FriendsPage() {
         )}
 
         {/* REQUESTS */}
-        {tab === 'requests' && (
+        {tab === 'requests' && !friendsEnabled && <MaintenanceNotice />}
+        {tab === 'requests' && friendsEnabled && (
           <>
             {lR && <Spinner />}
             {!lR && requests.length === 0 && (
@@ -303,7 +330,7 @@ export default function FriendsPage() {
                       setInviteError('')
                       respondInvite.mutate(
                         { inviteId: inv.id, pinId: inv.pin_id, accept: true },
-                        { onError: (e: any) => setInviteError(e?.message ?? 'No se pudo unir al outloop') }
+                        { onError: (e: Error) => setInviteError(e.message || 'No se pudo unir al outloop') }
                       )
                     }}
                     loading={respondInvite.isPending} variant="accent" size="sm" className="flex-1">
@@ -314,7 +341,7 @@ export default function FriendsPage() {
                       setInviteError('')
                       respondInvite.mutate(
                         { inviteId: inv.id, pinId: inv.pin_id, accept: false },
-                        { onError: (e: any) => setInviteError(e?.message ?? 'No se pudo declinar la invitación') }
+                        { onError: (e: Error) => setInviteError(e.message || 'No se pudo declinar la invitación') }
                       )
                     }}
                     variant="secondary" size="sm" className="flex-1">
@@ -330,7 +357,9 @@ export default function FriendsPage() {
         )}
       </div>
 
-      <BottomNav notifCount={totalNotifs} />
+      <FeatureBoundary name="bottom-nav">
+        <BottomNav notifCount={totalNotifs} />
+      </FeatureBoundary>
     </div>
   )
 }

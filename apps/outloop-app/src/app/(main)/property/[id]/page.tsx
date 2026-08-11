@@ -10,6 +10,7 @@ import { useProperty, useDeleteProperty, useUpdatePropertyStatus } from '@/lib/h
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { formatPrice, cn } from '@/lib/utils'
 import { PropertyStatus } from '@/types'
 
@@ -30,6 +31,7 @@ export default function PropertyPage({ params }: PageProps) {
   const { userId } = useCurrentUser()
   const [photoIndex, setPhotoIndex] = useState(0)
   const [showActions, setShowActions] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const { data: property, isLoading } = useProperty(id)
   const deleteProperty = useDeleteProperty()
@@ -57,7 +59,6 @@ export default function PropertyPage({ params }: PageProps) {
   const photos = property.photo_urls?.length ? property.photo_urls : []
 
   const handleDelete = async () => {
-    if (!confirm('¿Borrar este inmueble? Esta acción no se puede deshacer.')) return
     await deleteProperty.mutateAsync(property.id)
     router.push('/properties')
   }
@@ -99,7 +100,7 @@ export default function PropertyPage({ params }: PageProps) {
                       </button>
                     ))}
                   <button
-                    onClick={handleDelete}
+                    onClick={() => { setShowActions(false); setConfirmingDelete(true) }}
                     className="w-full text-left px-4 py-2.5 text-xs text-live-500 hover:bg-ink-800 transition-colors flex items-center gap-1.5 border-t border-ink-800"
                   >
                     <Trash2 className="w-3.5 h-3.5" /> Borrar publicación
@@ -216,6 +217,17 @@ export default function PropertyPage({ params }: PageProps) {
           </div>
         )}
       </div>
+
+      {confirmingDelete && (
+        <ConfirmDialog
+          title="Borrar este inmueble"
+          message="Esta acción no se puede deshacer."
+          confirmLabel="Borrar"
+          danger
+          onConfirm={() => { setConfirmingDelete(false); handleDelete() }}
+          onCancel={() => setConfirmingDelete(false)}
+        />
+      )}
     </div>
   )
 }

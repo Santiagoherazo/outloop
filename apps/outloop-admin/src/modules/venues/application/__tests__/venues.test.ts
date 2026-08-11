@@ -9,6 +9,8 @@ const makeVenue = (id = 'v1', active = false) =>
     coordinates: Coordinates.create(6.2088, -75.5676),
     city: 'medellin',
     address: 'Cra 37', neighborhood: 'El Poblado',
+      email: null,
+      phone: null,
     discountPct: 10, partnerTier: 'basic', active,
     photoUrls: [], hours: '8am-8pm', description: 'Café',
     createdAt: new Date(),

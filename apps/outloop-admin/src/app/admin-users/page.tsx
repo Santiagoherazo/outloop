@@ -137,7 +137,7 @@ export default function AdminUsersPage() {
           {searching && <div className="py-6"><Spinner /></div>}
 
           {!searching && query.trim().length >= 2 && candidates?.length === 0 && (
-            <p className="text-xs text-mist-500 text-center py-4">Sin resultados para "{query}"</p>
+            <p className="text-xs text-mist-500 text-center py-4">Sin resultados para &quot;{query}&quot;</p>
           )}
 
           <div className="space-y-1 max-h-72 overflow-y-auto">

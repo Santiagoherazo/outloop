@@ -126,7 +126,7 @@ export default function DashboardPage() {
         <div className="bg-ink-900 rounded-2xl p-6 border border-ink-800">
           <h2 className="text-sm font-semibold text-mist-300 mb-4">Categorías más activas</h2>
           <div className="space-y-3">
-            {stats.topCategories.map((cat, i) => {
+            {stats.topCategories.map((cat) => {
               const max = stats.topCategories[0].count
               const pct = Math.round((cat.count / max) * 100)
               return (

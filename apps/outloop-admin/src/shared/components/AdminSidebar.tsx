@@ -7,11 +7,20 @@ import { cn } from '@outloop/ui'
 import { createClient } from '@/shared/supabase/client'
 import { ADMIN_NAV } from '@/shared/constants/nav'
 import { usePendingReportsCount } from '@/shared/hooks/usePendingReportsCount'
+import { useRecentHealthAlertsCount } from '@/shared/hooks/useRecentHealthAlertsCount'
 
 export function AdminSidebar() {
   const pathname = usePathname()
   const router = useRouter()
   const pendingReports = usePendingReportsCount()
+  const recentAlerts = useRecentHealthAlertsCount()
+
+  // Un solo lugar para agregar el próximo badge sin repetir el
+  // condicional de renderizado en el JSX de abajo.
+  const badgeCounts: Record<string, number> = {
+    '/reports': pendingReports,
+    '/monitoring': recentAlerts,
+  }
 
   const handleLogout = async () => {
     const supabase = createClient()
@@ -38,6 +47,7 @@ export function AdminSidebar() {
       <nav className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-1">
         {ADMIN_NAV.map(({ href, label, icon: Icon }) => {
           const active = pathname.startsWith(href)
+          const badgeCount = badgeCounts[href] ?? 0
           return (
             <Link
               key={href}
@@ -51,9 +61,9 @@ export function AdminSidebar() {
             >
               <Icon className="w-4 h-4 shrink-0" />
               {label}
-              {href === '/reports' && pendingReports > 0 ? (
+              {badgeCount > 0 ? (
                 <span className="ml-auto bg-live-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center">
-                  {pendingReports > 99 ? '99+' : pendingReports}
+                  {badgeCount > 99 ? '99+' : badgeCount}
                 </span>
               ) : (
                 active && <ChevronRight className="w-3.5 h-3.5 ml-auto" />

@@ -12,6 +12,8 @@ function toVenue(row: Record<string, unknown>): Venue {
     city: (row.city as string) ?? 'medellin',
     address: (row.address as string) ?? null,
     neighborhood: (row.neighborhood as string) ?? null,
+    email: (row.email as string) ?? null,
+    phone: (row.phone as string) ?? null,
     discountPct: (row.discount_pct as number) ?? 0,
     partnerTier: (row.partner_tier as 'basic' | 'premium') ?? 'basic',
     active: (row.active as boolean) ?? false,
@@ -47,6 +49,7 @@ export class SupabaseVenueRepository implements IVenueRepository {
         lat: c.lat, lng: c.lng,
         city: input.city,
         address: input.address, neighborhood: input.neighborhood,
+        email: input.email, phone: input.phone,
         discount_pct: input.discountPct,
         partner_tier: input.partnerTier,
         active: input.active,
@@ -65,6 +68,8 @@ export class SupabaseVenueRepository implements IVenueRepository {
     if (updates.category !== undefined) mapped.category = updates.category
     if (updates.address !== undefined) mapped.address = updates.address
     if (updates.neighborhood !== undefined) mapped.neighborhood = updates.neighborhood
+    if (updates.email !== undefined) mapped.email = updates.email
+    if (updates.phone !== undefined) mapped.phone = updates.phone
     if (updates.city !== undefined) mapped.city = updates.city
     if (updates.discountPct !== undefined) mapped.discount_pct = updates.discountPct
     if (updates.partnerTier !== undefined) mapped.partner_tier = updates.partnerTier

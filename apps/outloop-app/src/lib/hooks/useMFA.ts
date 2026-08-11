@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 
 export interface MFAFactor {
@@ -15,26 +16,29 @@ export interface MFAFactor {
  * Envuelve supabase.auth.mfa.* para manejar 2FA por TOTP (Google
  * Authenticator, Authy, etc). Requiere que MFA esté habilitado en el
  * proyecto de Supabase (Authentication → MFA → habilitar TOTP).
+ *
+ * Usa react-query para traer los factores en vez de un useEffect +
+ * setState manual — mismo patrón que el resto de la app, y evita
+ * llamar setState de forma síncrona dentro de un efecto.
  */
+const MFA_QUERY_KEY = ['mfa-factors']
+
 export function useMFA() {
   const supabase = createClient()
-  const [factors, setFactors] = useState<MFAFactor[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const qc = useQueryClient()
+
+  const { data: factors = [], isLoading: loading, error: queryError, refetch } = useQuery({
+    queryKey: MFA_QUERY_KEY,
+    queryFn: async (): Promise<MFAFactor[]> => {
+      const { data, error } = await supabase.auth.mfa.listFactors()
+      if (error) throw new Error(error.message)
+      return (data?.totp ?? []) as MFAFactor[]
+    },
+  })
 
   const refresh = useCallback(async () => {
-    setLoading(true)
-    const { data, error } = await supabase.auth.mfa.listFactors()
-    if (error) {
-      setError(error.message)
-    } else {
-      setFactors((data?.totp ?? []) as MFAFactor[])
-      setError(null)
-    }
-    setLoading(false)
-  }, [supabase])
-
-  useEffect(() => { refresh() }, [refresh])
+    await refetch()
+  }, [refetch])
 
   const verifiedFactor = factors.find(f => f.status === 'verified') ?? null
 
@@ -61,16 +65,25 @@ export function useMFA() {
       code,
     })
     if (verifyErr) throw new Error('Código incorrecto. Verifica la hora de tu dispositivo e intenta de nuevo.')
-    await refresh()
-  }, [supabase, refresh])
+    await qc.invalidateQueries({ queryKey: MFA_QUERY_KEY })
+  }, [supabase, qc])
 
   const unenroll = useCallback(async (factorId: string) => {
     const { error } = await supabase.auth.mfa.unenroll({ factorId })
     if (error) throw new Error(error.message)
-    await refresh()
-  }, [supabase, refresh])
+    await qc.invalidateQueries({ queryKey: MFA_QUERY_KEY })
+  }, [supabase, qc])
 
-  return { factors, verifiedFactor, loading, error, startEnroll, confirmEnroll, unenroll, refresh }
+  return {
+    factors,
+    verifiedFactor,
+    loading,
+    error: queryError instanceof Error ? queryError.message : null,
+    startEnroll,
+    confirmEnroll,
+    unenroll,
+    refresh,
+  }
 }
 
 /** Verifica si la sesión actual ya alcanzó el nivel de seguridad AAL2 (2FA superado). */

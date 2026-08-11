@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 
-const COOLDOWN_MS = 10 * 60 * 1000
+const DEFAULT_COOLDOWN_MS = 5 * 60 * 1000
 
 /**
  * Antes el cooldown vivía en un `Map` en memoria del proceso. En
@@ -59,6 +59,26 @@ export async function POST(req: NextRequest) {
 
     if (!membership) return NextResponse.json({ error: 'No eres miembro' }, { status: 403 })
 
+    // El módulo se puede apagar (y el cooldown ajustar) desde
+    // /modules sin tocar código — antes este endpoint ignoraba la
+    // fila de `modules` por completo: se podía seguir generando
+    // icebreakers con el módulo "desactivado", y el cooldown quedaba
+    // hardcodeado sin importar lo que dijera la config.
+    const { data: moduleRow } = await supabase
+      .from('modules')
+      .select('enabled, config')
+      .eq('key', 'icebreaker_ai')
+      .single()
+
+    if (moduleRow && moduleRow.enabled === false) {
+      return NextResponse.json({ error: 'El icebreaker con IA no está disponible en este momento' }, { status: 403 })
+    }
+
+    const configuredSeconds = (moduleRow?.config as { cooldown_seconds?: unknown } | null)?.cooldown_seconds
+    const cooldownMs = typeof configuredSeconds === 'number' && configuredSeconds > 0
+      ? configuredSeconds * 1000
+      : DEFAULT_COOLDOWN_MS
+
     // VIP (plan `user_vip_monthly`, ver 2026-advertising-and-vip.sql)
     // omite el cooldown por completo — puede forzar un icebreaker
     // nuevo para todo el grupo aunque otro miembro lo haya generado
@@ -79,8 +99,8 @@ export async function POST(req: NextRequest) {
 
     if (!isVip && cached) {
       const age = Date.now() - new Date(cached.generated_at).getTime()
-      if (age < COOLDOWN_MS) {
-        const mins = Math.ceil((COOLDOWN_MS - age) / 60000)
+      if (age < cooldownMs) {
+        const mins = Math.ceil((cooldownMs - age) / 60000)
         return NextResponse.json({ error: `Espera ${mins} min para generar otro` }, { status: 429 })
       }
     }
@@ -149,9 +169,10 @@ ${members.map(m => `- ${m.name} (${m.origin}): ${m.interests}`).join('\n')}`
     })
 
     return NextResponse.json({ content })
-  } catch (err: any) {
+  } catch (err) {
     console.error('Icebreaker error:', err)
-    if (err?.status === 429) {
+    const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: number }).status : undefined
+    if (status === 429) {
       return NextResponse.json({ error: 'Límite alcanzado. Intenta en unos minutos.' }, { status: 429 })
     }
     return NextResponse.json({ error: 'Error generando icebreaker' }, { status: 500 })

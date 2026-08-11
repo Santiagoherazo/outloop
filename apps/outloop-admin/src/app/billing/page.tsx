@@ -352,15 +352,26 @@ export default function BillingPage() {
                       </td>
                       <td className="px-4 py-3 text-mist-300">{sub.planName ?? sub.planKey}</td>
                       <td className="px-4 py-3">
-                        <select
-                          value={sub.status}
-                          onChange={(e) => statusMut.mutate({ id: sub.id, status: e.target.value as SubscriptionStatus })}
-                          className={cn('text-xs rounded-lg border-0 px-2 py-1 bg-ink-800 text-mist-050 focus:outline-none focus:ring-2 focus:ring-brand-500')}
-                        >
-                          {(['active', 'trialing', 'past_due', 'canceled', 'expired'] as SubscriptionStatus[]).map((s) => (
-                            <option key={s} value={s}>{statusLabel[s]}</option>
-                          ))}
-                        </select>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={cn('w-2 h-2 rounded-full shrink-0', {
+                              success: 'bg-emerald-500',
+                              warning: 'bg-amber-500',
+                              danger: 'bg-live-500',
+                              default: 'bg-mist-600',
+                            }[statusVariant[sub.status]])}
+                            title={statusLabel[sub.status]}
+                          />
+                          <select
+                            value={sub.status}
+                            onChange={(e) => statusMut.mutate({ id: sub.id, status: e.target.value as SubscriptionStatus })}
+                            className={cn('text-xs rounded-lg border-0 px-2 py-1 bg-ink-800 text-mist-050 focus:outline-none focus:ring-2 focus:ring-brand-500')}
+                          >
+                            {(['active', 'trialing', 'past_due', 'canceled', 'expired'] as SubscriptionStatus[]).map((s) => (
+                              <option key={s} value={s}>{statusLabel[s]}</option>
+                            ))}
+                          </select>
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-xs text-mist-500 max-w-[220px] truncate">{sub.notes ?? '—'}</td>
                       <td className="px-4 py-3 text-right">

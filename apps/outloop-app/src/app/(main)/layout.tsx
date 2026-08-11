@@ -1,4 +1,5 @@
 import { NotificationBell } from '@/shared/components/NotificationBell'
+import { FeatureBoundary } from '@/shared/components/FeatureBoundary'
 
 // Antes: `export const dynamic = 'force-dynamic'`. Esto forzaba a
 // Next.js a re-renderizar en el servidor CADA vista bajo (main)/ en
@@ -15,7 +16,13 @@ import { NotificationBell } from '@/shared/components/NotificationBell'
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <NotificationBell />
+      {/* Montado en TODAS las pantallas bajo (main)/ — sin este
+          FeatureBoundary, un error de render acá (una notificación
+          con `data` malformado, por ejemplo) tumbaba la app entera
+          sin importar en qué pantalla estuviera el usuario. */}
+      <FeatureBoundary name="notification-bell">
+        <NotificationBell />
+      </FeatureBoundary>
       {children}
     </>
   )

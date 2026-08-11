@@ -38,8 +38,20 @@ export function usePins(category?: PinCategory | null, city?: string) {
       const { data, error } = await query
       if (error) throw error
 
-      return (data ?? []).map((p: any) => ({
+      // Fila cruda tal cual la trae este select — no incluye venue_id
+      // (este hook no lo necesita en ningún lado). El cliente de
+      // Supabase a veces infiere las relaciones a-uno como array
+      // (aunque en runtime, por ser una FK a-uno, venga como objeto) —
+      // normalizamos acá para no arrastrar esa ambigüedad al resto de
+      // la app.
+      type PinRow = Omit<Pin, 'member_count' | 'venue_id' | 'creator'> & {
+        member_count: { count: number }[] | null
+        creator: NonNullable<Pin['creator']> | NonNullable<Pin['creator']>[] | null
+      }
+      return ((data ?? []) as unknown as PinRow[]).map((p) => ({
         ...p,
+        venue_id: null,
+        creator: (Array.isArray(p.creator) ? p.creator[0] : p.creator) ?? undefined,
         member_count: p.member_count?.[0]?.count ?? 0,
       }))
     },

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, X, Trash2, UserPlus, UserMinus, Users, Sparkles } from 'lucide-react'
+import { Check, X, Trash2, UserPlus, UserMinus, Users } from 'lucide-react'
 import { Badge, Button, Input, Spinner, EmptyState, Modal } from '@outloop/ui'
 import { createClient } from '@/shared/supabase/client'
 import {

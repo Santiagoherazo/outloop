@@ -55,8 +55,10 @@ export function useFriends(userId?: string) {
       ])
 
       const friends: Profile[] = []
-      asRequester.data?.forEach((f: any) => f.addressee && friends.push(f.addressee))
-      asAddressee.data?.forEach((f: any) => f.requester && friends.push(f.requester))
+      type AddresseeRow = { addressee: Profile | null }
+      type RequesterRow = { requester: Profile | null }
+      ;(asRequester.data as AddresseeRow[] | null)?.forEach((f) => f.addressee && friends.push(f.addressee))
+      ;(asAddressee.data as RequesterRow[] | null)?.forEach((f) => f.requester && friends.push(f.requester))
       return friends
     },
   })
@@ -146,7 +148,7 @@ export function useSendFriendRequest() {
         throw new Error(error.message)
       }
     },
-    onSuccess: (_, addresseeId) => {
+    onSuccess: () => {
       qc.setQueryData(
         ['friendship-status'],
         () => 'pending_sent'

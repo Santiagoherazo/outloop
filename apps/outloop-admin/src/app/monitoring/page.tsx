@@ -31,6 +31,17 @@ export default function MonitoringPage() {
   const qc = useQueryClient()
   const [selectedModule, setSelectedModule] = useState<string | null>(null)
 
+  // 'now' vive en estado y se refresca cada minuto en vez de llamarse
+  // Date.now() directo dentro del useMemo de abajo — leer el reloj
+  // durante el cálculo de un memo es impuro (React puede recalcularlo
+  // más de una vez por render y dar resultados distintos). Cada minuto
+  // alcanza de sobra para buckets de "última hora / últimas 24h".
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+
   // Últimos 500 — no hace falta paginar algo pensado para vigilar "qué
   // está pasando ahora", no para auditar el historial completo. Si un
   // módulo genera tanto ruido que se sale de 500 eventos, el problema
@@ -66,7 +77,6 @@ export default function MonitoringPage() {
   // o fue un evento aislado hace 3 días?" de un vistazo.
   const byModule = useMemo(() => {
     if (!events) return []
-    const now = Date.now()
     const groups = new Map<string, HealthEvent[]>()
     for (const e of events) {
       const list = groups.get(e.module_key) ?? []
@@ -80,7 +90,7 @@ export default function MonitoringPage() {
         return { key, total: list.length, lastHour, last24h, latest: list[0] }
       })
       .sort((a, b) => new Date(b.latest.created_at).getTime() - new Date(a.latest.created_at).getTime())
-  }, [events])
+  }, [events, now])
 
   const filteredEvents = selectedModule
     ? (events ?? []).filter(e => e.module_key === selectedModule)

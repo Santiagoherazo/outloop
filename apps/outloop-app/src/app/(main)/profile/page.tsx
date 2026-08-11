@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { Profile, Story, UserGoal } from '@/types'
 import { Button } from '@/components/ui/Button'
@@ -15,7 +15,10 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { ModulePreferences } from '@/components/profile/ModulePreferences'
 import { BottomNav } from '@/components/ui/BottomNav'
+import { FeatureBoundary } from '@/shared/components/FeatureBoundary'
+import { QueryError } from '@/shared/components/QueryError'
 import { useFriendStories, usePostStory, uploadStoryMedia } from '@/lib/hooks/useStories'
+import { useModules } from '@/lib/hooks/useModules'
 
 const INTERESTS = [
   'Tecnología', 'Startups', 'Diseño', 'Arte', 'Música', 'Fotografía',
@@ -42,6 +45,7 @@ const GOALS: { value: UserGoal; emoji: string; label: string }[] = [
 ]
 
 export default function ProfilePage() {
+  const { isEnabled } = useModules()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -52,6 +56,7 @@ export default function ProfilePage() {
   const [languages, setLanguages] = useState<string[]>([])
   const [goals, setGoals] = useState<UserGoal[]>([])
   const [error, setError] = useState('')
+  const [profileError, setProfileError] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const storyFileRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
@@ -76,23 +81,39 @@ export default function ProfilePage() {
     }
   }
 
-  useEffect(() => {
-    const load = async () => {
-      const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) { router.push('/login'); return }
-      const { data } = await supabase
-        .from('profiles').select('*').eq('id', user.id).single()
-      if (data) {
-        setProfile(data as Profile)
-        setBio(data.bio ?? '')
-        setInterests(data.interests ?? [])
-        setLanguages(data.languages ?? [])
-        setGoals((data.goals as UserGoal[]) ?? [])
-      }
+  const loadProfile = useCallback(async () => {
+    const supabase = createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) { router.push('/login'); return }
+    const { data, error: fetchError } = await supabase
+      .from('profiles').select('*').eq('id', user.id).single()
+    // Antes esto ignoraba `error` por completo: si la consulta fallaba
+    // (red, RLS, lo que sea), `profile` se quedaba en null para
+    // siempre y la pantalla mostraba un spinner infinito sin ninguna
+    // salida. Ahora se distingue el error de "todavía cargando".
+    if (fetchError || !data) {
+      setProfileError(true)
+      return
     }
-    load()
+    setProfileError(false)
+    setProfile(data as Profile)
+    setBio(data.bio ?? '')
+    setInterests(data.interests ?? [])
+    setLanguages(data.languages ?? [])
+    setGoals((data.goals as UserGoal[]) ?? [])
   }, [router])
+
+  useEffect(() => {
+    // Patrón estándar de "fetch al montar": todos los setState de
+    // loadProfile ocurren después de un await (nunca de forma síncrona
+    // durante la ejecución del efecto) — el linter no logra rastrearlo
+    // a través del useCallback y lo marca como si fuera síncrono. Ver
+    // también useMFA.ts, que resuelve el mismo caso con react-query
+    // cuando el estado no necesita mutarse localmente antes de guardar
+    // (acá bio/interests/etc. sí se editan antes de guardar).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadProfile()
+  }, [loadProfile])
 
   const handleSave = async () => {
     if (!profile) return
@@ -107,7 +128,7 @@ export default function ProfilePage() {
       if (err) throw err
       setProfile(p => p ? { ...p, bio, interests, languages, goals } : null)
       setEditing(false)
-    } catch (e: unknown) {
+    } catch {
       setError('Error al guardar. Intenta de nuevo.')
     } finally {
       setSaving(false)
@@ -160,6 +181,14 @@ export default function ProfilePage() {
 
   const toggle = <T,>(arr: T[], setArr: (v: T[]) => void, item: T) => {
     setArr(arr.includes(item) ? arr.filter(i => i !== item) : [...arr, item])
+  }
+
+  if (profileError) {
+    return (
+      <div className="flex flex-col h-screen bg-ink-950">
+        <QueryError what="tu perfil" onRetry={loadProfile} />
+      </div>
+    )
   }
 
   if (!profile) {
@@ -402,12 +431,14 @@ export default function ProfilePage() {
                 </span>
                 <ChevronRight className="w-4 h-4 text-mist-500" />
               </Link>
-              <Link href="/support" className="flex items-center justify-between px-4 py-3.5 hover:bg-ink-800 transition-colors">
-                <span className="flex items-center gap-2.5 text-sm font-medium text-mist-050">
-                  <LifeBuoy className="w-4 h-4 text-mist-500" /> Soporte y sugerencias
-                </span>
-                <ChevronRight className="w-4 h-4 text-mist-500" />
-              </Link>
+              {isEnabled('support') && (
+                <Link href="/support" className="flex items-center justify-between px-4 py-3.5 hover:bg-ink-800 transition-colors">
+                  <span className="flex items-center gap-2.5 text-sm font-medium text-mist-050">
+                    <LifeBuoy className="w-4 h-4 text-mist-500" /> Soporte y sugerencias
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-mist-500" />
+                </Link>
+              )}
               <Link href="/privacy" className="flex items-center justify-between px-4 py-3.5 hover:bg-ink-800 transition-colors">
                 <span className="flex items-center gap-2.5 text-sm font-medium text-mist-050">
                   <Shield className="w-4 h-4 text-mist-500" /> Privacidad y datos
@@ -429,7 +460,9 @@ export default function ProfilePage() {
         )}
       </div>
 
-      <BottomNav />
+      <FeatureBoundary name="bottom-nav">
+        <BottomNav />
+      </FeatureBoundary>
     </div>
   )
 }

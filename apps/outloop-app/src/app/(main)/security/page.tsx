@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ShieldCheck, ShieldOff, Copy, Check } from 'lucide-react'
 import { useMFA } from '@/lib/hooks/useMFA'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 
 type Step = 'idle' | 'enrolling' | 'confirming'
 
@@ -19,6 +20,7 @@ export default function TwoFactorPage() {
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState('')
   const [copied, setCopied] = useState(false)
+  const [confirmingDisable, setConfirmingDisable] = useState(false)
 
   const handleStart = async () => {
     setBusy(true)
@@ -53,7 +55,6 @@ export default function TwoFactorPage() {
 
   const handleDisable = async () => {
     if (!verifiedFactor) return
-    if (!confirm('¿Desactivar la verificación en dos pasos? Tu cuenta quedará protegida solo con tu contraseña.')) return
     setBusy(true)
     try {
       await unenroll(verifiedFactor.id)
@@ -122,7 +123,7 @@ export default function TwoFactorPage() {
               {localError && <p className="text-xs text-live-500 mt-3">{localError}</p>}
 
               <button
-                onClick={verifiedFactor ? handleDisable : handleStart}
+                onClick={() => (verifiedFactor ? setConfirmingDisable(true) : handleStart())}
                 disabled={busy}
                 className={`mt-5 w-full h-11 rounded-full font-semibold text-sm transition-colors disabled:opacity-50 ${
                   verifiedFactor
@@ -193,6 +194,17 @@ export default function TwoFactorPage() {
           </div>
         ) : null}
       </div>
+
+      {confirmingDisable && (
+        <ConfirmDialog
+          title="Desactivar verificación en dos pasos"
+          message="Tu cuenta quedará protegida solo con tu contraseña."
+          confirmLabel="Desactivar"
+          danger
+          onConfirm={() => { setConfirmingDisable(false); handleDisable() }}
+          onCancel={() => setConfirmingDisable(false)}
+        />
+      )}
     </div>
   )
 }

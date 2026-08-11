@@ -14,6 +14,7 @@ import { useCurrentUser } from './useAuth'
 import { useLocalNotifications } from './useLocalNotifications'
 import { usePushRegistration } from './usePushRegistration'
 import { useDmDeliveryTracker } from './useDirectMessages'
+import { useModulesRealtimeSync } from './useModules'
 
 /**
  * Lista + no-leídas del usuario logueado. Se refresca sola por
@@ -26,6 +27,7 @@ export function useNotifications() {
   const { notify } = useLocalNotifications()
   usePushRegistration(userId)
   useDmDeliveryTracker(userId)
+  useModulesRealtimeSync(userId)
   const qc = useQueryClient()
   const queryKey = ['notifications', userId]
 

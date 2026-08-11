@@ -53,7 +53,7 @@ export default function Step4() {
       const url = `${data.publicUrl}?t=${Date.now()}`
       setPreview(url)
       store.setAvatarUrl(url)
-    } catch (err) {
+    } catch {
       setError('Error al subir la foto. Puedes continuar sin ella.')
     } finally {
       setUploading(false)

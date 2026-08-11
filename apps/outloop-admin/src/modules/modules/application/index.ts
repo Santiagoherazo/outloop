@@ -1,5 +1,5 @@
 import type { IModuleRepository, AppModule } from '@outloop/domain'
-import { NotFoundError, ValidationError } from '@outloop/domain'
+import { NotFoundError, ValidationError, BusinessRuleError, CORE_MODULE_KEYS } from '@outloop/domain'
 
 export class ListModules {
   constructor(private readonly moduleRepo: IModuleRepository) {}
@@ -12,11 +12,24 @@ export class ListModules {
 export class ToggleModule {
   constructor(private readonly moduleRepo: IModuleRepository) {}
 
-  async execute(key: string, enabled: boolean): Promise<void> {
+  // `reason` es el motivo de mantenimiento que ve el usuario cuando
+  // enabled=false (ej. "Chat en mantenimiento, volvemos pronto").
+  // Opcional: si no se da, la función se oculta sin aviso (igual que
+  // antes). Se ignora al reactivar — updateModule limpia la razón
+  // vieja automáticamente.
+  async execute(key: string, enabled: boolean, reason?: string): Promise<void> {
+    if (!enabled && (CORE_MODULE_KEYS as readonly string[]).includes(key)) {
+      throw new BusinessRuleError(
+        `"${key}" es un módulo núcleo y no se puede desactivar — es la pantalla de entrada de la app.`
+      )
+    }
     const modules = await this.moduleRepo.findAll()
     const mod = modules.find(m => m.key === key)
     if (!mod) throw new NotFoundError('Module', key)
-    await this.moduleRepo.updateModule(key, { enabled })
+    await this.moduleRepo.updateModule(key, {
+      enabled,
+      ...(!enabled ? { disabledReason: reason?.trim() || null } : {}),
+    })
   }
 }
 

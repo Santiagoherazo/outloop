@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
 import { DirectMessage, Profile } from '@/types'
@@ -224,7 +224,7 @@ export function useSendDirectMessage() {
       })
       if (error) throw new Error(error.message)
     },
-    onSuccess: (_, { receiverId }) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['dm'] })
       qc.invalidateQueries({ queryKey: ['conversations'] })
     },

@@ -2,8 +2,8 @@
 
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Building2, CheckCircle, XCircle, Star, Trash2, ChevronLeft, ChevronRight } from 'lucide-react'
-import { Badge, Button, Spinner, EmptyState, Modal } from '@outloop/ui'
+import { CheckCircle, XCircle, Star, Trash2, ChevronLeft, ChevronRight, Mail } from 'lucide-react'
+import { Badge, Button, Spinner, EmptyState, Modal, Input } from '@outloop/ui'
 import { createClient } from '@/shared/supabase/client'
 import { SupabaseVenueRepository } from '@/modules/venues/infrastructure/SupabaseVenueRepository'
 import { ListVenues, ActivateVenue, UpgradeVenueTier, DeleteVenue } from '@/modules/venues/application'
@@ -31,6 +31,41 @@ export default function VenuesPage() {
   const [page, setPage] = useState(1)
   const [filterActive, setFilterActive] = useState<boolean | undefined>(undefined)
   const [deleteModal, setDeleteModal] = useState<Venue | null>(null)
+  const [inviteModal, setInviteModal] = useState<Venue | null>(null)
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteRole, setInviteRole] = useState<'owner' | 'staff'>('owner')
+  const [inviting, setInviting] = useState(false)
+  const [inviteError, setInviteError] = useState('')
+  const [inviteSent, setInviteSent] = useState(false)
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!inviteModal) return
+    setInviting(true)
+    setInviteError('')
+    try {
+      const res = await fetch('/api/invite-venue-owner', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: inviteEmail, venueId: inviteModal.id, role: inviteRole }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error ?? 'No se pudo invitar')
+      setInviteSent(true)
+    } catch (err) {
+      setInviteError(err instanceof Error ? err.message : 'No se pudo invitar')
+    } finally {
+      setInviting(false)
+    }
+  }
+
+  const closeInviteModal = () => {
+    setInviteModal(null)
+    setInviteEmail('')
+    setInviteRole('owner')
+    setInviteError('')
+    setInviteSent(false)
+  }
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin', 'venues', page, filterActive],
@@ -168,6 +203,13 @@ export default function VenuesPage() {
                             }
                           </button>
                           <button
+                            onClick={() => setInviteModal(venue)}
+                            title="Invitar dueño al dashboard"
+                            className="p-1.5 rounded-lg text-mist-500 hover:text-brand-400 hover:bg-brand-500/10 transition-colors"
+                          >
+                            <Mail className="w-4 h-4" />
+                          </button>
+                          <button
                             onClick={() => setDeleteModal(venue)}
                             title="Eliminar"
                             className="p-1.5 rounded-lg text-mist-500 hover:text-live-500 hover:bg-live-500/10 transition-colors"
@@ -215,6 +257,41 @@ export default function VenuesPage() {
               </Button>
             </div>
           </div>
+        )}
+      </Modal>
+
+      <Modal open={!!inviteModal} onClose={closeInviteModal} title={inviteModal ? `Invitar dueño — ${inviteModal.name}` : ''}>
+        {inviteSent ? (
+          <div className="space-y-4 mt-3 text-center py-4">
+            <p className="text-sm text-mist-300">Invitación enviada a <strong>{inviteEmail}</strong>.</p>
+            <Button onClick={closeInviteModal} fullWidth>Listo</Button>
+          </div>
+        ) : (
+          <form onSubmit={handleInvite} className="space-y-4 mt-3">
+            <p className="text-sm text-mist-500">
+              Le mandamos un correo para que defina su contraseña y entre al dashboard de negocios (outloop-venues).
+            </p>
+            <Input label="Correo" type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} required />
+            <div>
+              <label className="block text-sm font-medium text-mist-300 mb-1.5">Rol</label>
+              <div className="flex gap-2">
+                {(['owner', 'staff'] as const).map((r) => (
+                  <button
+                    type="button"
+                    key={r}
+                    onClick={() => setInviteRole(r)}
+                    className={`flex-1 py-2 rounded-xl text-sm font-medium border transition-colors ${
+                      inviteRole === r ? 'border-brand-500 bg-brand-500/10 text-brand-400' : 'border-ink-700 text-mist-500'
+                    }`}
+                  >
+                    {r === 'owner' ? 'Dueño' : 'Staff'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {inviteError && <p className="text-xs text-live-500">{inviteError}</p>}
+            <Button type="submit" loading={inviting} fullWidth>Enviar invitación</Button>
+          </form>
         )}
       </Modal>
     </>

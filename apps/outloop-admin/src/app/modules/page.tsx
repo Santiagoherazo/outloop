@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ToggleLeft, ToggleRight, Settings2, Users, Globe, Code2, SlidersHorizontal, Plus, Trash2,
@@ -9,7 +9,7 @@ import { Badge, Spinner, EmptyState, Modal, Button, Input, cn } from '@outloop/u
 import { createClient } from '@/shared/supabase/client'
 import { SupabaseModuleRepository } from '@/modules/modules/infrastructure/SupabaseModuleRepository'
 import { ListModules, ToggleModule, UpdateModuleConfig } from '@/modules/modules/application'
-import type { AppModule } from '@outloop/domain'
+import { CORE_MODULE_KEYS, type AppModule } from '@outloop/domain'
 
 function useDeps() {
   const supabase = createClient()
@@ -61,6 +61,8 @@ export default function ModulesPage() {
   const deps = useDeps()
   const qc = useQueryClient()
   const [configModal, setConfigModal] = useState<AppModule | null>(null)
+  const [disableModal, setDisableModal] = useState<AppModule | null>(null)
+  const [disableReason, setDisableReason] = useState('')
   const [viewMode, setViewMode] = useState<'fields' | 'json'>('fields')
   const [fields, setFields] = useState<ConfigField[]>([])
   const [jsonDraft, setJsonDraft] = useState('')
@@ -73,11 +75,38 @@ export default function ModulesPage() {
     queryFn: () => deps.listModules.execute(),
   })
 
+  // Si dos admins tienen /modules abierto a la vez, que el cambio de
+  // uno le llegue al otro sin que tenga que recargar.
+  useEffect(() => {
+    const supabase = createClient()
+    const channel = supabase
+      .channel('admin-modules-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'modules' }, () => {
+        qc.invalidateQueries({ queryKey: ['admin', 'modules'] })
+      })
+      .subscribe()
+    return () => { supabase.removeChannel(channel) }
+  }, [qc])
+
+  const [toggleError, setToggleError] = useState('')
+
   const toggle = useMutation({
-    mutationFn: ({ key, enabled }: { key: string; enabled: boolean }) =>
-      deps.toggleModule.execute(key, enabled),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'modules'] }),
+    mutationFn: ({ key, enabled, reason }: { key: string; enabled: boolean; reason?: string }) =>
+      deps.toggleModule.execute(key, enabled, reason),
+    onSuccess: () => {
+      setToggleError('')
+      setDisableModal(null)
+      setDisableReason('')
+      qc.invalidateQueries({ queryKey: ['admin', 'modules'] })
+    },
+    onError: (err: Error) => setToggleError(err.message),
   })
+
+  const openDisableModal = (mod: AppModule) => {
+    setDisableModal(mod)
+    setDisableReason('')
+    setToggleError('')
+  }
 
   const updateConfig = useMutation({
     mutationFn: ({ key, config }: { key: string; config: Record<string, unknown> }) =>
@@ -202,13 +231,19 @@ export default function ModulesPage() {
           </p>
         </div>
 
+        {toggleError && (
+          <p className="text-xs text-live-500 bg-live-500/10 rounded-xl px-3 py-2">{toggleError}</p>
+        )}
+
         {isLoading ? (
           <div className="py-20"><Spinner /></div>
         ) : !modules?.length ? (
           <EmptyState icon="🧩" title="Sin módulos" description="No hay módulos registrados aún" />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {modules.map((mod) => (
+            {modules.map((mod) => {
+              const isCore = (CORE_MODULE_KEYS as readonly string[]).includes(mod.key)
+              return (
               <div
                 key={mod.key}
                 className="bg-ink-900 rounded-2xl border border-ink-800 p-5 flex flex-col gap-3"
@@ -228,18 +263,27 @@ export default function ModulesPage() {
                     </div>
                     <p className="text-xs text-mist-500 mt-1">{mod.description}</p>
                   </div>
-                  <button
-                    onClick={() => toggle.mutate({ key: mod.key, enabled: !mod.enabled })}
-                    disabled={toggle.isPending}
-                    className="shrink-0"
-                    aria-label={mod.enabled ? `Desactivar ${mod.name}` : `Activar ${mod.name}`}
-                  >
-                    {mod.enabled ? (
-                      <ToggleRight className="w-9 h-9 text-brand-400" />
-                    ) : (
-                      <ToggleLeft className="w-9 h-9 text-mist-300" />
-                    )}
-                  </button>
+                  {isCore ? (
+                    <span
+                      title="Módulo núcleo — no se puede desactivar, es la pantalla de entrada de la app"
+                      className="shrink-0 flex items-center gap-1 bg-ink-800 text-mist-300 text-[10px] font-semibold uppercase tracking-wide rounded-full px-2.5 py-1"
+                    >
+                      🔒 Núcleo
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => (mod.enabled ? openDisableModal(mod) : toggle.mutate({ key: mod.key, enabled: true }))}
+                      disabled={toggle.isPending}
+                      className="shrink-0"
+                      aria-label={mod.enabled ? `Desactivar ${mod.name}` : `Activar ${mod.name}`}
+                    >
+                      {mod.enabled ? (
+                        <ToggleRight className="w-9 h-9 text-brand-400" />
+                      ) : (
+                        <ToggleLeft className="w-9 h-9 text-mist-300" />
+                      )}
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-ink-800">
@@ -254,8 +298,13 @@ export default function ModulesPage() {
                     Configurar
                   </button>
                 </div>
+                {!mod.enabled && mod.disabledReason && (
+                  <p className="text-xs text-mist-500 bg-ink-800/50 rounded-lg px-2.5 py-1.5">
+                    Razón: {mod.disabledReason}
+                  </p>
+                )}
               </div>
-            ))}
+            )})}
           </div>
         )}
       </div>
@@ -381,6 +430,36 @@ export default function ModulesPage() {
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfigModal(null)}>Cancelar</Button>
             <Button onClick={saveConfig} loading={updateConfig.isPending}>Guardar</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={!!disableModal}
+        onClose={() => setDisableModal(null)}
+        title={disableModal ? `Desactivar — ${disableModal.name}` : ''}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-mist-500">
+            Opcional: escribe una razón (ej. &quot;en mantenimiento, volvemos pronto&quot;).
+            Si la dejas vacía, la función simplemente desaparece de la app sin ningún aviso.
+          </p>
+          <textarea
+            value={disableReason}
+            onChange={(e) => setDisableReason(e.target.value)}
+            rows={3}
+            placeholder="Razón (opcional)"
+            className="w-full text-sm rounded-xl border border-ink-700 p-2.5 bg-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+          {toggleError && <p className="text-xs text-live-500">{toggleError}</p>}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setDisableModal(null)}>Cancelar</Button>
+            <Button
+              onClick={() => disableModal && toggle.mutate({ key: disableModal.key, enabled: false, reason: disableReason })}
+              loading={toggle.isPending}
+            >
+              Desactivar
+            </Button>
           </div>
         </div>
       </Modal>

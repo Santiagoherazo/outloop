@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, Send, CheckCircle2 } from 'lucide-react'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import { useMySupportTickets, useCreateSupportTicket } from '@/lib/hooks/useSupport'
+import { useModules } from '@/lib/hooks/useModules'
 import { SUPPORT_TYPE_META, SupportTicketType, SupportTicketStatus } from '@/types'
 import { cn } from '@/lib/utils'
 
@@ -18,6 +19,7 @@ const STATUS_LABEL: Record<SupportTicketStatus, { label: string; className: stri
 export default function SupportPage() {
   const router = useRouter()
   const { userId } = useCurrentUser()
+  const { isEnabled, isLoading: modulesLoading } = useModules()
   const { data: tickets = [] } = useMySupportTickets(userId ?? undefined)
   const createTicket = useCreateSupportTicket()
 
@@ -34,6 +36,22 @@ export default function SupportPage() {
     setMessage('')
     setSent(true)
     setTimeout(() => setSent(false), 3000)
+  }
+
+  // No basta con esconder el link desde /profile — alguien podía
+  // entrar directo por URL con el módulo apagado y el formulario
+  // seguía funcionando igual. Mientras carga el estado del módulo no
+  // mostramos nada todavía (evita el parpadeo "disponible → bloqueado").
+  if (!modulesLoading && !isEnabled('support')) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen bg-ink-950 text-center p-8">
+        <p className="text-3xl mb-3">🔒</p>
+        <p className="text-sm font-medium text-mist-300">Soporte no está disponible en este momento</p>
+        <button onClick={() => router.back()} className="mt-4 text-sm text-accent-500 font-medium">
+          Volver
+        </button>
+      </div>
+    )
   }
 
   return (

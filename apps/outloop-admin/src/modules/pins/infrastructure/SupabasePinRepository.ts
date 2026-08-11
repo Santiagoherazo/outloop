@@ -41,7 +41,7 @@ export class SupabasePinRepository implements IPinRepository {
     return (data ?? []).map((r) => toPin({ ...r, member_count: r.pin_members?.[0]?.count ?? 0 }))
   }
 
-  async create(input: Parameters<IPinRepository['create']>[0]): Promise<Pin> {
+  async create(_input: Parameters<IPinRepository['create']>[0]): Promise<Pin> {
     throw new Error('Not implemented in admin scope')
   }
 
@@ -87,7 +87,12 @@ export class SupabasePinRepository implements IPinRepository {
     }
   }
 
-  async delete(id: string, requesterId: string): Promise<void> {
+  // requesterId no se usa hoy — nada en el panel admin llama a este
+  // delete() todavía (CancelPin usa updateStatus, no borra). Queda acá
+  // porque IPinRepository lo exige. Si algún día se conecta un borrado
+  // real desde el admin, ahí sí hay que verificar requesterId contra
+  // el dueño del pin antes de borrar.
+  async delete(id: string, _requesterId: string): Promise<void> {
     const { error } = await this.supabase.from('pins').delete().eq('id', id)
     if (error) throw new Error(error.message)
   }

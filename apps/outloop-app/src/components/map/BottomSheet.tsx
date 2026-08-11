@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Pin } from '@/types'
 import { PinCard } from '@/components/pin/PinCard'
 import { SponsoredCard } from '@/components/pin/SponsoredCard'
@@ -31,6 +31,7 @@ export function BottomSheet({ pins, loading }: BottomSheetProps) {
 
   const isVip = !!profile?.pro_until && new Date(profile.pro_until) > new Date()
   const adModuleOn = isEnabled('advertising')
+  const adDisabledReason = getModule('advertising')?.disabledReason
   const rotationEvery = (getModule('advertising')?.config?.rotation_every as number | undefined) ?? 4
 
   const feedItems = interleaveSponsored(pins, campaigns, rotationEvery, isVip || !adModuleOn)
@@ -72,6 +73,11 @@ export function BottomSheet({ pins, loading }: BottomSheetProps) {
       {/* Full list */}
       {expanded && (
         <div className="overflow-y-auto max-h-[calc(65vh-60px)] px-4 pb-6 space-y-3">
+          {!adModuleOn && adDisabledReason && (
+            <p className="text-[11px] text-mist-500 bg-ink-800/60 rounded-xl px-3 py-2">
+              📢 Publicidad: {adDisabledReason}
+            </p>
+          )}
           {loading && (
             <div className="space-y-3">
               {[1, 2, 3].map(i => (

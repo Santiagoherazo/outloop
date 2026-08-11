@@ -7,7 +7,7 @@ import { Badge, Button, Spinner, EmptyState, Countdown } from '@outloop/ui'
 import { createClient } from '@/shared/supabase/client'
 import { SupabasePinRepository } from '@/modules/pins/infrastructure/SupabasePinRepository'
 import { ListPins, CancelPin } from '@/modules/pins/application'
-import type { PinStatusValue, PinCategoryValue } from '@outloop/domain'
+import type { PinStatusValue } from '@outloop/domain'
 
 const STATUS_OPTIONS: { value: PinStatusValue | ''; label: string }[] = [
   { value: '', label: 'Todos' },

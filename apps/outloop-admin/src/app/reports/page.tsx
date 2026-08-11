@@ -362,7 +362,7 @@ export default function ReportsPage() {
                 <p className="text-[11px] text-mist-500 uppercase tracking-wide mb-1.5">Contexto</p>
                 <div className="flex items-center gap-1.5 text-sm text-mist-300 bg-ink-950 rounded-xl p-3">
                   <MapPin className="w-3.5 h-3.5 text-mist-500" />
-                  Ocurrió en el outloop "{detailReport.pin.title}"
+                  Ocurrió en el outloop &quot;{detailReport.pin.title}&quot;
                 </div>
               </div>
             )}

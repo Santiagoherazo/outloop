@@ -3,7 +3,10 @@
 import { use, useState } from 'react'
 import { usePin, useJoinPin, useLeavePin, useIsMember, useFeaturePin } from '@/lib/hooks/usePins'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
+import { useModules } from '@/lib/hooks/useModules'
 import { GroupChat } from '@/components/chat/GroupChat'
+import { ModuleGate } from '@/shared/components/ModuleGate'
+import { QueryError } from '@/shared/components/QueryError'
 import { Avatar } from '@/components/ui/Avatar'
 import { CategoryBadge } from '@/components/ui/CategoryBadge'
 import { Countdown } from '@/components/ui/Countdown'
@@ -34,12 +37,13 @@ export default function PinPage({ params }: PageProps) {
   const [tab, setTab] = useState<Tab>('members')
   const [reportingMember, setReportingMember] = useState<{ id: string; name: string } | null>(null)
 
-  const { data: pin, isLoading } = usePin(id)
+  const { data: pin, isLoading, isError, refetch } = usePin(id)
   const joinPin = useJoinPin()
   const leavePin = useLeavePin()
   const featurePin = useFeaturePin()
   const { data: isMember } = useIsMember(id, userId ?? undefined)
   const { getMeta } = useCategories('pin')
+  const { isEnabled } = useModules()
 
   const handleJoin = async () => {
     setJoinError('')
@@ -50,8 +54,8 @@ export default function PinPage({ params }: PageProps) {
     try {
       await joinPin.mutateAsync({ pinId: id, consented: joinConsented })
       setTab('chat')
-    } catch (e: any) {
-      setJoinError(e?.message ?? 'Error al unirte')
+    } catch (e) {
+      setJoinError(e instanceof Error ? e.message : 'Error al unirte')
     }
   }
 
@@ -77,15 +81,32 @@ export default function PinPage({ params }: PageProps) {
     setFeatureError('')
     try {
       await featurePin.mutateAsync(id)
-    } catch (e: any) {
-      setFeatureError(e?.message ?? 'Error al destacar el outloop')
+    } catch (e) {
+      setFeatureError(e instanceof Error ? e.message : 'Error al destacar el outloop')
     }
   }
 
-  if (isLoading || !pin) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center h-screen bg-ink-950">
         <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col h-screen bg-ink-950">
+        <QueryError what="este outloop" onRetry={refetch} />
+      </div>
+    )
+  }
+
+  if (!pin) {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen bg-ink-950 px-6 text-center gap-3">
+        <p className="text-sm text-mist-500">Este outloop ya no está disponible.</p>
+        <Button variant="secondary" onClick={() => router.back()}>Volver</Button>
       </div>
     )
   }
@@ -169,7 +190,7 @@ export default function PinPage({ params }: PageProps) {
               Salir
             </Button>
           )}
-          {isMember && memberCount >= 3 && (
+          {isMember && memberCount >= 3 && isEnabled('icebreaker_ai') && (
             <Button onClick={handleIcebreaker} loading={generatingIce} variant="cyan" size="lg" className="flex-1 gap-1.5">
               <Sparkles className="w-4 h-4" /> Icebreaker IA
             </Button>
@@ -224,20 +245,23 @@ export default function PinPage({ params }: PageProps) {
             {activeMembers.length === 0 && (
               <p className="text-sm text-mist-500 text-center py-8">Todavía nadie se ha unido — ¡sé el primero!</p>
             )}
-            {activeMembers.map(m => m.profile && (
+            {activeMembers.map(m => {
+              const memberProfile = m.profile
+              if (!memberProfile) return null
+              return (
               <div key={m.user_id} className="flex items-center gap-3 bg-ink-800/60 rounded-2xl p-3">
                 <button onClick={() => router.push(`/profile/${m.user_id}`)}>
-                  <Avatar profile={m.profile} size="md" showLocalBadge />
+                  <Avatar profile={memberProfile} size="md" showLocalBadge />
                 </button>
                 <div className="flex-1 min-w-0">
                   <button
                     onClick={() => router.push(`/profile/${m.user_id}`)}
                     className="text-sm font-semibold text-mist-050 hover:text-cyan-400 block text-left truncate"
                   >
-                    {m.profile.display_name}
+                    {memberProfile.display_name}
                   </button>
                   <p className="text-xs text-mist-500 mt-0.5">
-                    {m.user_id === pin.creator_id ? '✨ Creador' : (m.profile.is_local ? '🏠 Local' : '✈️ Visitante')}
+                    {m.user_id === pin.creator_id ? '✨ Creador' : (memberProfile.is_local ? '🏠 Local' : '✈️ Visitante')}
                   </p>
                 </div>
                 {m.user_id !== userId && (
@@ -249,8 +273,8 @@ export default function PinPage({ params }: PageProps) {
                       Mensaje
                     </Button>
                     <button
-                      onClick={() => setReportingMember({ id: m.user_id, name: m.profile.display_name })}
-                      title={`Reportar a ${m.profile.display_name}`}
+                      onClick={() => setReportingMember({ id: m.user_id, name: memberProfile.display_name })}
+                      title={`Reportar a ${memberProfile.display_name}`}
                       className="p-2 rounded-xl hover:bg-ink-700"
                     >
                       <Flag className="w-3.5 h-3.5 text-mist-500 hover:text-live-500" />
@@ -258,14 +282,17 @@ export default function PinPage({ params }: PageProps) {
                   </div>
                 )}
               </div>
-            ))}
+              )
+            })}
           </div>
         )}
 
         {tab === 'chat' && (
           isMember && userId ? (
             <div className="flex-1 overflow-hidden">
-              <GroupChat pinId={id} currentUserId={userId} />
+              <ModuleGate moduleKey="chats" alwaysShowNotice>
+                <GroupChat pinId={id} currentUserId={userId} />
+              </ModuleGate>
             </div>
           ) : (
             <div className="flex-1 flex items-center justify-center text-center p-8">

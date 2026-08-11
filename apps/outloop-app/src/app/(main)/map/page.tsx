@@ -23,6 +23,8 @@ import { Plus, RefreshCw, Search } from 'lucide-react'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { BottomNav } from '@/components/ui/BottomNav'
+import { FeatureBoundary } from '@/shared/components/FeatureBoundary'
+import { QueryError } from '@/shared/components/QueryError'
 import { Avatar } from '@/components/ui/Avatar'
 import { CityChangePrompt } from '@/components/map/CityChangePrompt'
 
@@ -38,10 +40,11 @@ export default function MapPage() {
     showNewPinModal, setShowNewPinModal, setNewPinCoords,
   } = useMapStore()
 
-  const { data: pins = [], isLoading, refetch, isFetching } = usePins(selectedCategory, activeCityKey)
+  const { data: pins = [], isLoading, isError: pinsError, refetch, isFetching } = usePins(selectedCategory, activeCityKey)
   const { data: venues = [] } = useVenues(activeCityKey)
-  const { isEnabled } = useModules()
+  const { isEnabled, getModule } = useModules()
   const propertiesEnabled = isEnabled('real_estate')
+  const propertiesReason = getModule('real_estate')?.disabledReason
   const { data: properties = [] } = useProperties({ city: activeCityKey ?? undefined, enabled: propertiesEnabled })
   const { data: friendRequests = [] } = useFriendRequests(userId ?? undefined)
   const { data: pinInvites = [] } = usePinInvites(userId ?? undefined)
@@ -56,7 +59,6 @@ export default function MapPage() {
           pins={pins}
           venues={venues}
           properties={properties}
-          onMapClick={(coords) => { setNewPinCoords(coords); setShowNewPinModal(true) }}
         />
       </div>
 
@@ -110,6 +112,29 @@ export default function MapPage() {
             onChange={(cat) => setSelectedCategory(cat as PinCategory | null)}
           />
         </div>
+
+        {/* Si falla la carga de pines, el mapa NO se bloquea (sigue
+            siendo el módulo núcleo, ver AUD-07 de la auditoría) pero
+            antes esto se veía exactamente igual que "no hay outloops
+            cerca" — sin ningún aviso. Ahora es explícito y se puede
+            reintentar sin recargar toda la página. */}
+        {pinsError && (
+          <div className="pointer-events-auto px-4 mt-3">
+            <QueryError what="los outloops cercanos" onRetry={refetch} compact />
+          </div>
+        )}
+
+        {/* Aviso de mantenimiento para funciones internas del mapa (ej.
+            capa de propiedades) — el mapa en sí nunca se apaga, pero
+            sus piezas internas sí, y si el admin dejó una razón se la
+            mostramos acá en vez de que la capa desaparezca en silencio. */}
+        {!propertiesEnabled && propertiesReason && (
+          <div className="pointer-events-auto px-4 mt-3">
+            <div className="bg-ink-900/80 backdrop-blur-md border border-ink-700/70 rounded-2xl px-4 py-2.5">
+              <p className="text-xs text-mist-300">🏠 Propiedades: {propertiesReason}</p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* FAB crear outloop — amarillo de acento, encima del BottomSheet */}
@@ -122,7 +147,9 @@ export default function MapPage() {
       </button>
 
       <BottomSheet pins={pins} loading={isLoading} />
-      <BottomNav notifCount={notifCount} />
+      <FeatureBoundary name="bottom-nav">
+        <BottomNav notifCount={notifCount} />
+      </FeatureBoundary>
       <CityChangePrompt />
 
       {showNewPinModal && (

@@ -134,7 +134,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
               {newPropertyCoords ? 'En el punto que seleccionaste' : 'En tu ubicación actual'}
             </p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-ink-800 transition-colors">
+          <button onClick={onClose} aria-label="Cerrar" className="p-1.5 rounded-xl hover:bg-ink-800 transition-colors">
             <X className="w-5 h-5 text-mist-500" />
           </button>
         </div>

@@ -8,6 +8,7 @@ import { useCategories } from '@/lib/hooks/useCategories'
 import { useMapStore } from '@/lib/stores'
 import { MEDELLIN_CENTER, formatPrice } from '@/lib/utils'
 import { Crosshair } from 'lucide-react'
+import { trackVenueEvent } from '@/lib/utils/trackVenueEvent'
 
 /**
  * Escapa caracteres HTML especiales antes de interpolar texto controlado por
@@ -49,10 +50,9 @@ interface MapViewProps {
   pins: Pin[]
   venues?: Venue[]
   properties?: Property[]
-  onMapClick?: (coords: [number, number]) => void
 }
 
-export function MapView({ pins, venues = [], properties = [], onMapClick }: MapViewProps) {
+export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
   const { getMeta: getPinCategoryMeta } = useCategories('pin')
   const { getMeta: getVenueCategoryMeta } = useCategories('venue')
   const mapContainer = useRef<HTMLDivElement>(null)
@@ -308,7 +308,28 @@ export function MapView({ pins, venues = [], properties = [], onMapClick }: MapV
             ${venue.hours ? `<p class="vpopup__row">🕒 ${safeHours}</p>` : ''}
             ${venue.description ? `<p class="vpopup__desc">${safeDescription}</p>` : ''}
             ${venue.discount_pct > 0 ? `<p class="vpopup__discount">🎟️ ${venue.discount_pct}% de descuento para la comunidad Outloop</p>` : ''}
+            <div class="vpopup__actions">
+              <a class="vpopup__action" data-venue-track="click_directions"
+                 href="https://www.google.com/maps/dir/?api=1&destination=${venue.lat},${venue.lng}"
+                 target="_blank" rel="noopener noreferrer">📍 Cómo llegar</a>
+              ${venue.phone ? `<a class="vpopup__action" data-venue-track="click_call" href="tel:${escapeHtml(venue.phone)}">📞 Llamar</a>` : ''}
+            </div>
           </div>`)
+
+      // Vista + clics en "cómo llegar"/"llamar" — fire-and-forget, ver
+      // trackVenueEvent. El popup se recrea cada vez que cambia `venues`,
+      // así que el listener de clic se agrega en cada `open` en vez de
+      // una sola vez al montar.
+      popup.on('open', () => {
+        trackVenueEvent(venue.id, 'view')
+        const el = popup.getElement()
+        el?.querySelectorAll<HTMLAnchorElement>('[data-venue-track]').forEach((a) => {
+          a.addEventListener('click', () => {
+            const type = a.dataset.venueTrack as 'click_directions' | 'click_call'
+            trackVenueEvent(venue.id, type)
+          }, { once: true })
+        })
+      })
 
       const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
         .setLngLat([venue.lng, venue.lat])
