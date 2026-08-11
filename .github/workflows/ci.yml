@@ -33,6 +33,14 @@ jobs:
       - name: Type check all packages
         run: npx turbo run type-check
 
+      - name: Lint all packages
+        # Antes este paso no existía a pesar de que el job se llama
+        # "... + Lint" — next lint estaba roto (Next.js 16 lo eliminó
+        # del todo, ver auditoría AUD-06) así que agregarlo hubiera
+        # dejado el pipeline en rojo para siempre. Ya migrado a eslint
+        # directo con flat config en los 5 paquetes.
+        run: npx turbo run lint
+
       - name: Run all tests
         run: npx turbo run test
         env:
@@ -45,6 +53,15 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || 'placeholder' }}
+          # Nuevas — dashboard de negocios (outloop-venues): las rutas
+          # /api/invite-member (venues) e /api/invite-venue-owner (admin)
+          # usan la service role key para mandar la invitación real por
+          # correo. Solo se leen en runtime, no en build, así que un
+          # placeholder acá alcanza para que el build de CI compile; los
+          # valores reales van en las variables de entorno del proyecto
+          # de Vercel correspondiente, no en este workflow.
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder' }}
+          NEXT_PUBLIC_VENUES_URL: ${{ secrets.NEXT_PUBLIC_VENUES_URL || 'http://localhost:3002' }}
 
   android:
     name: Build Android APK
