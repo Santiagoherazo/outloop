@@ -44,7 +44,7 @@ export function GroupChat({ pinId, currentUserId }: GroupChatProps) {
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-          <p className="text-xs text-mist-500">Cargando chat...</p>
+          <p className="text-xs text-mist-500">Espera... creemos que tienes mensajes</p>
         </div>
       </div>
     )
