@@ -1,0 +1,75 @@
+name: Empaquetar íconos pendientes (auto)
+
+# Corre solo, sin que nadie tenga que ir a Actions a tipear un key.
+# Cada hora revisa app_icon_variants por filas con bundled=false (lo que
+# un admin subió desde /app-icon) y empaqueta todo lo que encuentre.
+#
+# Si no hay nada pendiente, package-pending-icons.mjs no toca ningún
+# archivo → create-pull-request no encuentra cambios → no abre ni
+# actualiza ningún PR. No genera ruido cuando no hay trabajo que hacer.
+#
+# Usa una rama fija (app-icon/auto-pending) para que, si aparece una
+# variante nueva mientras el PR anterior sigue sin mergear, este workflow
+# simplemente le agregue el commit nuevo al mismo PR en vez de abrir uno
+# por cada corrida.
+#
+# También queda disponible por workflow_dispatch para forzar una pasada
+# fuera de horario (ej. justo después de subir arte, sin esperar el cron).
+on:
+  schedule:
+    - cron: '0 * * * *'   # cada hora, en punto (UTC)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: package-app-icon-cron
+  cancel-in-progress: false   # nunca cancelar a medio empaquetado
+
+jobs:
+  package-pending:
+    name: Empaquetar pendientes y abrir/actualizar PR
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Empaquetar todo lo pendiente
+        working-directory: apps/outloop-app
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/package-pending-icons.mjs
+
+      - name: Abrir o actualizar el Pull Request
+        uses: peter-evans/create-pull-request@v6
+        with:
+          commit-message: "app-icon: empaqueta variantes pendientes (auto)"
+          branch: "app-icon/auto-pending"
+          title: "Ícono: variantes pendientes empaquetadas automáticamente"
+          body: |
+            Generado por el cron **Empaquetar íconos pendientes (auto)** —
+            corre cada hora y agrega a este mismo PR cualquier variante
+            nueva que un admin haya subido desde `/app-icon` desde la
+            última corrida.
+
+            Estas variantes **todavía figuran `bundled = false`** en
+            Supabase — recién se marcan `true` (todas las que sigan
+            pendientes en ese momento) cuando este PR se mergea, vía el
+            workflow "Marcar ícono como empaquetado (post-merge)".
+
+            Revisa los PNG generados y mergea cuando estés conforme. En
+            cuanto llegue a `main`, ese merge dispara el marcado, y por
+            separado `ci.yml` compila el APK con las variantes incluidas
+            y lo publica solo.
+          labels: app-icon
