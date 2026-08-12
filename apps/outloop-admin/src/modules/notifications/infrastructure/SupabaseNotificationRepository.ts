@@ -89,4 +89,20 @@ export class SupabaseNotificationRepository implements INotificationRepository {
       avatarUrl: (r.avatar_url as string) ?? null,
     }))
   }
+
+  /**
+   * Sube la imagen opcional al bucket público `notification-images`
+   * (existía en el esquema desde antes, pero nunca se conectó a
+   * ninguna pantalla — ver auditoría). Mismo patrón que
+   * SupabaseAdCampaignRepository.uploadImage.
+   */
+  async uploadImage(file: File | Blob, filename: string): Promise<string> {
+    const path = `${Date.now()}-${filename}`
+    const { error: uploadErr } = await this.supabase.storage
+      .from('notification-images')
+      .upload(path, file, { upsert: true, cacheControl: '3600' })
+    if (uploadErr) throw new Error(uploadErr.message)
+    const { data } = this.supabase.storage.from('notification-images').getPublicUrl(path)
+    return data.publicUrl
+  }
 }

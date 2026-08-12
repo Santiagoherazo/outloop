@@ -105,6 +105,9 @@ function NotificationRow({ n, onRead, onNavigate }: {
     >
       <div className="flex items-start gap-2">
         {!n.read && <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0" />}
+        {n.imageUrl && (
+          <img src={n.imageUrl} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" />
+        )}
         <div className={cn('min-w-0', n.read && 'pl-3.5')}>
           <p className={cn('text-sm text-mist-100', !n.read && 'font-semibold')}>{n.title}</p>
           <p className="text-sm text-mist-400 mt-0.5 line-clamp-2">{n.body}</p>
