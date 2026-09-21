@@ -13,9 +13,10 @@ import { Countdown } from '@/components/ui/Countdown'
 import { LiveBadge } from '@/components/ui/LiveBadge'
 import { Button } from '@/components/ui/Button'
 import { InviteFriendsModal } from '@/components/friends/InviteFriendsModal'
+import { SafetyCheckinModal } from '@/components/pin/SafetyCheckinModal'
 import { LiabilityConsent } from '@/components/pin/LiabilityConsent'
 import { ReportModal } from '@/components/moderation/ReportModal'
-import { ArrowLeft, MapPin, Users, Sparkles, UserPlus, Star, Flag } from 'lucide-react'
+import { ArrowLeft, MapPin, Users, Sparkles, UserPlus, Star, Flag, ShieldCheck } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useCategories } from '@/lib/hooks/useCategories'
 import { cn } from '@/lib/utils'
@@ -33,6 +34,7 @@ export default function PinPage({ params }: PageProps) {
   const [joinError, setJoinError] = useState('')
   const [featureError, setFeatureError] = useState('')
   const [showInvite, setShowInvite] = useState(false)
+  const [showSafetyCheckin, setShowSafetyCheckin] = useState(false)
   const [joinConsented, setJoinConsented] = useState(false)
   const [tab, setTab] = useState<Tab>('members')
   const [reportingMember, setReportingMember] = useState<{ id: string; name: string } | null>(null)
@@ -185,6 +187,11 @@ export default function PinPage({ params }: PageProps) {
               <UserPlus className="w-4 h-4" /> Invitar
             </Button>
           )}
+          {isMember && userId && (
+            <Button onClick={() => setShowSafetyCheckin(true)} variant="secondary" size="lg" className="flex-1 gap-1.5">
+              <ShieldCheck className="w-4 h-4" /> Avisar a un amigo
+            </Button>
+          )}
           {isMember && !isCreator && (
             <Button onClick={() => leavePin.mutate(id)} loading={leavePin.isPending} variant="secondary" size="lg" className="flex-1">
               Salir
@@ -311,6 +318,15 @@ export default function PinPage({ params }: PageProps) {
           pinTitle={pin.title}
           currentMembers={memberIds}
           onClose={() => setShowInvite(false)}
+        />
+      )}
+
+      {showSafetyCheckin && userId && (
+        <SafetyCheckinModal
+          pinId={id}
+          pinTitle={pin.title}
+          myUserId={userId}
+          onClose={() => setShowSafetyCheckin(false)}
         />
       )}
 

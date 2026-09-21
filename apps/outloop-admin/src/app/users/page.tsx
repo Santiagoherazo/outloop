@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Search, Shield, Ban, Star, StarOff, UserX, UserCheck, Home, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Avatar, Badge, Spinner, EmptyState, Button, Input, Modal } from '@outloop/ui'
@@ -152,13 +153,13 @@ export default function UsersPage() {
                   {data.data.map((user) => (
                     <tr key={user.id} className="hover:bg-ink-950 transition-colors">
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
+                        <Link href={`/users/${user.id}`} className="flex items-center gap-3 hover:opacity-80 transition-opacity">
                           <Avatar src={user.avatarUrl} displayName={user.displayName} size="sm" />
                           <div>
                             <p className="text-sm font-medium text-mist-050">{user.displayName}</p>
                             <p className="text-xs text-mist-500">@{user.username ?? 'sin username'}</p>
                           </div>
-                        </div>
+                        </Link>
                       </td>
                       <td className="px-4 py-3">
                         <Badge variant={user.isLocal ? 'success' : 'info'}>

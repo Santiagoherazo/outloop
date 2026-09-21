@@ -40,7 +40,7 @@ export default function PropertyPage({ params }: PageProps) {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-screen bg-ink-950">
-        <div className="w-6 h-6 border-2 border-[#7c5cff] border-t-transparent rounded-full animate-spin" />
+        <div className="w-6 h-6 border-2 border-[#e8b44a] border-t-transparent rounded-full animate-spin" />
       </div>
     )
   }
@@ -71,7 +71,7 @@ export default function PropertyPage({ params }: PageProps) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photos[photoIndex]} alt={property.title} className="w-full h-full object-cover" />
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#7c5cff]/20 to-ink-900">
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#e8b44a]/20 to-ink-900">
             <span className="text-6xl opacity-30" aria-hidden>🏠</span>
           </div>
         )}
@@ -124,7 +124,7 @@ export default function PropertyPage({ params }: PageProps) {
         )}
 
         <div className="absolute top-4 left-16 flex gap-2">
-          <span className={cn('text-xs font-bold px-3 py-1 rounded-full', isForSale ? 'bg-[#7c5cff] text-white' : 'bg-cyan-500 text-ink-950')}>
+          <span className={cn('text-xs font-bold px-3 py-1 rounded-full', isForSale ? 'bg-[#e8b44a] text-white' : 'bg-cyan-500 text-ink-950')}>
             {isForSale ? 'Venta' : 'Arriendo'}
           </span>
           {property.featured && (

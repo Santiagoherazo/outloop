@@ -29,9 +29,13 @@ export function useModules() {
     queryFn: async () => {
       const supabase = createClient()
       const repo = new SupabaseModuleRepository(supabase)
-      return repo.findEnabledForUser(userId as string)
+      return repo.findEnabledForUser(userId ?? null)
     },
-    enabled: !!userId,
+    // Antes tenía `enabled: !!userId` — sin sesión, la query ni corría,
+    // así que isEnabled('login')/isEnabled('register') SIEMPRE daban
+    // false para cualquiera que todavía no inició sesión (justo la
+    // gente que necesita ver esas dos pantallas). Ahora corre siempre;
+    // findEnabledForUser ya sabe resolver el estado global sin userId.
     staleTime: 60_000,
   })
 

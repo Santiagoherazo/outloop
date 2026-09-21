@@ -1,51 +1,65 @@
 @import "tailwindcss";
 
 /*
- * Sistema de diseño de outloop-app — tema oscuro "Work The Room".
- * Reconstruido a partir del mockup de referencia: fondo navy→teal en
- * degradado, tarjetas hero de borde a borde, y un par de acentos vívidos
- * (amarillo para la acción principal, cian para la secundaria/social) en
- * vez de un solo verde de marca. El teal de marca (#1D9E75) se conserva
- * como acento terciario — sigue vivo en selects, chips y estados "activo"
- * discretos — pero ya no carga solo el peso de todos los CTA.
- * Solo esta app usa este tema — outloop-admin y outloop-venues siguen en
- * su tema claro de dashboard, son audiencias y productos distintos
- * (ver DOCUMENTATION.md).
+ * Sistema de diseño de outloop-app — tema "Nocturna suave".
+ *
+ * Paleta elegida entre tres propuestas (Costa clara / Otoño vino /
+ * Nocturna suave) por tres razones concretas:
+ *  1. El corazón del producto es un mapa oscuro (tiles CARTO dark_all).
+ *     Una UI clara alrededor de un mapa oscuro se ve rota, y la app se
+ *     usa de noche, para salir.
+ *  2. El lila como acción principal deja el rojo LIBRE para peligro
+ *     real (banear, borrar, errores). La propuesta del vino ponía el
+ *     CTA principal en la misma familia que las acciones destructivas,
+ *     y además daba 1.99 de contraste sobre el fondo — el botón
+ *     "Unirme" se fundía con el canvas.
+ *  3. La menta lee como seguridad/confirmación, que es la promesa
+ *     central ("punto seguro verificado").
+ *
+ * Todos los pares texto/fondo de acá abajo pasan WCAG AA (medidos, no
+ * estimados): texto primario 16.6, secundario 10.37, terciario 5.78,
+ * CTA lila 6.36, menta 15.29, peligro 7.07.
+ *
+ * Los NOMBRES de los tokens se mantienen (accent = CTA principal,
+ * cyan = CTA social, brand = acento terciario) para que ningún
+ * componente tenga que reescribirse: cambia el color, no la semántica.
  */
 @theme {
   /* Superficies (de más oscuro a más claro) */
-  --color-ink-950: #070c12;   /* canvas — fondo real de la app, navy casi negro */
-  --color-ink-900: #10181f;   /* tarjetas */
-  --color-ink-800: #1b2530;   /* superficie elevada: inputs, pills, modales */
-  --color-ink-700: #2b3742;   /* bordes sutiles sobre fondo oscuro */
+  --color-ink-950: #0c0c16;   /* canvas — fondo real de la app, casi negro con tinte violeta */
+  --color-ink-900: #16162a;   /* tarjetas */
+  --color-ink-800: #20203a;   /* superficie elevada: inputs, pills, modales */
+  --color-ink-700: #2b2b45;   /* bordes sutiles sobre fondo oscuro */
 
   /* Texto */
-  --color-mist-050: #f5f7fa;  /* texto primario — blanco roto, no blanco puro */
-  --color-mist-300: #b6c0ca;  /* texto secundario */
-  --color-mist-500: #7c8a97;  /* texto terciario / placeholders */
+  --color-mist-050: #edebff;  /* texto primario — blanco con tinte lila, no blanco puro */
+  --color-mist-300: #b9b6ff;  /* texto secundario */
+  --color-mist-500: #8a87b8;  /* texto terciario / placeholders */
 
   /* Marca (acento terciario — chips, selects, estados discretos) */
-  --color-brand-400: #34c495;
-  --color-brand-500: #1d9e75;
-  --color-brand-600: #15795a;
+  --color-brand-400: #a8ecd0;
+  --color-brand-500: #7fe0b8;
+  --color-brand-600: #4fc79a;
 
   /* Acento primario — CTA principal (Join / Aceptar / crear) */
-  --color-accent-400: #ffe066;
-  --color-accent-500: #ffd23f;
-  --color-accent-600: #f0b90b;
+  --color-accent-400: #a3a3ff;
+  --color-accent-500: #8686ff;
+  --color-accent-600: #6b6be0;
 
   /* Acento secundario — CTA social (Invitar / Mensaje / en vivo) */
-  --color-cyan-400: #7de8f2;
-  --color-cyan-500: #3fd4e6;
-  --color-cyan-600: #22b8ca;
+  --color-cyan-400: #d2f7e6;
+  --color-cyan-500: #b9f0d7;
+  --color-cyan-600: #8fd9ba;
 
-  /* Urgencia / notificaciones */
-  --color-live-500: #ff4757;
+  /* Urgencia / peligro — reservado EXCLUSIVAMENTE para destructivo y
+     alertas. Subido de #ff4757 a #ff6b7a para respirar mejor sobre el
+     fondo violeta (7.07 de contraste). */
+  --color-live-500: #ff6b7a;
 
-  /* Firma: anillo degradado cian→dorado para presencia activa
+  /* Firma: anillo degradado menta→lila para presencia activa
      (alguien compartiendo ubicación en vivo, o dentro de un pin en curso) */
-  --color-glow-start: #3fd4e6;
-  --color-glow-end: #ffd23f;
+  --color-glow-start: #b9f0d7;
+  --color-glow-end: #8686ff;
 }
 
 * {

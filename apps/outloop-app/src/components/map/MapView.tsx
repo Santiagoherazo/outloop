@@ -438,6 +438,38 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
   return (
     <>
       <style>{`
+        /* ── Atribución del mapa ──
+           OJO: la atribución de OSM/CARTO NO se puede eliminar — la
+           licencia ODbL de OpenStreetMap y los términos de CARTO la
+           exigen, y CARTO puede cortar el acceso a los tiles si no
+           aparece. Lo que sí se puede es integrarla al tema oscuro
+           para que no se vea como una marca de agua pegada encima.
+           Si se quiere un mapa totalmente sin atribución visible hace
+           falta contratar un proveedor con plan white-label. */
+        .maplibregl-ctrl-attrib {
+          background: rgba(10, 10, 11, 0.55) !important;
+          backdrop-filter: blur(8px);
+          border-radius: 999px !important;
+          font-size: 10px !important;
+          line-height: 1.4 !important;
+          padding: 2px 8px !important;
+          margin: 0 0 6px 6px !important;
+        }
+        .maplibregl-ctrl-attrib a,
+        .maplibregl-ctrl-attrib {
+          color: rgba(244, 245, 247, 0.45) !important;
+          text-decoration: none !important;
+        }
+        .maplibregl-ctrl-attrib a:hover { color: rgba(244, 245, 247, 0.8) !important; }
+        /* Botón "i" del modo compacto — mismo tratamiento discreto */
+        .maplibregl-ctrl-attrib-button {
+          background-color: rgba(10, 10, 11, 0.55) !important;
+          border-radius: 50% !important;
+          opacity: 0.5;
+        }
+        .maplibregl-ctrl-attrib-button:hover { opacity: 1; }
+        .maplibregl-ctrl-bottom-left { z-index: 1 !important; }
+
         /* ── Punto azul del usuario ── */
         .user-dot {
           position: relative;
@@ -466,8 +498,8 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
         .user-dot__core {
           width: 16px;
           height: 16px;
-          background: #3fd4e6;
-          border: 2.5px solid #070c12;
+          background: var(--color-cyan-500);
+          border: 2.5px solid var(--color-ink-950);
           border-radius: 50%;
           box-shadow: 0 2px 8px rgba(63, 212, 230, 0.55);
           position: relative;
@@ -485,7 +517,7 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
           height: 46px;
           border-radius: 50%;
           background: var(--mc);
-          border: 3px solid #0a121a;
+          border: 3px solid var(--color-ink-950);
           box-shadow: 0 0 0 2px var(--mc), 0 4px 14px rgba(0,0,0,0.45);
           display: flex;
           align-items: center;
@@ -507,7 +539,7 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
         .pmarker__label {
           font-size: 10px;
           font-weight: 600;
-          color: #f5f7fa;
+          color: var(--color-mist-050);
           background: rgba(7, 12, 18, 0.82);
           padding: 2px 8px;
           border-radius: 999px;
@@ -536,13 +568,13 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
         .vmarker--premium .vmarker__badge {
           width: 42px;
           height: 42px;
-          box-shadow: 0 0 0 2px #ffd23f, 0 3px 12px rgba(255, 210, 63, 0.5);
+          box-shadow: 0 0 0 2px var(--color-accent-500), 0 3px 12px rgba(134, 134, 255, 0.5);
         }
         .vmarker--premium .vmarker__emoji { font-size: 18px; }
         .vmarker__emoji { font-size: 15px; line-height: 1; }
         .vmarker__discount {
           margin-top: 2px;
-          background: #ff4757;
+          background: var(--color-live-500);
           color: #fff;
           font-size: 9px;
           font-weight: 800;
@@ -553,8 +585,8 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
         .vmarker__label {
           font-size: 10px;
           font-weight: 700;
-          color: #070c12;
-          background: #ffd23f;
+          color: var(--color-ink-950);
+          background: var(--color-accent-500);
           padding: 2px 8px;
           border-radius: 999px;
           white-space: nowrap;
@@ -563,15 +595,15 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
           text-overflow: ellipsis;
         }
         .vpopup .maplibregl-popup-content {
-          background: #10181f;
-          border: 1px solid #2b3742;
+          background: var(--color-ink-900);
+          border: 1px solid var(--color-ink-700);
           border-radius: 20px;
           padding: 10px 14px;
           box-shadow: 0 12px 28px rgba(0,0,0,0.45);
         }
-        .vpopup .maplibregl-popup-tip { border-top-color: #10181f; }
-        .vpopup .maplibregl-popup-close-button { color: #7c8a97; font-size: 16px; padding: 2px 6px; }
-        .vpopup .maplibregl-popup-close-button:hover { background: transparent; color: #f5f7fa; }
+        .vpopup .maplibregl-popup-tip { border-top-color: var(--color-ink-900); }
+        .vpopup .maplibregl-popup-close-button { color: var(--color-mist-500); font-size: 16px; padding: 2px 6px; }
+        .vpopup .maplibregl-popup-close-button:hover { background: transparent; color: var(--color-mist-050); }
         .vpopup__photo {
           width: 100%;
           height: 96px;
@@ -580,11 +612,11 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
           margin: -2px 0 8px;
           display: block;
         }
-        .vpopup__name { font-size: 13px; font-weight: 700; color: #f5f7fa; margin: 0; }
-        .vpopup__meta { font-size: 11px; color: #7c8a97; margin: 2px 0 0; }
-        .vpopup__row { font-size: 11px; color: #b6c0ca; margin: 6px 0 0; line-height: 1.4; }
-        .vpopup__desc { font-size: 11px; color: #b6c0ca; margin: 6px 0 0; line-height: 1.4; }
-        .vpopup__discount { font-size: 11px; color: #3fd4e6; font-weight: 600; margin: 6px 0 0; }
+        .vpopup__name { font-size: 13px; font-weight: 700; color: var(--color-mist-050); margin: 0; }
+        .vpopup__meta { font-size: 11px; color: var(--color-mist-500); margin: 2px 0 0; }
+        .vpopup__row { font-size: 11px; color: var(--color-mist-300); margin: 6px 0 0; line-height: 1.4; }
+        .vpopup__desc { font-size: 11px; color: var(--color-mist-300); margin: 6px 0 0; line-height: 1.4; }
+        .vpopup__discount { font-size: 11px; color: var(--color-cyan-500); font-weight: 600; margin: 6px 0 0; }
 
         /* ── Markers de inmuebles (módulo Promoción de Inmuebles) ── */
         .remarker { cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -592,8 +624,8 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
           width: 38px;
           height: 38px;
           border-radius: 12px;
-          background: #7c5cff;
-          border: 2.5px solid #0a121a;
+          background: #e8b44a;
+          border: 2.5px solid var(--color-ink-950);
           box-shadow: 0 3px 10px rgba(124, 92, 255, 0.4);
           display: flex;
           align-items: center;
@@ -602,13 +634,13 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
         }
         .remarker:hover .remarker__badge { transform: scale(1.12); }
         .remarker--featured .remarker__badge {
-          box-shadow: 0 0 0 2px #ffd23f, 0 3px 12px rgba(255, 210, 63, 0.5);
+          box-shadow: 0 0 0 2px var(--color-accent-500), 0 3px 12px rgba(134, 134, 255, 0.5);
         }
         .remarker__emoji { font-size: 17px; line-height: 1; }
         .remarker__label {
           font-size: 10px;
           font-weight: 700;
-          color: #f5f7fa;
+          color: var(--color-mist-050);
           background: rgba(124, 92, 255, 0.92);
           padding: 2px 8px;
           border-radius: 999px;
@@ -618,15 +650,15 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
           text-overflow: ellipsis;
         }
         .repopup .maplibregl-popup-content {
-          background: #10181f;
-          border: 1px solid #2b3742;
+          background: var(--color-ink-900);
+          border: 1px solid var(--color-ink-700);
           border-radius: 20px;
           padding: 10px 14px;
           box-shadow: 0 12px 28px rgba(0,0,0,0.45);
         }
-        .repopup .maplibregl-popup-tip { border-top-color: #10181f; }
-        .repopup .maplibregl-popup-close-button { color: #7c8a97; font-size: 16px; padding: 2px 6px; }
-        .repopup .maplibregl-popup-close-button:hover { background: transparent; color: #f5f7fa; }
+        .repopup .maplibregl-popup-tip { border-top-color: var(--color-ink-900); }
+        .repopup .maplibregl-popup-close-button { color: var(--color-mist-500); font-size: 16px; padding: 2px 6px; }
+        .repopup .maplibregl-popup-close-button:hover { background: transparent; color: var(--color-mist-050); }
         .repopup__photo {
           width: 100%;
           height: 96px;
@@ -635,15 +667,15 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
           margin: -2px 0 8px;
           display: block;
         }
-        .repopup__price { font-size: 15px; font-weight: 800; color: #7c5cff; margin: 0; }
-        .repopup__name { font-size: 12px; font-weight: 600; color: #f5f7fa; margin: 4px 0 0; }
-        .repopup__meta { font-size: 11px; color: #7c8a97; margin: 2px 0 0; }
+        .repopup__price { font-size: 15px; font-weight: 800; color: #e8b44a; margin: 0; }
+        .repopup__name { font-size: 12px; font-weight: 600; color: var(--color-mist-050); margin: 4px 0 0; }
+        .repopup__meta { font-size: 11px; color: var(--color-mist-500); margin: 2px 0 0; }
         .repopup__cta {
           display: block;
           margin-top: 8px;
           font-size: 11px;
           font-weight: 700;
-          color: #3fd4e6;
+          color: var(--color-cyan-500);
           text-decoration: none;
         }
       `}</style>

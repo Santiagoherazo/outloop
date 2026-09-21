@@ -1,12 +1,13 @@
 import {
   LayoutDashboard, Users, MapPin, Building2,
   Flag, ToggleLeft, ShieldCheck, LifeBuoy, DollarSign, Rocket, Ticket, FileText, Settings, Users2,
-  Tags, Sparkles, Smartphone, Bell, Megaphone, Activity,
+  Tags, Sparkles, Smartphone, Bell, Megaphone, Activity, BadgeCheck, Scale,
 } from 'lucide-react'
 
 export const ADMIN_NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/users',     label: 'Usuarios',  icon: Users },
+  { href: '/verifications', label: 'Verificación ID', icon: BadgeCheck },
   { href: '/pins',      label: 'Outloops',  icon: MapPin },
   { href: '/venues',    label: 'Venues',    icon: Building2 },
   { href: '/categories', label: 'Categorías', icon: Tags },
@@ -21,6 +22,7 @@ export const ADMIN_NAV = [
   { href: '/modules',   label: 'Módulos',   icon: ToggleLeft },
   { href: '/monitoring', label: 'Monitoreo', icon: Activity },
   { href: '/policies',  label: 'Políticas', icon: FileText },
+  { href: '/legal',     label: 'Solicitudes legales', icon: Scale },
   { href: '/releases',  label: 'Versiones', icon: Rocket },
   { href: '/app-icon',  label: 'Ícono de la app', icon: Smartphone },
   { href: '/admin-users', label: 'Administradores', icon: ShieldCheck },

@@ -17,6 +17,7 @@ import { ModulePreferences } from '@/components/profile/ModulePreferences'
 import { BottomNav } from '@/components/ui/BottomNav'
 import { FeatureBoundary } from '@/shared/components/FeatureBoundary'
 import { QueryError } from '@/shared/components/QueryError'
+import { MaintenanceNotice } from '@/shared/components/ModuleGate'
 import { useFriendStories, usePostStory, uploadStoryMedia } from '@/lib/hooks/useStories'
 import { useModules } from '@/lib/hooks/useModules'
 
@@ -45,7 +46,7 @@ const GOALS: { value: UserGoal; emoji: string; label: string }[] = [
 ]
 
 export default function ProfilePage() {
-  const { isEnabled } = useModules()
+  const { isEnabled, getModule } = useModules()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -181,6 +182,14 @@ export default function ProfilePage() {
 
   const toggle = <T,>(arr: T[], setArr: (v: T[]) => void, item: T) => {
     setArr(arr.includes(item) ? arr.filter(i => i !== item) : [...arr, item])
+  }
+
+  if (!isEnabled('users')) {
+    return (
+      <div className="flex flex-col h-screen bg-ink-950">
+        <MaintenanceNotice reason={getModule('users')?.disabledReason ?? undefined} />
+      </div>
+    )
   }
 
   if (profileError) {

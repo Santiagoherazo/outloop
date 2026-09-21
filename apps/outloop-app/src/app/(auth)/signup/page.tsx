@@ -6,8 +6,19 @@ import { Button } from '@/components/ui/Button'
 import { AppLogo } from '@/components/ui/AppLogo'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { ModuleGate } from '@/shared/components/ModuleGate'
 
 export default function SignupPage() {
+  return (
+    <div className="min-h-screen bg-ink-950 flex flex-col items-center justify-center p-4">
+      <ModuleGate moduleKey="register" alwaysShowNotice>
+        <SignupForm />
+      </ModuleGate>
+    </div>
+  )
+}
+
+function SignupForm() {
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -48,26 +59,23 @@ export default function SignupPage() {
 
   if (emailSent) {
     return (
-      <div className="min-h-screen bg-ink-950 flex items-center justify-center p-4">
-        <div className="w-full max-w-sm text-center">
-          <div className="text-5xl mb-4">📬</div>
-          <h2 className="text-xl font-bold text-mist-050 mb-2">Revisa tu email</h2>
-          <p className="text-sm text-mist-500 mb-6">
-            Te enviamos un link de confirmación a <span className="font-medium text-mist-300">{email}</span>.
-            Ábrelo y luego vuelve a iniciar sesión.
-          </p>
-          <a href="/login" className="text-cyan-400 font-medium text-sm hover:underline">Ir al login →</a>
-        </div>
+      <div className="w-full max-w-sm text-center">
+        <div className="text-5xl mb-4">📬</div>
+        <h2 className="text-xl font-bold text-mist-050 mb-2">Revisa tu email</h2>
+        <p className="text-sm text-mist-500 mb-6">
+          Te enviamos un link de confirmación a <span className="font-medium text-mist-300">{email}</span>.
+          Ábrelo y luego vuelve a iniciar sesión.
+        </p>
+        <a href="/login" className="text-cyan-400 font-medium text-sm hover:underline">Ir al login →</a>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-ink-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-8">
-          <AppLogo />
-        </div>
+    <div className="w-full max-w-sm">
+      <div className="mb-8">
+        <AppLogo />
+      </div>
 
         <div className="bg-ink-900 rounded-3xl border border-ink-700 p-6">
           <h2 className="text-lg font-semibold text-mist-050 mb-5">Crear cuenta gratis</h2>
@@ -109,6 +117,5 @@ export default function SignupPage() {
           </p>
         </div>
       </div>
-    </div>
   )
 }

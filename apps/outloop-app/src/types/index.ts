@@ -182,12 +182,12 @@ export const CATEGORY_META: Record<
   PinCategory,
   { label: string; emoji: string; color: string; bg: string }
 > = {
-  tech:             { label: 'Tech & Networking', emoji: '💻', color: '#1D9E75', bg: '#E1F5EE' },
-  arte:             { label: 'Arte & Cultura',    emoji: '🎨', color: '#534AB7', bg: '#EEEDFE' },
-  naturaleza:       { label: 'Naturaleza',        emoji: '🌿', color: '#639922', bg: '#EAF3DE' },
-  social:           { label: 'Social',            emoji: '🎉', color: '#EF9F27', bg: '#FAEEDA' },
-  food:             { label: 'Food & Coffee',     emoji: '☕', color: '#D85A30', bg: '#FAECE7' },
-  nuevos_comienzos: { label: 'Nuevos Comienzos',  emoji: '🌱', color: '#378ADD', bg: '#E6F1FB' },
+  tech:             { label: 'Tech & Networking', emoji: '💻', color: '#5AC8FA', bg: 'rgba(255,255,255,0.06)' },
+  arte:             { label: 'Arte & Cultura',    emoji: '🎨', color: '#F472B6', bg: 'rgba(255,255,255,0.06)' },
+  naturaleza:       { label: 'Naturaleza',        emoji: '🌿', color: '#4ADE80', bg: 'rgba(255,255,255,0.06)' },
+  social:           { label: 'Social',            emoji: '🎉', color: '#FB923C', bg: 'rgba(255,255,255,0.06)' },
+  food:             { label: 'Food & Coffee',     emoji: '☕', color: '#F2794F', bg: 'rgba(255,255,255,0.06)' },
+  nuevos_comienzos: { label: 'Nuevos Comienzos',  emoji: '🌱', color: '#2DD4BF', bg: 'rgba(255,255,255,0.06)' },
 }
 
 export const DURATION_OPTIONS: { value: PinDuration; label: string; hours: number }[] = [
@@ -250,12 +250,12 @@ export interface City {
 }
 
 export const VENUE_CATEGORY_META: Record<VenueCategory, { label: string; emoji: string; color: string }> = {
-  cafe:       { label: 'Café',         emoji: '☕', color: '#BA7517' },
-  bar:        { label: 'Bar',          emoji: '🍸', color: '#993556' },
-  restaurant: { label: 'Restaurante',  emoji: '🍽️', color: '#D85A30' },
-  coworking:  { label: 'Coworking',    emoji: '💼', color: '#185FA5' },
-  arte:       { label: 'Arte & Cultura', emoji: '🎨', color: '#534AB7' },
-  deporte:    { label: 'Deporte',      emoji: '⚽', color: '#1F9D6F' },
+  cafe:       { label: 'Café',         emoji: '☕', color: '#E8A33D' },
+  bar:        { label: 'Bar',          emoji: '🍸', color: '#E86A9B' },
+  restaurant: { label: 'Restaurante',  emoji: '🍽️', color: '#F2794F' },
+  coworking:  { label: 'Coworking',    emoji: '💼', color: '#5B9BEF' },
+  arte:       { label: 'Arte & Cultura', emoji: '🎨', color: '#F472B6' },
+  deporte:    { label: 'Deporte',      emoji: '⚽', color: '#3FD9A0' },
 }
 
 // Fallback usado cuando `venue.category` no coincide con ninguna key de

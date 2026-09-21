@@ -42,7 +42,7 @@ export function PropertyCard({ property, compact = false, className }: PropertyC
         // eslint-disable-next-line @next/next/no-img-element
         <img src={photo} alt={property.title} className="absolute inset-0 w-full h-full object-cover" />
       ) : (
-        <div className="absolute inset-0 bg-gradient-to-br from-[#7c5cff]/20 to-ink-900 flex items-center justify-center">
+        <div className="absolute inset-0 bg-gradient-to-br from-[#e8b44a]/20 to-ink-900 flex items-center justify-center">
           <span className="text-[72px] leading-none opacity-20 select-none" aria-hidden>🏠</span>
         </div>
       )}
@@ -54,7 +54,7 @@ export function PropertyCard({ property, compact = false, className }: PropertyC
         <span
           className={cn(
             'text-[11px] font-bold px-2.5 py-1 rounded-full',
-            isForSale ? 'bg-[#7c5cff] text-white' : 'bg-cyan-500 text-ink-950'
+            isForSale ? 'bg-[#e8b44a] text-white' : 'bg-cyan-500 text-ink-950'
           )}
         >
           {isForSale ? 'Venta' : 'Arriendo'}

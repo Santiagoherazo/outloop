@@ -586,6 +586,20 @@ stable
 as $$
   select case
     when auth.uid() is null then true
+    -- Bug encontrado en producción: esta policy se aplica SIN excepción
+    -- a cada tabla del schema (ver el loop más abajo), incluidas las de
+    -- administración (modules, admin_users, etc). Si un admin activaba
+    -- 2FA en su propia cuenta — algo esperable, no un caso raro — su
+    -- sesión quedaba en aal1 en cualquier momento en que no hubiera
+    -- completado el challenge recién, y CUALQUIER operación suya en
+    -- TODA la base quedaba bloqueada en silencio (RLS restrictive no
+    -- tira error, simplemente el update afecta 0 filas). Así se veía
+    -- como "el módulo no se deja apagar" sin ningún mensaje de error.
+    -- Un admin ya pasó su propio control de acceso (estar en
+    -- admin_users) — este requisito de aal2 fue pensado para proteger
+    -- los datos de UN usuario común contra su propia sesión
+    -- comprometida, no para el panel de administración.
+    when public.is_admin(auth.uid()) then true
     when exists (
       select 1 from auth.mfa_factors
       where user_id = auth.uid() and status = 'verified'
@@ -787,10 +801,34 @@ begin
   new.banned              := old.banned;
   new.ban_reason          := old.ban_reason;
   new.banned_at           := old.banned_at;
-  new.deactivated         := old.deactivated;
-  new.deactivated_at      := old.deactivated_at;
-  new.deactivation_reason := old.deactivation_reason;
   new.is_real_estate_agent := old.is_real_estate_agent;
+
+  -- Excepción puntual: el dueño de la cuenta SÍ puede desactivarla o
+  -- reactivarla él mismo (ver AUD blueprint de usuarios — antes solo
+  -- un admin podía hacerlo, así que nadie tenía forma de irse de la
+  -- app por su cuenta). No es lo mismo que un ban: acá sigue siendo
+  -- SU cuenta, solo cambia si is_active_user() la deja seguir
+  -- generando contenido nuevo — ver esa función más arriba.
+  --
+  -- PERO: si la cuenta está bajo legal_hold (proceso legal en curso),
+  -- ni siquiera el dueño puede desactivarla — borrar/ocultar datos que
+  -- son evidencia de una investigación abierta tiene consecuencias
+  -- legales serias. Solo un admin puede levantar el hold primero.
+  if auth.uid() = old.id and new.deactivated is distinct from old.deactivated then
+    if old.legal_hold and new.deactivated then
+      raise exception 'Esta cuenta no se puede desactivar en este momento. Contacta a soporte.';
+    end if;
+    new.deactivated_at := case when new.deactivated then now() else null end;
+    new.deactivation_reason := case when new.deactivated then coalesce(new.deactivation_reason, 'Desactivada por el usuario') else null end;
+  else
+    new.deactivated         := old.deactivated;
+    new.deactivated_at      := old.deactivated_at;
+    new.deactivation_reason := old.deactivation_reason;
+  end if;
+
+  -- legal_hold es exclusivamente de admins, igual que banned.
+  new.legal_hold        := old.legal_hold;
+  new.legal_hold_reason := old.legal_hold_reason;
 
   return new;
 end;
@@ -1108,11 +1146,15 @@ create policy "Admins can view user status history"
 create policy "Admins can insert user status history"
   on public.user_status_history for insert with check (public.is_admin(auth.uid()) or auth.role() = 'service_role');
 
--- modules: cualquier usuario autenticado puede LEER (la app necesita
--- saber qué está prendido para decidir qué mostrar), pero solo un
--- admin puede escribir.
-create policy "Anyone authenticated can read modules"
-  on public.modules for select using (auth.role() = 'authenticated' or auth.role() = 'service_role');
+-- modules: cualquier usuario puede LEER, incluso sin sesión — antes
+-- exigía estar autenticado, lo que rompía por completo el gating de
+-- 'login'/'register' (esas pantallas se ven ANTES de loguearse; con
+-- la policy vieja, isEnabled() siempre daba false ahí porque RLS le
+-- devolvía cero filas). No es información sensible (son flags de
+-- features), así que abrir la lectura a anon es seguro. Solo un admin
+-- puede escribir.
+create policy "Anyone can read modules"
+  on public.modules for select using (true);
 create policy "Admins can update modules"
   on public.modules for update using (public.is_admin(auth.uid()));
 create policy "Admins can insert modules"
@@ -1210,6 +1252,10 @@ on conflict (name) do nothing;
 
 insert into public.modules (key, name, description, enabled, user_configurable, config) values
   ('map',            'Mapa',                'Mapa principal con pines/eventos geolocalizados',        true,  false, '{}'),
+  ('login',          'Inicio de sesión',     'Permite iniciar sesión a usuarios ya registrados',       true,  false, '{}'),
+  ('register',       'Registro',             'Permite crear cuentas nuevas',                           true,  false, '{}'),
+  ('users',          'Usuarios',             'Perfil y cuenta: ver/editar tu perfil y el de otros',    true,  false, '{}'),
+  ('identity_verification', 'Verificación de identidad', 'Solicitar y revisar verificación de identidad (selfie o cédula)', true, false, '{}'),
   ('friends',        'Amigos',               'Agregar amigos, solicitudes y lista de contactos',       true,  false, '{}'),
   ('chats',          'Chats',                'Mensajería directa y grupal (chat de pines)',            true,  false, '{}'),
   ('stories',        'Stories',              'Historias efímeras de 24h en el perfil',                 true,  true,  '{"expire_hours": 24}'),
@@ -1296,9 +1342,266 @@ create policy "Users can upload own dm media"
   on storage.objects for insert
   with check (bucket_id = 'dm-media' and name like 'dm/' || auth.uid()::text || '/%');
 
+-- Selfies de verificación de identidad — privado. Solo el dueño puede
+-- subir a su propia carpeta, y solo el dueño o un admin (para revisar
+-- la solicitud) pueden leer. Nadie puede sobreescribir ni borrar una
+-- selfie ya subida — es evidencia de la solicitud, no un archivo editable.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('identity-verifications', 'identity-verifications', false, 8388608, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "Users can upload own verification selfie"
+  on storage.objects for insert
+  with check (bucket_id = 'identity-verifications' and name like 'verify/' || auth.uid()::text || '/%');
+create policy "Users and admins can read verification selfies"
+  on storage.objects for select
+  using (
+    bucket_id = 'identity-verifications'
+    and (name like 'verify/' || auth.uid()::text || '/%' or public.is_admin(auth.uid()))
+  );
+
 -- Nota: el bucket `apk` (distribución del instalador Android) no se
 -- toca acá a propósito — solo lo escribe el job de CI con la
 -- service_role key, que bypasea RLS.
+
+-- ══════════════════════════════════════════════════════════════════
+-- CHECK-IN DE SEGURIDAD — mismo patrón que "Date Check-In" de
+-- Tinder/Match: al unirte a un pin (que ya es una quedada real, no
+-- solo un chat), avisarle a un amigo cuándo/dónde/con quién es el
+-- plan. `notifications` es solo de-admin-a-usuario (ver su policy de
+-- insert), así que esto necesita su propio mecanismo — una función
+-- security definer que valida todo (sos miembro del pin, el
+-- destinatario es tu amigo aceptado) antes de insertar en las dos
+-- tablas, igual que create_pin_with_consent más arriba.
+-- ══════════════════════════════════════════════════════════════════
+
+-- ══════════════════════════════════════════════════════════════════
+-- PROCESOS LEGALES — retención por orden judicial y registro de
+-- solicitudes de autoridades. Patrón basado en cómo lo manejan Match
+-- Group/Meta (tres tipos: preservación, solicitud formal, emergencia).
+--
+-- `legal_hold` en profiles: mientras esté en true, esa cuenta NO se
+-- puede desactivar ni borrar aunque el usuario lo pida — borrar datos
+-- que son evidencia de un proceso en curso tiene consecuencias
+-- legales serias. Lo hace cumplir el trigger de profiles más arriba.
+-- ══════════════════════════════════════════════════════════════════
+
+alter table public.profiles add column if not exists legal_hold boolean not null default false;
+alter table public.profiles add column if not exists legal_hold_reason text;
+
+create table if not exists public.legal_requests (
+  id              uuid primary key default uuid_generate_v4(),
+  -- A quién se refiere la solicitud (puede ser null si la autoridad
+  -- todavía no identificó una cuenta concreta).
+  target_user_id  uuid references public.profiles(id) on delete set null,
+  request_type    text not null check (request_type in ('preservation', 'disclosure', 'emergency')),
+  authority       text not null,
+  reference_code  text,
+  -- Si se entregó información, qué y cuándo — auditoría de que se
+  -- siguió el proceso, no solo de que llegó el pedido.
+  received_at     timestamptz not null default now(),
+  responded_at    timestamptz,
+  response_note   text,
+  user_notified   boolean not null default false,
+  handled_by      uuid references auth.users(id) on delete set null,
+  created_at      timestamptz default now()
+);
+create index if not exists legal_requests_target on public.legal_requests (target_user_id);
+
+alter table public.legal_requests enable row level security;
+
+-- Solo admins, sin excepción — ni siquiera el usuario afectado puede
+-- leer esto (una solicitud de policía suele venir con orden de no
+-- divulgación; la notificación al usuario, cuando corresponde, se
+-- maneja aparte y queda registrada en user_notified).
+create policy "Only admins can read legal requests"
+  on public.legal_requests for select using (public.is_admin(auth.uid()));
+create policy "Only admins can insert legal requests"
+  on public.legal_requests for insert with check (public.is_admin(auth.uid()));
+create policy "Only admins can update legal requests"
+  on public.legal_requests for update using (public.is_admin(auth.uid()));
+
+create table if not exists public.safety_checkins (
+  id         uuid primary key default uuid_generate_v4(),
+  user_id    uuid references public.profiles(id) on delete cascade not null,
+  pin_id     uuid references public.pins(id) on delete cascade not null,
+  contact_id uuid references public.profiles(id) on delete cascade not null,
+  message    text,
+  created_at timestamptz default now()
+);
+create index if not exists safety_checkins_user on public.safety_checkins (user_id);
+create index if not exists safety_checkins_contact on public.safety_checkins (contact_id);
+
+alter table public.safety_checkins enable row level security;
+
+create policy "Sender and contact can see a checkin"
+  on public.safety_checkins for select
+  using (auth.uid() = user_id or auth.uid() = contact_id or public.is_admin(auth.uid()));
+-- Sin policy de insert directo a propósito: todo pasa por
+-- create_safety_checkin(), que valida membresía del pin y amistad
+-- antes de escribir acá Y en notifications en un solo paso atómico.
+
+create or replace function public.create_safety_checkin(
+  p_pin_id uuid,
+  p_contact_id uuid,
+  p_message text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_checkin_id uuid;
+  v_pin_title text;
+  v_sender_name text;
+begin
+  if auth.uid() is null then
+    raise exception 'No autenticado';
+  end if;
+
+  if not exists (
+    select 1 from public.pin_members
+    where pin_id = p_pin_id and user_id = auth.uid() and status = 'active'
+  ) then
+    raise exception 'Solo podés avisar sobre un plan del que sos miembro activo';
+  end if;
+
+  if not exists (
+    select 1 from public.friendships
+    where status = 'accepted'
+      and ((requester_id = auth.uid() and addressee_id = p_contact_id)
+        or (addressee_id = auth.uid() and requester_id = p_contact_id))
+  ) then
+    raise exception 'Solo podés avisarle a un amigo aceptado';
+  end if;
+
+  select title into v_pin_title from public.pins where id = p_pin_id;
+  select display_name into v_sender_name from public.profiles where id = auth.uid();
+
+  insert into public.safety_checkins (user_id, pin_id, contact_id, message)
+  values (auth.uid(), p_pin_id, p_contact_id, p_message)
+  returning id into v_checkin_id;
+
+  insert into public.notifications (target_type, target_user_id, title, body, data, created_by)
+  values (
+    'user', p_contact_id,
+    'Aviso de seguridad',
+    coalesce(v_sender_name, 'Alguien') || ' te avisó que va a "' || coalesce(v_pin_title, 'un plan') || '"',
+    jsonb_build_object('kind', 'safety_checkin', 'pin_id', p_pin_id, 'sender_id', auth.uid(), 'checkin_id', v_checkin_id),
+    auth.uid()
+  );
+
+  return v_checkin_id;
+end;
+$$;
+
+-- ══════════════════════════════════════════════════════════════════
+-- CÓDIGOS DE RESPALDO DE 2FA — si alguien pierde el celular con su
+-- app autenticadora, antes quedaba bloqueado de su cuenta para
+-- siempre (ver session_meets_aal_requirement() más arriba: el aal2
+-- es un requisito real de RLS, no cosmético, así que no hay atajo de
+-- "solo marcar una fila como verificada" para recuperar acceso). Un
+-- código de respaldo válido NO finge una sesión aal2 — en vez de eso,
+-- desactiva el factor de 2FA perdido (vía /api/mfa/recover, con
+-- service_role) para que la sesión aal1 que la persona ya tiene
+-- vuelva a alcanzar. Mismo patrón que usan GitHub/Google.
+-- ══════════════════════════════════════════════════════════════════
+
+-- Intentos de recuperación con código de respaldo. En BD, NO en
+-- memoria del proceso: en serverless cada invocación puede caer en
+-- una instancia distinta, así que un contador en memoria sería
+-- inefectivo (misma lección que el cooldown del icebreaker). Sin
+-- esto, /api/mfa/recover — el endpoint que apaga el 2FA — aceptaba
+-- intentos ilimitados.
+create table if not exists public.mfa_recovery_attempts (
+  id         uuid primary key default uuid_generate_v4(),
+  user_id    uuid references public.profiles(id) on delete cascade not null,
+  succeeded  boolean not null default false,
+  created_at timestamptz default now()
+);
+create index if not exists mfa_recovery_attempts_user_date
+  on public.mfa_recovery_attempts (user_id, created_at desc);
+
+alter table public.mfa_recovery_attempts enable row level security;
+-- Sin policies para usuarios: solo se escribe/lee desde
+-- /api/mfa/recover con service_role. Un usuario no debería poder
+-- borrar su propio historial de intentos fallidos justamente para
+-- esquivar el límite.
+
+create table if not exists public.mfa_backup_codes (
+  id         uuid primary key default uuid_generate_v4(),
+  user_id    uuid references public.profiles(id) on delete cascade not null,
+  code_hash  text not null,
+  used_at    timestamptz,
+  created_at timestamptz default now()
+);
+create index if not exists mfa_backup_codes_user on public.mfa_backup_codes (user_id);
+
+alter table public.mfa_backup_codes enable row level security;
+
+-- Nota: no hay policy de select para el dueño — los códigos se
+-- muestran UNA vez en el momento de generarlos (la respuesta del
+-- insert ya trae el código en texto plano, del lado del cliente, antes
+-- de que exista cualquier necesidad de leerlos de vuelta) y después
+-- solo se guarda el hash. Ver /api/mfa/recover para el único flujo que
+-- los lee, y corre con service_role, no con la sesión del usuario.
+create policy "Users can generate their own backup codes"
+  on public.mfa_backup_codes for insert with check (auth.uid() = user_id);
+create policy "Users can delete their own backup codes"
+  on public.mfa_backup_codes for delete using (auth.uid() = user_id);
+
+-- ══════════════════════════════════════════════════════════════════
+-- VERIFICACIÓN DE IDENTIDAD — dos métodos posibles ('manual': selfie
+-- revisada por un humano; 'third_party': validador externo tipo
+-- Truora, por cédula). Ver ADR en apps/outloop-admin — solo un admin
+-- puede resolver method='manual'; method='third_party' lo resuelve el
+-- webhook del proveedor con la service_role key.
+-- ══════════════════════════════════════════════════════════════════
+
+create table if not exists public.identity_verifications (
+  id                    uuid primary key default uuid_generate_v4(),
+  user_id               uuid references public.profiles(id) on delete cascade not null,
+  method                text not null default 'manual' check (method in ('manual', 'third_party')),
+  status                text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  -- method='manual':
+  selfie_path           text,
+  reviewed_by           uuid references auth.users(id) on delete set null,
+  reviewed_at           timestamptz,
+  rejection_reason      text,
+  -- method='third_party':
+  provider              text,
+  provider_reference_id text,
+  provider_result       jsonb,
+  submitted_at          timestamptz default now(),
+  created_at            timestamptz default now()
+);
+create index if not exists identity_verifications_user on public.identity_verifications (user_id);
+create index if not exists identity_verifications_status on public.identity_verifications (status);
+-- Solo una solicitud pendiente por usuario a la vez — evita que
+-- alguien spamee la cola de revisión reenviando la misma selfie.
+create unique index if not exists identity_verifications_one_pending_per_user
+  on public.identity_verifications (user_id) where (status = 'pending');
+
+alter table public.identity_verifications enable row level security;
+
+create policy "Users see their own verification requests"
+  on public.identity_verifications for select
+  using (auth.uid() = user_id or public.is_admin(auth.uid()));
+-- El usuario solo puede crear una solicitud manual y pendiente sobre
+-- sí mismo — no puede autoaprobarse ni crear una de tipo third_party
+-- a mano (esas las crea el backend cuando arranca el flujo con el
+-- proveedor, usando la service_role key).
+create policy "Users can submit their own manual verification"
+  on public.identity_verifications for insert
+  with check (auth.uid() = user_id and method = 'manual' and status = 'pending');
+create policy "Admins can review verification requests"
+  on public.identity_verifications for update using (public.is_admin(auth.uid()));
+create policy "Admins can insert any verification request"
+  on public.identity_verifications for insert with check (public.is_admin(auth.uid()));
 
 -- ══════════════════════════════════════════════════════════════════
 -- 11. SOPORTE — tickets de soporte y sugerencias de los usuarios
@@ -1993,18 +2296,18 @@ create policy "Admins can update categories"
 -- desactivar, nunca borrar filas de categorías.
 
 insert into public.categories (key, scope, label, emoji, color, sort_order) values
-  ('tech',             'pin', 'Tech & Networking', '💻', '#1D9E75', 1),
-  ('arte',             'pin', 'Arte & Cultura',    '🎨', '#534AB7', 2),
-  ('naturaleza',       'pin', 'Naturaleza',        '🌿', '#639922', 3),
-  ('social',           'pin', 'Social',            '🎉', '#EF9F27', 4),
-  ('food',             'pin', 'Food & Coffee',     '☕', '#D85A30', 5),
-  ('nuevos_comienzos', 'pin', 'Nuevos Comienzos',  '🌱', '#378ADD', 6),
-  ('cafe',             'venue', 'Café',            '☕', '#BA7517', 1),
-  ('bar',              'venue', 'Bar',             '🍸', '#993556', 2),
-  ('restaurant',       'venue', 'Restaurante',     '🍽️', '#D85A30', 3),
-  ('coworking',        'venue', 'Coworking',       '💼', '#185FA5', 4),
-  ('arte',             'venue', 'Arte & Cultura',  '🎨', '#534AB7', 5),
-  ('deporte',          'venue', 'Deporte',         '⚽', '#1F9D6F', 6)
+  ('tech',             'pin', 'Tech & Networking', '💻', '#5AC8FA', 1),
+  ('arte',             'pin', 'Arte & Cultura',    '🎨', '#F472B6', 2),
+  ('naturaleza',       'pin', 'Naturaleza',        '🌿', '#4ADE80', 3),
+  ('social',           'pin', 'Social',            '🎉', '#FB923C', 4),
+  ('food',             'pin', 'Food & Coffee',     '☕', '#F2794F', 5),
+  ('nuevos_comienzos', 'pin', 'Nuevos Comienzos',  '🌱', '#2DD4BF', 6),
+  ('cafe',             'venue', 'Café',            '☕', '#E8A33D', 1),
+  ('bar',              'venue', 'Bar',             '🍸', '#E86A9B', 2),
+  ('restaurant',       'venue', 'Restaurante',     '🍽️', '#F2794F', 3),
+  ('coworking',        'venue', 'Coworking',       '💼', '#5B9BEF', 4),
+  ('arte',             'venue', 'Arte & Cultura',  '🎨', '#F472B6', 5),
+  ('deporte',          'venue', 'Deporte',         '⚽', '#3FD9A0', 6)
 on conflict (key, scope) do nothing;
 
 -- Reemplazamos los check constraints fijos de `pins`/`venues` por una

@@ -58,7 +58,7 @@ export function useLocalNotifications() {
         body,
         extra,
         smallIcon: 'ic_stat_notify',
-        iconColor: '#7c5cff',
+        iconColor: '#e8b44a',
       }],
     })
   }, [])

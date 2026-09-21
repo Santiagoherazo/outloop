@@ -7,18 +7,21 @@ import { cn } from '@outloop/ui'
 import { createClient } from '@/shared/supabase/client'
 import { ADMIN_NAV } from '@/shared/constants/nav'
 import { usePendingReportsCount } from '@/shared/hooks/usePendingReportsCount'
+import { usePendingVerificationsCount } from '@/shared/hooks/usePendingVerificationsCount'
 import { useRecentHealthAlertsCount } from '@/shared/hooks/useRecentHealthAlertsCount'
 
 export function AdminSidebar() {
   const pathname = usePathname()
   const router = useRouter()
   const pendingReports = usePendingReportsCount()
+  const pendingVerifications = usePendingVerificationsCount()
   const recentAlerts = useRecentHealthAlertsCount()
 
   // Un solo lugar para agregar el próximo badge sin repetir el
   // condicional de renderizado en el JSX de abajo.
   const badgeCounts: Record<string, number> = {
     '/reports': pendingReports,
+    '/verifications': pendingVerifications,
     '/monitoring': recentAlerts,
   }
 

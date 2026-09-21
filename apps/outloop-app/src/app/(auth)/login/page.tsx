@@ -7,8 +7,19 @@ import { AppLogo } from '@/components/ui/AppLogo'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ShieldCheck } from 'lucide-react'
+import { ModuleGate } from '@/shared/components/ModuleGate'
 
 export default function LoginPage() {
+  return (
+    <div className="min-h-screen bg-ink-950 flex flex-col items-center justify-center p-4">
+      <ModuleGate moduleKey="login" alwaysShowNotice>
+        <LoginForm />
+      </ModuleGate>
+    </div>
+  )
+}
+
+function LoginForm() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -19,6 +30,8 @@ export default function LoginPage() {
   const [needsMfa, setNeedsMfa] = useState(false)
   const [mfaFactorId, setMfaFactorId] = useState('')
   const [mfaCode, setMfaCode] = useState('')
+  const [usingBackupCode, setUsingBackupCode] = useState(false)
+  const [backupCode, setBackupCode] = useState('')
 
   const handleEmail = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -68,9 +81,27 @@ export default function LoginPage() {
     router.replace('/map')
   }
 
+  const handleBackupCodeRecover = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setLoading(true)
+    setError('')
+    try {
+      const res = await fetch('/api/mfa/recover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: backupCode }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error ?? 'Código inválido o ya usado')
+      router.replace('/security')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Código inválido o ya usado')
+      setLoading(false)
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-ink-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm">
+    <div className="w-full max-w-sm">
         <div className="mb-8">
           <AppLogo />
         </div>
@@ -89,6 +120,9 @@ export default function LoginPage() {
                   className="w-full px-4 py-3 rounded-2xl bg-ink-800 border border-ink-700 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500" />
                 {error && <p className="text-xs text-live-500">{error}</p>}
                 <Button type="submit" loading={loading} size="lg" variant="accent" className="w-full">Entrar</Button>
+                <Link href="/forgot-password" className="block text-center text-xs text-mist-500 hover:text-mist-300">
+                  ¿Olvidaste tu contraseña?
+                </Link>
               </form>
 
               <p className="text-center text-xs text-mist-500 mt-4">
@@ -96,7 +130,7 @@ export default function LoginPage() {
                 <Link href="/signup" className="text-cyan-400 font-medium hover:underline">Regístrate gratis</Link>
               </p>
             </>
-          ) : (
+          ) : !usingBackupCode ? (
             <>
               <div className="flex items-center gap-2.5 mb-1.5">
                 <div className="w-9 h-9 rounded-full bg-cyan-500/15 flex items-center justify-center shrink-0">
@@ -127,11 +161,51 @@ export default function LoginPage() {
                 >
                   Volver
                 </button>
+                <button
+                  type="button"
+                  onClick={() => { setUsingBackupCode(true); setError(''); setMfaCode('') }}
+                  className="w-full text-center text-xs text-mist-500 hover:text-mist-300"
+                >
+                  Perdí mi dispositivo — usar código de respaldo
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2.5 mb-1.5">
+                <div className="w-9 h-9 rounded-full bg-cyan-500/15 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4 text-cyan-400" />
+                </div>
+                <h2 className="text-lg font-semibold text-mist-050">Código de respaldo</h2>
+              </div>
+              <p className="text-xs text-mist-500 mb-5">
+                Usar un código de respaldo desactiva la verificación en dos pasos de tu cuenta —
+                te recomendamos volver a activarla con un dispositivo nuevo apenas entres.
+              </p>
+
+              <form onSubmit={handleBackupCodeRecover} className="space-y-3">
+                <input
+                  type="text" autoCapitalize="characters" required autoFocus
+                  value={backupCode}
+                  onChange={e => setBackupCode(e.target.value.toUpperCase())}
+                  placeholder="XXXXX-XXXXX"
+                  className="w-full px-4 py-3.5 rounded-2xl bg-ink-800 border border-ink-700 text-mist-050 text-center text-lg font-mono tracking-widest placeholder:text-mist-500 focus:outline-none focus:ring-2 focus:ring-accent-400"
+                />
+                {error && <p className="text-xs text-live-500">{error}</p>}
+                <Button type="submit" loading={loading} size="lg" variant="accent" className="w-full" disabled={!backupCode}>
+                  Recuperar acceso
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => { setUsingBackupCode(false); setError(''); setBackupCode('') }}
+                  className="w-full text-center text-xs text-mist-500 hover:text-mist-300 pt-1"
+                >
+                  Volver
+                </button>
               </form>
             </>
           )}
         </div>
       </div>
-    </div>
   )
 }

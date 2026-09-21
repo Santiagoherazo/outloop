@@ -8,12 +8,15 @@ import { FriendButton } from '@/components/friends/FriendButton'
 import { ReportModal } from '@/components/moderation/ReportModal'
 import { ArrowLeft, Flag } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { useModules } from '@/lib/hooks/useModules'
+import { MaintenanceNotice } from '@/shared/components/ModuleGate'
 
 interface PageProps { params: Promise<{ id: string }> }
 
 export default function PublicProfilePage({ params }: PageProps) {
   const { id } = use(params)
   const router = useRouter()
+  const { isEnabled, getModule } = useModules()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [myUserId, setMyUserId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -32,6 +35,14 @@ export default function PublicProfilePage({ params }: PageProps) {
     }
     load()
   }, [id])
+
+  if (!isEnabled('users')) {
+    return (
+      <div className="flex flex-col h-screen bg-ink-950">
+        <MaintenanceNotice reason={getModule('users')?.disabledReason ?? undefined} />
+      </div>
+    )
+  }
 
   if (loading) {
     return (

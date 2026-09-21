@@ -1,11 +1,14 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle, XCircle, ChevronLeft, ChevronRight, Eye, MapPin } from 'lucide-react'
+import { CheckCircle, XCircle, ChevronLeft, ChevronRight, Eye, MapPin, Ban, UserX, ExternalLink } from 'lucide-react'
 import { Badge, Avatar, Button, Spinner, EmptyState, Modal } from '@outloop/ui'
 import { createClient } from '@/shared/supabase/client'
 import { useCurrentAdmin } from '@/shared/hooks/useCurrentAdmin'
+import { SupabaseUserRepository } from '@/modules/users/infrastructure/SupabaseUserRepository'
+import { BanUser, DeactivateUser } from '@/modules/users/application'
 
 type ReportStatus = 'pending' | 'reviewed' | 'dismissed'
 type ReportReason =
@@ -132,6 +135,42 @@ export default function ReportsPage() {
       setDetailReport(null)
       setNote('')
     },
+  })
+
+  // Moderación directa desde acá — antes había que salir a /users a
+  // buscar a la persona por nombre. Marca el reporte como "reviewed"
+  // de una vez, con la acción tomada como nota de resolución.
+  const [banModal, setBanModal] = useState<Report | null>(null)
+  const [banReason, setBanReason] = useState('')
+  const [moderationError, setModerationError] = useState('')
+
+  const banMut = useMutation({
+    mutationFn: async ({ userId, reason }: { userId: string; reason: string }) => {
+      const supabase = createClient()
+      const repo = new SupabaseUserRepository(supabase)
+      await new BanUser(repo).execute(userId, reason, admin?.id ?? null)
+    },
+    onSuccess: () => {
+      setModerationError('')
+      const reportId = banModal?.id
+      setBanModal(null)
+      setBanReason('')
+      if (reportId) updateStatus.mutate({ id: reportId, newStatus: 'reviewed', resolutionNote: `Usuario baneado: ${banReason}` })
+    },
+    onError: (err: Error) => setModerationError(err.message),
+  })
+
+  const deactivateMut = useMutation({
+    mutationFn: async (userId: string) => {
+      const supabase = createClient()
+      const repo = new SupabaseUserRepository(supabase)
+      await new DeactivateUser(repo).execute(userId, 'Desactivado desde un reporte', admin?.id ?? null)
+    },
+    onSuccess: () => {
+      setModerationError('')
+      if (detailReport) updateStatus.mutate({ id: detailReport.id, newStatus: 'reviewed', resolutionNote: 'Usuario desactivado' })
+    },
+    onError: (err: Error) => setModerationError(err.message),
   })
 
   const totalPages = Math.ceil((data?.total ?? 0) / LIMIT)
@@ -330,9 +369,17 @@ export default function ReportsPage() {
               <div className="bg-ink-950 rounded-xl p-3">
                 <p className="text-[11px] text-mist-500 uppercase tracking-wide mb-1.5">Usuario reportado</p>
                 {detailReport.target ? (
-                  <div className="flex items-center gap-2">
-                    <Avatar src={detailReport.target.avatar_url} displayName={detailReport.target.display_name} size="xs" />
-                    <span className="text-sm font-medium text-mist-050">{detailReport.target.display_name}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Avatar src={detailReport.target.avatar_url} displayName={detailReport.target.display_name} size="xs" />
+                      <span className="text-sm font-medium text-mist-050">{detailReport.target.display_name}</span>
+                    </div>
+                    <Link
+                      href={`/users/${detailReport.target.id}`}
+                      className="flex items-center gap-1 text-[11px] text-brand-400 hover:underline shrink-0"
+                    >
+                      Ver ficha completa <ExternalLink className="w-3 h-3" />
+                    </Link>
                   </div>
                 ) : <span className="text-xs text-mist-500">—</span>}
                 {priorReportsCount !== undefined && priorReportsCount > 0 && (
@@ -383,6 +430,26 @@ export default function ReportsPage() {
               )}
             </div>
 
+            {moderationError && <p className="text-xs text-live-500">{moderationError}</p>}
+
+            {detailReport.target && detailReport.status === 'pending' && (
+              <div className="flex gap-2">
+                <Button
+                  variant="danger" size="sm" className="flex-1"
+                  onClick={() => setBanModal(detailReport)}
+                >
+                  <Ban className="w-4 h-4 mr-1.5" /> Banear usuario
+                </Button>
+                <Button
+                  variant="secondary" size="sm" className="flex-1"
+                  loading={deactivateMut.isPending}
+                  onClick={() => detailReport.target && deactivateMut.mutate(detailReport.target.id)}
+                >
+                  <UserX className="w-4 h-4 mr-1.5" /> Desactivar usuario
+                </Button>
+              </div>
+            )}
+
             {detailReport.status === 'pending' ? (
               <div className="flex gap-2 pt-1">
                 <Button
@@ -411,6 +478,29 @@ export default function ReportsPage() {
             )}
           </div>
         )}
+      </Modal>
+
+      <Modal open={!!banModal} onClose={() => setBanModal(null)} title={banModal?.target ? `Banear a ${banModal.target.display_name}` : 'Banear'}>
+        <div className="space-y-4">
+          <textarea
+            value={banReason}
+            onChange={(e) => setBanReason(e.target.value)}
+            rows={3}
+            placeholder="Motivo del ban (mínimo 5 caracteres)"
+            className="w-full text-sm rounded-xl border border-ink-800 p-2.5 bg-ink-950 focus:outline-none focus:ring-2 focus:ring-live-500"
+          />
+          {moderationError && <p className="text-xs text-live-500">{moderationError}</p>}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setBanModal(null)}>Cancelar</Button>
+            <Button
+              variant="danger"
+              loading={banMut.isPending}
+              onClick={() => banModal?.target && banMut.mutate({ userId: banModal.target.id, reason: banReason })}
+            >
+              Banear
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   )

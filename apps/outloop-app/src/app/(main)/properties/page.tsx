@@ -75,7 +75,7 @@ export default function PropertiesPage() {
           <h1 className="text-base font-semibold text-mist-050">Inmuebles</h1>
           {canPublish ? (
             <button onClick={() => setShowForm(true)} className="p-1.5 -mr-1.5 rounded-xl hover:bg-ink-800 transition-colors">
-              <Plus className="w-5 h-5 text-[#a996ff]" />
+              <Plus className="w-5 h-5 text-[#f0cd82]" />
             </button>
           ) : (
             <div className="w-8" />
@@ -105,7 +105,7 @@ export default function PropertiesPage() {
               className={cn(
                 'flex-shrink-0 px-3 py-1 rounded-full text-[11px] font-medium border transition-colors',
                 typeFilter === key
-                  ? 'border-transparent bg-[#7c5cff]/20 text-[#a996ff]'
+                  ? 'border-transparent bg-[#e8b44a]/20 text-[#f0cd82]'
                   : 'border-ink-700 text-mist-500'
               )}
             >
@@ -127,7 +127,7 @@ export default function PropertiesPage() {
 
         {isLoading ? (
           <div className="flex justify-center py-16">
-            <div className="w-6 h-6 border-2 border-[#7c5cff] border-t-transparent rounded-full animate-spin" />
+            <div className="w-6 h-6 border-2 border-[#e8b44a] border-t-transparent rounded-full animate-spin" />
           </div>
         ) : isError ? (
           <QueryError what="los inmuebles" onRetry={refetch} />

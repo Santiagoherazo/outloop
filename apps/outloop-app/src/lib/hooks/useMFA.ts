@@ -68,6 +68,43 @@ export function useMFA() {
     await qc.invalidateQueries({ queryKey: MFA_QUERY_KEY })
   }, [supabase, qc])
 
+  /**
+   * Genera 10 códigos de un solo uso, para el caso de perder el
+   * dispositivo con la app autenticadora. Se llama justo después de un
+   * confirmEnroll exitoso (la sesión ya está en aal2 en ese momento —
+   * ver la nota larga en la migración sobre por qué esto importa acá:
+   * la tabla mfa_backup_codes también exige aal2 por la policy
+   * restrictiva global, así que generarlos en cualquier otro momento
+   * sin haber pasado por un challenge real fallaría).
+   * Los códigos en texto plano SOLO existen acá, en la respuesta —
+   * nunca se guardan así, solo su hash. Si la persona los pierde, no
+   * hay forma de recuperarlos, solo de generar unos nuevos.
+   */
+  const generateBackupCodes = useCallback(async (): Promise<string[]> => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('No autenticado')
+
+    // Los códigos viejos quedan inválidos al generar unos nuevos — no
+    // tiene sentido tener dos sets vigentes en simultáneo.
+    await supabase.from('mfa_backup_codes').delete().eq('user_id', user.id)
+
+    const codes = Array.from({ length: 10 }, () => {
+      const bytes = crypto.getRandomValues(new Uint8Array(5))
+      const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').toUpperCase()
+      return `${hex.slice(0, 5)}-${hex.slice(5, 10)}`
+    })
+
+    const rows = await Promise.all(codes.map(async (code) => ({
+      user_id: user.id,
+      code_hash: await sha256Hex(code),
+    })))
+
+    const { error } = await supabase.from('mfa_backup_codes').insert(rows)
+    if (error) throw new Error(error.message)
+
+    return codes
+  }, [supabase])
+
   const unenroll = useCallback(async (factorId: string) => {
     const { error } = await supabase.auth.mfa.unenroll({ factorId })
     if (error) throw new Error(error.message)
@@ -81,9 +118,16 @@ export function useMFA() {
     error: queryError instanceof Error ? queryError.message : null,
     startEnroll,
     confirmEnroll,
+    generateBackupCodes,
     unenroll,
     refresh,
   }
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const data = new TextEncoder().encode(input)
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data)
+  return Array.from(new Uint8Array(hashBuffer), b => b.toString(16).padStart(2, '0')).join('')
 }
 
 /** Verifica si la sesión actual ya alcanzó el nivel de seguridad AAL2 (2FA superado). */

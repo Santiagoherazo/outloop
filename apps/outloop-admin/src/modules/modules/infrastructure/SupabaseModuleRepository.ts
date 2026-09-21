@@ -40,8 +40,18 @@ export class SupabaseModuleRepository implements IModuleRepository {
     if (updates.enabled === true && updates.disabledReason === undefined) mapped.disabled_reason = null
     if (updates.config !== undefined) mapped.config = updates.config
 
-    const { error } = await this.supabase.from('modules').update(mapped).eq('key', key)
+    const { data, error } = await this.supabase.from('modules').update(mapped).eq('key', key).select('key')
     if (error) throw new Error(error.message)
+    // Defensa contra el bug real que encontramos: una policy RESTRICTIVE
+    // de RLS puede bloquear el update sin devolver ningún error — la
+    // fila simplemente no se actualiza (0 filas afectadas). Sin este
+    // chequeo, la UI mostraba "listo" mientras el cambio nunca se
+    // guardaba de verdad. Ver session_meets_aal_requirement() en la
+    // migración para la causa raíz que ya corregimos ahí — esto queda
+    // como red de seguridad si algo similar vuelve a pasar.
+    if (!data || data.length === 0) {
+      throw new Error('El cambio no se guardó — puede que no tengas permiso para editar este módulo ahora mismo.')
+    }
   }
 
   async findEnabledForUser(userId: string): Promise<Array<AppModule & { enabledForUser: boolean }>> {

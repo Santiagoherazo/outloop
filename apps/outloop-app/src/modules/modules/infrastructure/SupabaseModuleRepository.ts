@@ -27,10 +27,16 @@ export class SupabaseModuleRepository implements IModuleRepository {
     throw new Error('Solo el panel admin puede actualizar módulos globalmente')
   }
 
-  async findEnabledForUser(userId: string): Promise<Array<AppModule & { enabledForUser: boolean }>> {
+  async findEnabledForUser(userId: string | null): Promise<Array<AppModule & { enabledForUser: boolean }>> {
+    // Sin sesión (ej. las pantallas de login/registro, que se ven ANTES
+    // de loguearse) no tiene sentido pedir preferencias por-usuario —
+    // ni existen, ni el usuario anónimo podría leerlas por RLS. Solo
+    // resolvemos el estado global de cada módulo en ese caso.
     const [{ data: modules, error: modulesError }, { data: settings, error: settingsError }] = await Promise.all([
       this.supabase.from('modules').select('*'),
-      this.supabase.from('user_module_settings').select('*').eq('user_id', userId),
+      userId
+        ? this.supabase.from('user_module_settings').select('*').eq('user_id', userId)
+        : Promise.resolve({ data: [], error: null }),
     ])
     if (modulesError) throw new Error(modulesError.message)
     if (settingsError) throw new Error(settingsError.message)

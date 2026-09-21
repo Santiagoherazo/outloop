@@ -153,7 +153,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
                   className={cn(
                     'py-2.5 rounded-xl border-2 text-sm font-semibold transition-all capitalize',
                     listingType === v
-                      ? 'border-[#7c5cff] bg-[#7c5cff]/15 text-[#a996ff]'
+                      ? 'border-[#e8b44a] bg-[#e8b44a]/15 text-[#f0cd82]'
                       : 'border-ink-700 bg-ink-950 text-mist-500 hover:border-mist-500'
                   )}
                 >
@@ -175,7 +175,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
                   className={cn(
                     'py-2 rounded-xl border-2 text-xs font-medium transition-all capitalize',
                     propertyType === t
-                      ? 'border-[#7c5cff] bg-[#7c5cff]/15 text-[#a996ff]'
+                      ? 'border-[#e8b44a] bg-[#e8b44a]/15 text-[#f0cd82]'
                       : 'border-ink-700 bg-ink-950 text-mist-500 hover:border-mist-500'
                   )}
                 >
@@ -193,7 +193,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
             <input
               {...register('title')}
               placeholder="ej. Apartamento 3 alcobas cerca al parque"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#7c5cff]"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8b44a]"
             />
             {errors.title && <p className="text-xs text-live-500 mt-1">{errors.title.message}</p>}
           </div>
@@ -207,7 +207,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
               {...register('description')}
               placeholder="Detalles del inmueble, acabados, sector..."
               rows={3}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#7c5cff] resize-none"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8b44a] resize-none"
             />
           </div>
 
@@ -221,7 +221,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
                 type="number"
                 {...register('price', { valueAsNumber: true })}
                 placeholder="350000000"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#7c5cff]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8b44a]"
               />
               {errors.price && <p className="text-xs text-live-500 mt-1">{errors.price.message}</p>}
             </div>
@@ -231,7 +231,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
                 type="number"
                 {...register('area_m2', { valueAsNumber: true })}
                 placeholder="80"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#7c5cff]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8b44a]"
               />
             </div>
           </div>
@@ -244,7 +244,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
                 type="number"
                 {...register('bedrooms', { valueAsNumber: true })}
                 placeholder="3"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#7c5cff]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8b44a]"
               />
             </div>
             <div>
@@ -253,7 +253,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
                 type="number"
                 {...register('bathrooms', { valueAsNumber: true })}
                 placeholder="2"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#7c5cff]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8b44a]"
               />
             </div>
           </div>
@@ -266,7 +266,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
             <input
               {...register('address')}
               placeholder="ej. Cra 43A #10-25"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#7c5cff]"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8b44a]"
             />
           </div>
           <div>
@@ -276,7 +276,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
             <input
               {...register('neighborhood')}
               placeholder="ej. Laureles"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#7c5cff]"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8b44a]"
             />
           </div>
 
@@ -289,7 +289,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
               <input
                 {...register('contact_phone')}
                 placeholder="300 123 4567"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#7c5cff]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8b44a]"
               />
             </div>
             <div>
@@ -299,7 +299,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
               <input
                 {...register('contact_whatsapp')}
                 placeholder="300 123 4567"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#7c5cff]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-ink-700 bg-ink-800 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#e8b44a]"
               />
             </div>
           </div>
@@ -347,7 +347,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
             type="submit"
             size="lg"
             loading={createProperty.isPending}
-            className="w-full bg-[#7c5cff] text-white hover:bg-[#6b4bef]"
+            className="w-full bg-[#e8b44a] text-white hover:bg-[#d4a038]"
           >
             {createProperty.isPending ? 'Publicando...' : '🏠 Publicar inmueble'}
           </Button>
