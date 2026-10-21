@@ -1,9 +1,13 @@
 import type { Metadata, Viewport } from 'next'
+import { Manrope, Outfit } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
 import { ApkBanner } from '@/components/ui/ApkBanner'
 import { UpdateGate } from '@/shared/components/UpdateGate'
 import { AppIconSync } from '@/shared/components/AppIconSync'
+
+const manrope = Manrope({ subsets: ['latin'], variable: '--font-manrope', display: 'swap' })
+const outfit = Outfit({ subsets: ['latin'], variable: '--font-outfit', display: 'swap' })
 
 export const metadata: Metadata = {
   other: {
@@ -11,9 +15,9 @@ export const metadata: Metadata = {
       "default-src 'self'; " +
       "script-src 'self' 'unsafe-eval' 'unsafe-inline'; " +
       "style-src 'self' 'unsafe-inline'; " +
-      "img-src 'self' data: blob: https://*.supabase.co https://*.cartocdn.com https://*.openstreetmap.org; " +
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.cartocdn.com; " +
-      "font-src 'self' https://fonts.openmaptiles.org; " +
+      "img-src 'self' data: blob: https://*.supabase.co https://tiles.openfreemap.org; " +
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://tiles.openfreemap.org; " +
+      "font-src 'self'; " +
       "worker-src blob:;",
   },
   title: 'Outloop — Conecta con personas que vibran igual',
@@ -27,13 +31,13 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#070c12',
+  themeColor: '#0c0c16',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es">
-      <body>
+      <body className={`${manrope.variable} ${outfit.variable}`}>
         <Providers>
           <UpdateGate>{children}</UpdateGate>
         </Providers>

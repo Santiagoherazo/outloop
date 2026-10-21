@@ -220,6 +220,24 @@ A partir de un mockup de referencia (un UI kit de otra app), se construyó un si
 
 **Rollout completado:** en la ronda siguiente se terminaron de migrar todas las pantallas restantes (onboarding `step-1` a `step-4`, `pin/[id]` + `GroupChat.tsx`, `friends/chat/[friendId]` + `DirectChat.tsx`, `profile/[id]`, `NewPinForm.tsx`), incluyendo componentes que se habían pasado por alto la primera vez. Se encontró y corrigió un patrón recurrente: varios `<input>`/`<textarea>` no tenían `bg-`/`text-` explícito, así que se veían con el blanco por defecto del navegador aunque el resto de la pantalla ya fuera oscura — vale la pena revisar esto en cualquier campo nuevo que se agregue.
 
+## 7-bis. Rediseño "Nocturna" y mapa gratuito (octubre 2026)
+
+Segunda ronda de diseño de `outloop-app`, a partir de tres referencias (red social con vidrio, chat grupal en oscuro con acentos cálidos y pantalla de match). **Reemplaza la paleta teal de la sección 7**; el resto de esa sección (componentes locales, `@outloop/ui` intacto) sigue vigente. Referencia visual: el canvas de 12 pantallas hecho para esta ronda.
+
+**Tokens y utilidades (`globals.css`):** `ember` = tiempo/urgencia (cuenta regresiva, "En camino", patrocinado); `live-500` queda reservado para peligro; `plum`; fuentes Outfit (display) y Manrope (texto) con `next/font`. Utilidades: `.glass`, `.glass-strong`, `.bg-grad` (menta→lila, texto oscuro encima), `.text-grad`, `.aurora` (fondo de pantalla), `.ember-dot`, `.num` (cifras tabulares).
+
+**Componentes nuevos/cambiados:** `BottomNav` flotante con "+" central (abre `NewPinForm`), `CategoryIcon` (íconos lucide en vez de emojis; si el admin crea una categoría sin ícono se muestra su emoji), `Button` con variantes `primary` (gradiente), `ember`, `cyan`, `secondary` (vidrio), `ghost`, `danger`; `PinCard` (hero/row/compact), `SponsoredCard`, `BottomSheet`. La variante `accent` se migró a `primary`.
+
+**Pantallas:** `/home` ("Ahora", ahora es la pantalla de aterrizaje), `/map`, amigos, perfil, `pin/[id]`, chats, modales, comunidades, propiedades, onboarding y auth. Los emojis se reemplazaron por íconos salvo las banderas de idioma del perfil. Los pasos de rediseño de pantallas secundarias fueron en parte mecánicos (fondos `aurora`, tarjetas `glass`); conviene una revisión visual en dispositivo.
+
+**Mapa sin key ni costo:** MapLibre GL + teselas vectoriales de [OpenFreeMap](https://openfreemap.org) (sin API key, sin registro). No existe estilo oscuro oficial, así que `lib/map/nocturnaStyle.ts` descarga el estilo `positron` y lo recolorea en runtime a la paleta "Nocturna" (si la descarga falla, se usa el estilo claro tal cual). **La atribución (OpenMapTiles / OpenStreetMap, ODbL) debe seguir visible.** La CSP permite `https://tiles.openfreemap.org` en `img-src` y `connect-src` (meta en `layout.tsx` y `CSP_REPORT_ONLY` en `next.config.ts`). Alternativas si el servicio gratuito deja de servir: autohospedar con PMTiles/Protomaps o usar un proveedor con plan propio.
+
+**Pantallas nuevas:**
+- `pin/[id]/live` ("En vivo"): cuenta regresiva en segundos, mapa del punto de encuentro con quienes comparten ubicación (`components/map/LiveMap.tsx`), estado "Llegó/En camino" por integrante en tiempo real (canal de `pin_members`) y botón "Ya llegué" (`useConfirmArrival`, usa la columna existente `confirmed_attendance`; la policy de update solo permite la fila propia). Sin migraciones.
+- `pin/[id]/connect/[userId]` ("Conexión"): compatibilidad calculada en `lib/match.ts` (intereses 50 %, objetivos 30 %, idiomas 20 %; coeficiente de solapamiento; las dimensiones sin datos se excluyen y se renormalizan los pesos). Acciones: mensaje, agregar a amigos, seguir explorando.
+
+**Sin verificar en este entorno:** carga real de teselas de OpenFreeMap, `next build` (las fuentes de Google necesitan red), build Capacitor con las rutas dinámicas nuevas, y que el realtime de `pin_members` esté habilitado en el proyecto de Supabase.
+
 ## 8. Base de datos (Supabase / Postgres)
 
 Ver `supabase/migrations/`:
@@ -252,6 +270,8 @@ El esquema vive en **exactamente 4 archivos**, sin migraciones incrementales sue
 **Onboarding:** `signup` → Supabase Auth crea el usuario → trigger `handle_new_user` crea su fila en `profiles` → `step-1` a `step-4` recolectan datos → `CompleteOnboarding` (caso de uso) valida y guarda todo de una vez, marcando `onboarding_completed = true`.
 
 **Crear y unirse a un pin:** un usuario crea un pin en el mapa → otros lo ven y se unen (`pin_members`) → el trigger `check_pin_capacity` evita que se pase del límite → dentro del pin hay chat grupal (`pin_messages`) y un botón para generar un icebreaker con IA (`api/icebreaker`, con cooldown por pin).
+
+**En vivo y conexión:** dentro de un pin activo, un miembro abre "En vivo" → ve la cuenta regresiva, el mapa y quién ya llegó → toca "Ya llegué" (`pin_members.confirmed_attendance = true`) → cuando dos miembros llegaron, cada uno puede abrir la pantalla de conexión del otro, ver la compatibilidad y escribirle o agregarlo.
 
 **Moderación desde admin:** un admin ve la lista de usuarios/pines/reportes → puede banear, otorgar Pro o verificar una cuenta → esas mutaciones pasan por RLS + el trigger de protección (sección 6) que solo las permite si `is_admin(auth.uid())` es verdadero.
 

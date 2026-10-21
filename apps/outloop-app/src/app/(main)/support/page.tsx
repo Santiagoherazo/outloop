@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Send, CheckCircle2 } from 'lucide-react'
+import { ArrowLeft, Send, CheckCircle2, Lock } from 'lucide-react'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import { useMySupportTickets, useCreateSupportTicket } from '@/lib/hooks/useSupport'
 import { useModules } from '@/lib/hooks/useModules'
@@ -44,8 +44,8 @@ export default function SupportPage() {
   // mostramos nada todavía (evita el parpadeo "disponible → bloqueado").
   if (!modulesLoading && !isEnabled('support')) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-ink-950 text-center p-8">
-        <p className="text-3xl mb-3">🔒</p>
+      <div className="flex flex-col items-center justify-center min-h-screen aurora text-center p-8">
+        <div className="w-14 h-14 mx-auto mb-3 rounded-full glass flex items-center justify-center text-accent-400"><Lock className="w-6 h-6" /></div>
         <p className="text-sm font-medium text-mist-300">Soporte no está disponible en este momento</p>
         <button onClick={() => router.back()} className="mt-4 text-sm text-accent-500 font-medium">
           Volver
@@ -55,10 +55,10 @@ export default function SupportPage() {
   }
 
   return (
-    <div className="relative min-h-screen bg-ink-950 overflow-hidden">
+    <div className="relative min-h-screen aurora overflow-hidden">
       <div className="pointer-events-none absolute -z-10 -top-24 left-1/2 -translate-x-1/2 w-[32rem] h-[32rem] rounded-full bg-cyan-500/10 blur-[110px]" />
 
-      <div className="bg-ink-900/90 backdrop-blur-md border-b border-ink-700 sticky top-0 z-10">
+      <div className="bg-ink-900/90 backdrop-blur-md border-b border-white/10 sticky top-0 z-10">
         <div className="flex items-center gap-3 px-4 py-3">
           <button onClick={() => router.back()} className="p-2 -ml-2 rounded-xl hover:bg-ink-800">
             <ArrowLeft className="w-5 h-5 text-mist-300" />
@@ -152,7 +152,7 @@ export default function SupportPage() {
                     </span>
                   </div>
                   {ticket.admin_response && (
-                    <div className="mt-3 pt-3 border-t border-ink-700">
+                    <div className="mt-3 pt-3 border-t border-white/10">
                       <p className="text-[10px] font-semibold text-cyan-400 uppercase tracking-wide mb-1">Respuesta de Outloop</p>
                       <p className="text-xs text-mist-300">{ticket.admin_response}</p>
                     </div>

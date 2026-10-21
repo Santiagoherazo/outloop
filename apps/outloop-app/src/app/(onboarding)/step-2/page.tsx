@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useOnboardingStore } from '@/modules/onboarding/ui/store'
 import { Button } from '@/components/ui/Button'
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Briefcase, Handshake, Compass, Heart, type LucideIcon } from 'lucide-react'
 import type { UserGoalValue } from '@outloop/domain'
 
 const LANGUAGES = [
@@ -18,11 +18,11 @@ const LANGUAGES = [
   { code: '中文', flag: '🇨🇳' },
 ]
 
-const GOALS: { value: UserGoalValue; emoji: string; label: string; desc: string }[] = [
-  { value: 'networking', emoji: '💼', label: 'Networking', desc: 'Conectar con profesionales' },
-  { value: 'friends', emoji: '🤝', label: 'Amigos', desc: 'Hacer nuevos amigos' },
-  { value: 'experiences', emoji: '🌟', label: 'Experiencias', desc: 'Vivir aventuras únicas' },
-  { value: 'romantic', emoji: '💫', label: 'Conexión', desc: 'Conocer a alguien especial' },
+const GOALS: { value: UserGoalValue; Icon: LucideIcon; label: string; desc: string }[] = [
+  { value: 'networking', Icon: Briefcase, label: 'Networking', desc: 'Conectar con profesionales' },
+  { value: 'friends', Icon: Handshake, label: 'Amigos', desc: 'Hacer nuevos amigos' },
+  { value: 'experiences', Icon: Compass, label: 'Experiencias', desc: 'Vivir aventuras únicas' },
+  { value: 'romantic', Icon: Heart, label: 'Conexión', desc: 'Conocer a alguien especial' },
 ]
 
 export default function Step2() {
@@ -86,7 +86,7 @@ export default function Step2() {
             ¿Qué buscas en Outloop? <span className="text-mist-500 font-normal">(puedes elegir varios)</span>
           </label>
           <div className="grid grid-cols-2 gap-3">
-            {GOALS.map(({ value, emoji, label, desc }) => (
+            {GOALS.map(({ value, Icon, label, desc }) => (
               <button
                 key={value}
                 onClick={() => setGoals(toggle(goals, value))}
@@ -96,7 +96,7 @@ export default function Step2() {
                     : 'border-ink-700 bg-ink-900 hover:border-mist-500'
                 }`}
               >
-                <div className="text-2xl mb-1">{emoji}</div>
+                <Icon className="w-6 h-6 mb-1.5 text-accent-400" />
                 <div className="text-sm font-semibold text-mist-050">{label}</div>
                 <div className="text-xs text-mist-500 mt-0.5">{desc}</div>
               </button>
@@ -114,7 +114,7 @@ export default function Step2() {
           >
             <ArrowLeft className="w-4 h-4" />
           </Button>
-          <Button onClick={handleNext} size="lg" variant="accent" fullWidth className="gap-2">
+          <Button onClick={handleNext} size="lg" variant="primary" fullWidth className="gap-2">
             Continuar <ArrowRight className="w-4 h-4" />
           </Button>
         </div>

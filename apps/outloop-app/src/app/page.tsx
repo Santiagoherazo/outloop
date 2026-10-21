@@ -5,5 +5,5 @@ import { redirect } from 'next/navigation'
 // This redirect() only fires as a fallback if the proxy didn't catch it
 // (e.g. Supabase env vars missing in a given environment).
 export default function Home() {
-  redirect('/map')
+  redirect('/home')
 }

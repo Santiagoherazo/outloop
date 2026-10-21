@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/Button'
 import { CategoryBadge } from '@/components/ui/CategoryBadge'
 import { Countdown } from '@/components/ui/Countdown'
 import { StoriesBar } from '@/components/friends/Stories'
-import { ArrowLeft, UserCheck, UserX, MapPin, MessageCircle, Navigation, NavigationOff } from 'lucide-react'
+import { ArrowLeft, UserCheck, UserX, MapPin, MessageCircle, Navigation, NavigationOff, Users, Handshake, Camera, Video, Hourglass, Home, Plane, Check } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useShareLocation, useStopSharingLocation, useAutoShareLocation } from '@/lib/hooks/useFriendLocations'
@@ -95,10 +95,10 @@ export default function FriendsPage() {
   const setTab = setRawTab
 
   return (
-    <div className="min-h-screen bg-ink-950 flex flex-col">
+    <div className="min-h-screen aurora flex flex-col">
       {/* Header flotante — sin barra sólida, mismos iconos circulares que Perfil */}
       <div className="flex items-center justify-between px-4 pt-4 pb-1">
-        <button onClick={() => router.back()} className="w-9 h-9 rounded-full bg-ink-900 border border-ink-800 flex items-center justify-center">
+        <button onClick={() => router.back()} aria-label="Volver" className="w-11 h-11 rounded-full glass flex items-center justify-center">
           <ArrowLeft className="w-4 h-4 text-mist-500" />
         </button>
         <div className="flex items-center gap-2">
@@ -111,7 +111,7 @@ export default function FriendsPage() {
                 'flex items-center gap-1.5 text-xs font-medium rounded-full px-3 py-2 transition-colors border',
                 sharingLocation
                   ? 'bg-cyan-500 border-cyan-500 text-ink-950'
-                  : 'bg-ink-900 border-ink-800 text-mist-300 hover:text-mist-050'
+                  : 'glass border-transparent text-mist-300 hover:text-mist-050'
               )}
             >
               {sharingLocation
@@ -121,7 +121,7 @@ export default function FriendsPage() {
             </button>
           )}
           {totalNotifs > 0 && (
-            <span className="bg-live-500 text-mist-050 text-xs font-bold rounded-full w-9 h-9 flex items-center justify-center">
+            <span className="bg-ember-500 text-ink-950 text-xs font-bold rounded-full w-9 h-9 num flex items-center justify-center">
               {totalNotifs}
             </span>
           )}
@@ -129,30 +129,30 @@ export default function FriendsPage() {
       </div>
 
       <div className="px-4 pt-2">
-        <h1 className="text-xl font-semibold text-mist-050 tracking-tight">Amigos</h1>
+        <h1 className="font-display text-3xl font-bold text-mist-050 tracking-tight">Amigos</h1>
         {friends.length > 0 && userLocation && !isEnabled('location_share') && getModule('location_share')?.disabledReason && (
           <p className="text-[11px] text-mist-500 mt-1">
-            📍 Compartir ubicación: {getModule('location_share')?.disabledReason}
+            Compartir ubicación: {getModule('location_share')?.disabledReason}
           </p>
         )}
       </div>
 
       {/* Selector en cápsula — mismo patrón "Room / Chat" del mockup */}
       <div className="px-4 pt-3">
-        <div className="inline-flex items-center gap-1 bg-ink-900 border border-ink-800 rounded-full p-1">
+        <div className="inline-flex items-center gap-1 glass rounded-full p-1">
           {TABS.map(t => (
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
               className={cn(
-                'flex items-center gap-1.5 text-xs font-medium rounded-full px-3.5 py-2 transition-colors',
-                tab === t.key ? 'bg-mist-050 text-ink-950' : 'text-mist-500 hover:text-mist-300'
+                'flex items-center gap-1.5 text-xs font-semibold rounded-full px-3.5 min-h-[40px] transition-colors',
+                tab === t.key ? 'bg-grad text-ink-950' : 'text-mist-500 hover:text-mist-300'
               )}
             >
               {t.label}
               {!!t.badge && t.badge > 0 && (
-                <span className={cn('text-[10px] font-bold rounded-full px-1.5 py-0.5',
-                  tab === t.key ? 'bg-white/20 text-white' : 'bg-ink-800 text-mist-500')}>
+                <span className={cn('text-[10px] font-bold rounded-full px-1.5 py-0.5 num',
+                  tab === t.key ? 'bg-ink-950/20 text-ink-950' : 'bg-ink-800 text-mist-500')}>
                   {t.badge}
                 </span>
               )}
@@ -176,19 +176,19 @@ export default function FriendsPage() {
           <>
             {lC && <Spinner />}
             {!lC && conversations.length === 0 && (
-              <Empty icon="💬" title="Sin conversaciones aún"
+              <Empty icon={<MessageCircle className="w-7 h-7" />} title="Sin conversaciones aún"
                 desc="Ve al perfil de un amigo y toca Mensaje para iniciar un chat" />
             )}
             {conversations.map(({ friend, last_message, unread }) => (
               <button
                 key={friend.id}
                 onClick={() => router.push(`/friends/chat/${friend.id}`)}
-                className="w-full bg-ink-900 border border-ink-800 rounded-3xl p-4 flex items-center gap-3 hover:border-mist-500/60 transition-colors"
+                className="w-full glass rounded-3xl p-4 flex items-center gap-3 hover:border-mist-500/60 transition-colors"
               >
                 <div className="relative">
                   <Avatar profile={friend} size="md" showLocalBadge />
                   {unread > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-cyan-500 text-ink-950 text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
+                    <span className="absolute -top-1 -right-1 bg-grad text-ink-950 text-[10px] font-bold rounded-full w-5 h-5 num flex items-center justify-center">
                       {unread}
                     </span>
                   )}
@@ -198,10 +198,10 @@ export default function FriendsPage() {
                     {friend.display_name}
                   </p>
                   <p className="text-xs text-mist-500 truncate mt-0.5">
-                    {last_message.media_type === 'image' && '📷 Foto'}
-                    {last_message.media_type === 'video' && '🎥 Video'}
+                    {last_message.media_type === 'image' && <span className="inline-flex items-center gap-1"><Camera className="w-3 h-3" />Foto</span>}
+                    {last_message.media_type === 'video' && <span className="inline-flex items-center gap-1"><Video className="w-3 h-3" />Video</span>}
                     {last_message.content && last_message.content}
-                    {last_message.expires_at && ' ⏳'}
+                    {last_message.expires_at && <Hourglass className="inline w-3 h-3 ml-1 text-ember-500" />}
                   </p>
                 </div>
                 <MessageCircle className={cn('w-4 h-4 flex-shrink-0', unread > 0 ? 'text-cyan-400' : 'text-ink-700')} />
@@ -215,24 +215,26 @@ export default function FriendsPage() {
           <>
             {lF && <Spinner />}
             {!lF && friends.length === 0 && (
-              <Empty icon="👥" title="Aún no tienes amigos en Outloop"
+              <Empty icon={<Users className="w-7 h-7" />} title="Aún no tienes amigos en Outloop"
                 desc="Visita el perfil de alguien en un outloop y agrégalo" />
             )}
             {friends.map(f => {
               const hasStory = storiesMap.has(f.id)
               const hasUnviewedStory = hasStory && (storiesMap.get(f.id) ?? []).some((s: Story) => !s.viewed)
               return (
-                <div key={f.id} className="bg-ink-900 border border-ink-800 rounded-3xl p-4 flex items-center gap-3">
+                <div key={f.id} className="glass rounded-3xl p-4 flex items-center gap-3">
                   <button onClick={() => router.push(`/profile/${f.id}`)}>
                     <Avatar profile={f} size="md" showLocalBadge active={hasUnviewedStory} />
                   </button>
                   <div className="flex-1 min-w-0">
                     <button onClick={() => router.push(`/profile/${f.id}`)}
-                      className="text-sm font-semibold text-mist-050 hover:text-cyan-400 block text-left truncate">
+                      className="font-display text-base font-semibold text-mist-050 hover:text-accent-400 block text-left truncate min-h-[24px]">
                       {f.display_name}
                     </button>
                     <p className="text-xs text-mist-500 mt-0.5">
-                      {f.is_local ? '🏠 Local' : `✈️ ${f.home_country ?? 'Visitante'}`}
+                      {f.is_local
+                        ? <span className="inline-flex items-center gap-1"><Home className="w-3 h-3" />Local</span>
+                        : <span className="inline-flex items-center gap-1"><Plane className="w-3 h-3" />{f.home_country ?? 'Visitante'}</span>}
                     </p>
                   </div>
                   {chatsEnabled && (
@@ -259,11 +261,11 @@ export default function FriendsPage() {
           <>
             {lR && <Spinner />}
             {!lR && requests.length === 0 && (
-              <Empty icon="🤝" title="Sin solicitudes pendientes"
+              <Empty icon={<Handshake className="w-7 h-7" />} title="Sin solicitudes pendientes"
                 desc="Cuando alguien te agregue, aparecerá aquí" />
             )}
             {requests.map(req => (
-              <div key={req.id} className="bg-ink-900 border border-ink-800 rounded-3xl p-4">
+              <div key={req.id} className="glass rounded-3xl p-4">
                 <div className="flex items-center gap-3 mb-3">
                   <button onClick={() => router.push(`/profile/${req.requester?.id}`)}>
                     <Avatar profile={req.requester!} size="md" showLocalBadge />
@@ -275,7 +277,7 @@ export default function FriendsPage() {
                 </div>
                 <div className="flex gap-2">
                   <Button onClick={() => acceptFriend.mutate(req.requester_id)}
-                    loading={acceptFriend.isPending} variant="accent" size="sm" className="flex-1 gap-1.5">
+                    loading={acceptFriend.isPending} variant="primary" size="sm" className="flex-1 gap-1.5">
                     <UserCheck className="w-3.5 h-3.5" /> Aceptar
                   </Button>
                   <Button onClick={() => removeFriend.mutate(req.requester_id)}
@@ -293,11 +295,11 @@ export default function FriendsPage() {
           <>
             {lI && <Spinner />}
             {!lI && invites.length === 0 && (
-              <Empty icon="📍" title="Sin invitaciones pendientes"
+              <Empty icon={<MapPin className="w-7 h-7" />} title="Sin invitaciones pendientes"
                 desc="Cuando un amigo te invite a un outloop, aparecerá aquí" />
             )}
             {invites.map(inv => (
-              <div key={inv.id} className="bg-ink-900 border border-ink-800 rounded-3xl p-4">
+              <div key={inv.id} className="glass rounded-3xl p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <Avatar profile={inv.inviter!} size="xs" />
                   <p className="text-xs text-mist-500">
@@ -307,7 +309,7 @@ export default function FriendsPage() {
                 {inv.pin && (
                   <div
                     style={{ '--hc': getMeta(inv.pin.category).color } as React.CSSProperties}
-                    className="hero-surface relative overflow-hidden rounded-2xl p-3 mb-3 border border-ink-700/60"
+                    className="hero-surface relative overflow-hidden rounded-2xl p-3 mb-3 border border-white/10"
                   >
                     <span className="absolute -right-2 -bottom-2 text-5xl leading-none opacity-15 select-none pointer-events-none" aria-hidden>
                       {getMeta(inv.pin.category).emoji}
@@ -333,8 +335,8 @@ export default function FriendsPage() {
                         { onError: (e: Error) => setInviteError(e.message || 'No se pudo unir al outloop') }
                       )
                     }}
-                    loading={respondInvite.isPending} variant="accent" size="sm" className="flex-1">
-                    ✅ Aceptar y unirme
+                    loading={respondInvite.isPending} variant="primary" size="sm" className="flex-1">
+                    <Check className="w-3.5 h-3.5 mr-1" /> Aceptar y unirme
                   </Button>
                   <Button
                     onClick={() => {
@@ -367,15 +369,15 @@ export default function FriendsPage() {
 function Spinner() {
   return (
     <div className="flex justify-center py-10">
-      <div className="w-7 h-7 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+      <div className="w-7 h-7 border-2 border-accent-400 border-t-transparent rounded-full animate-spin" />
     </div>
   )
 }
 
-function Empty({ icon, title, desc }: { icon: string; title: string; desc: string }) {
+function Empty({ icon, title, desc }: { icon: React.ReactNode; title: string; desc: string }) {
   return (
     <div className="text-center py-12">
-      <p className="text-4xl mb-3">{icon}</p>
+      <div className="w-14 h-14 mx-auto mb-3 rounded-full glass flex items-center justify-center text-accent-400">{icon}</div>
       <p className="text-sm font-medium text-mist-300">{title}</p>
       <p className="text-xs text-mist-500 mt-1">{desc}</p>
     </div>

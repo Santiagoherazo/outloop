@@ -19,20 +19,18 @@ import { useCityDetection } from '@/lib/hooks/useCityDetection'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import { useMapStore, useCityStore } from '@/lib/stores'
 import { PinCategory } from '@/types'
-import { Plus, RefreshCw, Search } from 'lucide-react'
-import Link from 'next/link'
+import { RefreshCw, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { BottomNav } from '@/components/ui/BottomNav'
 import { FeatureBoundary } from '@/shared/components/FeatureBoundary'
 import { QueryError } from '@/shared/components/QueryError'
-import { Avatar } from '@/components/ui/Avatar'
 import { CityChangePrompt } from '@/components/map/CityChangePrompt'
 
 export default function MapPage() {
   useGeolocation() // arranca GPS + centra mapa automáticamente
   useCityDetection() // compara el GPS contra las ciudades activas y arma el prompt sí/no
 
-  const { userId, profile } = useCurrentUser()
+  const { userId } = useCurrentUser()
   const activeCityKey = useCityStore((s) => s.activeCityKey)
 
   const {
@@ -62,51 +60,26 @@ export default function MapPage() {
         />
       </div>
 
-      {/* Header estilo "Discover" del mockup — degradado navy para legibilidad sobre el mapa */}
-      <div className="absolute top-0 left-0 right-0 z-10 pointer-events-none bg-gradient-to-b from-ink-950/90 via-ink-950/50 to-transparent pb-8">
-        <div className="pointer-events-auto flex items-start justify-between px-4 pt-4">
-          <div>
-            <h1 className="text-2xl font-bold text-mist-050 tracking-tight leading-none">Discover</h1>
-            <p className="text-cyan-400 font-medium text-sm mt-1">Work The Room</p>
+      {/* Cabecera: degradado para legibilidad sobre el mapa + chips de vidrio */}
+      <div className="absolute top-0 left-0 right-0 z-10 pointer-events-none bg-gradient-to-b from-ink-950/95 via-ink-950/60 to-transparent pb-10">
+        <div className="pointer-events-auto flex items-center gap-2.5 px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[72px]">
+          <div className="glass-strong flex-1 flex items-center gap-2.5 h-[52px] px-[18px] rounded-full text-mist-300">
+            <Search className="w-[18px] h-[18px] flex-shrink-0" />
+            <span className="text-sm truncate">Planes y lugares cerca de ti</span>
           </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => refetch()}
-              className={cn(
-                'w-10 h-10 rounded-full bg-ink-900/80 backdrop-blur-md border border-ink-800 flex items-center justify-center text-mist-300 transition-all',
-                isFetching && 'animate-spin text-cyan-400'
-              )}
-              aria-label="Actualizar outloops cercanos"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-
-            <Link href="/profile" className="relative">
-              {profile ? (
-                <Avatar profile={profile} size="sm" />
-              ) : (
-                <div className="w-10 h-10 rounded-full bg-ink-900/80 backdrop-blur-md border border-ink-800" />
-              )}
-              {notifCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-live-500 text-mist-050 text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center border-2 border-ink-950">
-                  {notifCount > 9 ? '9+' : notifCount}
-                </span>
-              )}
-            </Link>
-          </div>
+          <button
+            onClick={() => refetch()}
+            className={cn(
+              'w-[52px] h-[52px] rounded-full glass-strong flex items-center justify-center text-mist-300 transition-all flex-shrink-0',
+              isFetching && 'animate-spin text-brand-500'
+            )}
+            aria-label="Actualizar outloops cercanos"
+          >
+            <RefreshCw className="w-[18px] h-[18px]" />
+          </button>
         </div>
 
-        {/* Barra de búsqueda — mismo patrón "Search Event" del mockup */}
-        <div className="pointer-events-auto px-4 mt-3.5">
-          <div className="flex items-center gap-2.5 bg-ink-900/70 backdrop-blur-md border border-ink-700/70 rounded-full px-4 py-2.5 text-mist-500">
-            <Search className="w-4 h-4 flex-shrink-0" />
-            <span className="text-sm">Buscar outloop</span>
-          </div>
-        </div>
-
-        {/* Filtros de categoría */}
-        <div className="pointer-events-auto px-4 mt-3">
+        <div className="pointer-events-auto px-5 mt-3">
           <CategoryFilter
             selected={selectedCategory}
             onChange={(cat) => setSelectedCategory(cat as PinCategory | null)}
@@ -115,36 +88,21 @@ export default function MapPage() {
 
         {/* Si falla la carga de pines, el mapa NO se bloquea (sigue
             siendo el módulo núcleo, ver AUD-07 de la auditoría) pero
-            antes esto se veía exactamente igual que "no hay outloops
-            cerca" — sin ningún aviso. Ahora es explícito y se puede
-            reintentar sin recargar toda la página. */}
+            antes esto se veía igual que "no hay outloops cerca". */}
         {pinsError && (
-          <div className="pointer-events-auto px-4 mt-3">
+          <div className="pointer-events-auto px-5 mt-3">
             <QueryError what="los outloops cercanos" onRetry={refetch} compact />
           </div>
         )}
 
-        {/* Aviso de mantenimiento para funciones internas del mapa (ej.
-            capa de propiedades) — el mapa en sí nunca se apaga, pero
-            sus piezas internas sí, y si el admin dejó una razón se la
-            mostramos acá en vez de que la capa desaparezca en silencio. */}
         {!propertiesEnabled && propertiesReason && (
-          <div className="pointer-events-auto px-4 mt-3">
-            <div className="bg-ink-900/80 backdrop-blur-md border border-ink-700/70 rounded-2xl px-4 py-2.5">
-              <p className="text-xs text-mist-300">🏠 Propiedades: {propertiesReason}</p>
+          <div className="pointer-events-auto px-5 mt-3">
+            <div className="glass rounded-2xl px-4 py-2.5">
+              <p className="text-xs text-mist-300">Propiedades: {propertiesReason}</p>
             </div>
           </div>
         )}
       </div>
-
-      {/* FAB crear outloop — amarillo de acento, encima del BottomSheet */}
-      <button
-        onClick={() => setShowNewPinModal(true)}
-        className="absolute bottom-64 right-4 z-20 bg-accent-500 text-ink-950 rounded-full w-14 h-14 flex items-center justify-center shadow-lg shadow-black/40 hover:bg-accent-400 active:scale-95 transition-all"
-        aria-label="Crear outloop"
-      >
-        <Plus className="w-6 h-6" strokeWidth={2.5} />
-      </button>
 
       <BottomSheet pins={pins} loading={isLoading} />
       <FeatureBoundary name="bottom-nav">

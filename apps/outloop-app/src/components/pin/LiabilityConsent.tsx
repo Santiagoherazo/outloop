@@ -22,7 +22,7 @@ export function LiabilityConsent({ checked, onChange }: LiabilityConsentProps) {
   const [expanded, setExpanded] = useState(false)
 
   return (
-    <div className="rounded-2xl border border-ink-700 bg-ink-950 p-3.5">
+    <div className="rounded-2xl glass p-3.5">
       <label className="flex items-start gap-2.5 cursor-pointer">
         <input
           type="checkbox"

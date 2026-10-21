@@ -3,7 +3,7 @@
 import { Property } from '@/types'
 import { formatPrice, cn } from '@/lib/utils'
 import { Avatar } from '@/components/ui/Avatar'
-import { BedDouble, Bath, Ruler, MapPin, Star, ShieldCheck } from 'lucide-react'
+import { BedDouble, Bath, Ruler, MapPin, Star, ShieldCheck, Home } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 interface PropertyCardProps {
@@ -43,7 +43,7 @@ export function PropertyCard({ property, compact = false, className }: PropertyC
         <img src={photo} alt={property.title} className="absolute inset-0 w-full h-full object-cover" />
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-[#e8b44a]/20 to-ink-900 flex items-center justify-center">
-          <span className="text-[72px] leading-none opacity-20 select-none" aria-hidden>🏠</span>
+          <Home className="w-16 h-16 opacity-20 text-mist-050" aria-hidden="true" />
         </div>
       )}
 

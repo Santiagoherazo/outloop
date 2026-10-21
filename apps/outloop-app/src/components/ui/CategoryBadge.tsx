@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils'
 import { useCategories } from '@/lib/hooks/useCategories'
+import { CategoryIcon } from '@/components/ui/CategoryIcon'
 
 interface CategoryBadgeProps {
   category: string
@@ -19,7 +20,7 @@ export function CategoryBadge({ category, size = 'md', className }: CategoryBadg
       )}
       style={{ backgroundColor: `color-mix(in srgb, ${meta.color} 18%, transparent)`, color: meta.color }}
     >
-      <span>{meta.emoji}</span>
+      <CategoryIcon category={category} emoji={meta.emoji} className="w-3.5 h-3.5" />
       <span>{meta.label}</span>
     </span>
   )
@@ -38,10 +39,10 @@ export function CategoryFilter({ selected, onChange }: CategoryFilterProps) {
       <button
         onClick={() => onChange(null)}
         className={cn(
-          'flex-shrink-0 rounded-full text-xs font-semibold px-3.5 py-2 transition-all',
+          'flex-shrink-0 rounded-full text-xs font-bold px-4 min-h-11 transition-all',
           !selected
             ? 'bg-mist-050 text-ink-950'
-            : 'bg-ink-900/70 backdrop-blur-md text-mist-300 border border-ink-700/70 hover:border-mist-500'
+            : 'glass text-mist-300 hover:border-mist-500'
         )}
       >
         Todos
@@ -51,13 +52,13 @@ export function CategoryFilter({ selected, onChange }: CategoryFilterProps) {
           key={meta.key}
           onClick={() => onChange(selected === meta.key ? null : meta.key)}
           className={cn(
-            'flex-shrink-0 flex items-center gap-1.5 rounded-full text-xs font-semibold px-3.5 py-2 transition-all',
+            'flex-shrink-0 flex items-center gap-1.5 rounded-full text-xs font-bold px-4 min-h-11 transition-all',
             selected === meta.key
               ? 'bg-mist-050 text-ink-950'
-              : 'bg-ink-900/70 backdrop-blur-md text-mist-300 border border-ink-700/70 hover:border-mist-500'
+              : 'glass text-mist-300 hover:border-mist-500'
           )}
         >
-          <span>{meta.emoji}</span>
+          <CategoryIcon category={meta.key} emoji={meta.emoji} className="w-3.5 h-3.5" />
           <span>{meta.label}</span>
         </button>
       ))}

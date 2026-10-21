@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { ArrowLeft, Send, Image as ImageIcon, Clock, Check, CheckCheck, X, Play, MoreVertical, UserX } from 'lucide-react'
+import { ArrowLeft, Send, Image as ImageIcon, Clock, Check, CheckCheck, X, Play, MoreVertical, UserX, Home, Plane, MessageCircle, Hourglass } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
@@ -85,16 +85,16 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
   }
 
   return (
-    <div className="flex flex-col h-full bg-ink-900">
+    <div className="flex flex-col h-full aurora">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-ink-700 bg-ink-900 sticky top-0 z-10">
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-white/10 glass-strong sticky top-0 z-10">
         <button onClick={() => router.back()} className="p-1.5 rounded-xl hover:bg-ink-800">
           <ArrowLeft className="w-5 h-5 text-mist-300" />
         </button>
         <Avatar profile={friend} size="sm" />
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-mist-050 truncate">{friend.display_name}</p>
-          <p className="text-[10px] text-mist-500">{friend.is_local ? '🏠 Local' : '✈️ Visitante'}</p>
+          <p className="text-[10px] text-mist-500">{friend.is_local ? <span className="inline-flex items-center gap-1"><Home className="w-3 h-3" />Local</span> : <span className="inline-flex items-center gap-1"><Plane className="w-3 h-3" />Visitante</span>}</p>
         </div>
         <div className="relative">
           <button onClick={() => setShowMenu((s) => !s)} className="p-1.5 rounded-xl hover:bg-ink-800">
@@ -121,12 +121,12 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
         {isLoading && (
           <div className="flex justify-center py-10">
-            <div className="w-6 h-6 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-6 h-6 border-2 border-accent-400 border-t-transparent rounded-full animate-spin" />
           </div>
         )}
         {!isLoading && messages.length === 0 && (
           <div className="text-center py-12">
-            <p className="text-3xl mb-2">👋</p>
+            <div className="w-14 h-14 mx-auto mb-3 rounded-full glass flex items-center justify-center text-accent-400"><MessageCircle className="w-6 h-6" /></div>
             <p className="text-sm text-mist-500">¡Empieza la conversación con {friend.display_name}!</p>
           </div>
         )}
@@ -157,7 +157,7 @@ export function DirectChat({ myUserId, friend }: DirectChatProps) {
       )}
 
       {/* Input */}
-      <div className="border-t border-ink-700 p-3 bg-ink-900">
+      <div className="border-t border-white/10 p-3 glass-strong">
         {/* Ephemeral toggle */}
         <div className="flex items-center gap-2 mb-2">
           <button
@@ -283,11 +283,11 @@ function DmBubble({ msg, isOwn }: { msg: DirectMessage; isOwn: boolean }) {
         {msg.content && (
           <div className={cn(
             'rounded-2xl px-3.5 py-2 text-sm',
-            isOwn ? 'bg-cyan-500 text-ink-950 font-medium rounded-tr-sm' : 'bg-ink-800 text-mist-050 rounded-tl-sm',
+            isOwn ? 'bg-grad text-ink-950 font-medium rounded-tr-sm' : 'bg-ink-800 text-mist-050 rounded-tl-sm',
             isEphemeral && isOwn && 'bg-amber-500',
             isEphemeral && !isOwn && 'bg-amber-400/15 border border-amber-400/30 text-amber-300'
           )}>
-            {isEphemeral && <span className="text-[10px] opacity-70 block mb-0.5">⏳ Efímero</span>}
+            {isEphemeral && <span className="text-[10px] opacity-70 mb-0.5 flex items-center gap-1"><Hourglass className="w-3 h-3" />Efímero</span>}
             {msg.content}
           </div>
         )}
@@ -297,7 +297,7 @@ function DmBubble({ msg, isOwn }: { msg: DirectMessage; isOwn: boolean }) {
           <span className="text-[10px] text-mist-500">{timeAgo(msg.created_at)}</span>
           {isOwn && (
             msg.seen_at
-              ? <span title="Visto"><CheckCheck className="w-3 h-3 text-cyan-500" /></span>
+              ? <span title="Visto"><CheckCheck className="w-3 h-3 text-accent-400" /></span>
               : msg.delivered_at
                 ? <span title="Entregado"><CheckCheck className="w-3 h-3 text-mist-500" /></span>
                 : <span title="Enviado"><Check className="w-3 h-3 text-mist-500" /></span>

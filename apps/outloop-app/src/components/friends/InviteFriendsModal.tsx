@@ -6,7 +6,7 @@ import { useInviteToPin } from '@/lib/hooks/usePins'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
-import { X, Send, Check } from 'lucide-react'
+import { X, Send, Check, Users } from 'lucide-react'
 import { Profile } from '@/types'
 
 interface InviteFriendsModalProps {
@@ -37,8 +37,8 @@ export function InviteFriendsModal({ pinId, pinTitle, currentMembers, onClose }:
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4">
-      <div className="bg-ink-900 rounded-3xl w-full max-w-sm max-h-[80vh] flex flex-col animate-slide-up">
-        <div className="flex items-center justify-between p-5 border-b border-ink-700">
+      <div className="glass-strong rounded-3xl w-full max-w-sm max-h-[80vh] flex flex-col animate-slide-up">
+        <div className="flex items-center justify-between p-5 border-b border-white/10">
           <div>
             <h2 className="text-base font-semibold text-mist-050">Invitar amigos</h2>
             <p className="text-xs text-mist-500 mt-0.5 truncate max-w-[220px]">{pinTitle}</p>
@@ -51,12 +51,12 @@ export function InviteFriendsModal({ pinId, pinTitle, currentMembers, onClose }:
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {isLoading && (
             <div className="flex justify-center py-8">
-              <div className="w-6 h-6 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+              <div className="w-6 h-6 border-2 border-accent-400 border-t-transparent rounded-full animate-spin" />
             </div>
           )}
           {!isLoading && available.length === 0 && (
             <div className="text-center py-8">
-              <p className="text-2xl mb-2">👥</p>
+              <div className="w-14 h-14 mx-auto mb-3 rounded-full glass flex items-center justify-center text-accent-400"><Users className="w-6 h-6" /></div>
               <p className="text-sm font-medium text-mist-300">
                 {friends.length === 0
                   ? 'Aún no tienes amigos en Outloop'
@@ -67,12 +67,12 @@ export function InviteFriendsModal({ pinId, pinTitle, currentMembers, onClose }:
           {available.map(friend => {
             const isInvited = invited.has(friend.id)
             return (
-              <div key={friend.id} className="flex items-center gap-3 p-3 rounded-2xl hover:bg-ink-950">
+              <div key={friend.id} className="flex items-center gap-3 p-3 rounded-2xl hover:bg-white/5">
                 <Avatar profile={friend} size="sm" showLocalBadge />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-mist-050 truncate">{friend.display_name}</p>
                   <p className="text-xs text-mist-500">
-                    {friend.is_local ? '🏠 Local' : `✈️ ${friend.home_country ?? 'Visitante'}`}
+                    {friend.is_local ? 'Local' : (friend.home_country ?? 'Visitante')}
                   </p>
                 </div>
                 <Button
@@ -84,7 +84,7 @@ export function InviteFriendsModal({ pinId, pinTitle, currentMembers, onClose }:
                   className="gap-1.5 flex-shrink-0"
                 >
                   {isInvited
-                    ? <><Check className="w-3.5 h-3.5 text-cyan-500" />Invitado</>
+                    ? <><Check className="w-3.5 h-3.5 text-accent-400" />Invitado</>
                     : <><Send className="w-3.5 h-3.5" />Invitar</>}
                 </Button>
               </div>
@@ -92,7 +92,7 @@ export function InviteFriendsModal({ pinId, pinTitle, currentMembers, onClose }:
           })}
         </div>
 
-        <div className="p-4 border-t border-ink-700">
+        <div className="p-4 border-t border-white/10">
           <Button variant="secondary" size="md" onClick={onClose} className="w-full">Listo</Button>
         </div>
       </div>

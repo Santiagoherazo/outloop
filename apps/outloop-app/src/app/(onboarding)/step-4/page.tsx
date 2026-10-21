@@ -84,7 +84,7 @@ export default function Step4() {
       })
 
       store.reset()
-      router.replace('/map')
+      router.replace('/home')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al guardar tu perfil')
     } finally {
@@ -149,7 +149,7 @@ export default function Step4() {
         </div>
         <div className="flex justify-between text-sm">
           <span className="text-mist-500">Tipo</span>
-          <span className="font-medium text-mist-050">{store.isLocal ? '🏠 Local' : `✈️ ${store.homeCountry}`}</span>
+          <span className="font-medium text-mist-050">{store.isLocal ? 'Local' : store.homeCountry}</span>
         </div>
         <div className="flex justify-between text-sm">
           <span className="text-mist-500">Idiomas</span>
@@ -174,7 +174,7 @@ export default function Step4() {
         <Button
           onClick={handleFinish}
           loading={submitting}
-          size="lg" variant="accent" fullWidth className="gap-2"
+          size="lg" variant="primary" fullWidth className="gap-2"
         >
           <Check className="w-4 h-4" /> ¡Empezar!
         </Button>

@@ -11,7 +11,7 @@ import { ModuleGate } from '@/shared/components/ModuleGate'
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-ink-950 flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen aurora flex flex-col items-center justify-center p-4">
       <ModuleGate moduleKey="login" alwaysShowNotice>
         <LoginForm />
       </ModuleGate>
@@ -57,7 +57,7 @@ function LoginForm() {
       }
     }
 
-    router.replace('/map')
+    router.replace('/home')
   }
 
   const handleMfaVerify = async (e: React.FormEvent) => {
@@ -78,7 +78,7 @@ function LoginForm() {
       setLoading(false)
       return
     }
-    router.replace('/map')
+    router.replace('/home')
   }
 
   const handleBackupCodeRecover = async (e: React.FormEvent) => {
@@ -106,7 +106,7 @@ function LoginForm() {
           <AppLogo />
         </div>
 
-        <div className="bg-ink-900 rounded-3xl border border-ink-700 p-6">
+        <div className="glass rounded-3xl p-6">
           {!needsMfa ? (
             <>
               <h2 className="text-lg font-semibold text-mist-050 mb-5">Entrar a tu cuenta</h2>
@@ -119,7 +119,7 @@ function LoginForm() {
                   onChange={e => setPassword(e.target.value)} required
                   className="w-full px-4 py-3 rounded-2xl bg-ink-800 border border-ink-700 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500" />
                 {error && <p className="text-xs text-live-500">{error}</p>}
-                <Button type="submit" loading={loading} size="lg" variant="accent" className="w-full">Entrar</Button>
+                <Button type="submit" loading={loading} size="lg" variant="primary" className="w-full">Entrar</Button>
                 <Link href="/forgot-password" className="block text-center text-xs text-mist-500 hover:text-mist-300">
                   ¿Olvidaste tu contraseña?
                 </Link>
@@ -151,7 +151,7 @@ function LoginForm() {
                   placeholder="000000"
                   className="w-full px-4 py-3.5 rounded-2xl bg-ink-800 border border-ink-700 text-mist-050 text-center text-lg font-mono tracking-[0.5em] placeholder:text-mist-500 focus:outline-none focus:ring-2 focus:ring-accent-400" />
                 {error && <p className="text-xs text-live-500">{error}</p>}
-                <Button type="submit" loading={loading} size="lg" variant="accent" className="w-full" disabled={mfaCode.length !== 6}>
+                <Button type="submit" loading={loading} size="lg" variant="primary" className="w-full" disabled={mfaCode.length !== 6}>
                   Verificar
                 </Button>
                 <button
@@ -192,7 +192,7 @@ function LoginForm() {
                   className="w-full px-4 py-3.5 rounded-2xl bg-ink-800 border border-ink-700 text-mist-050 text-center text-lg font-mono tracking-widest placeholder:text-mist-500 focus:outline-none focus:ring-2 focus:ring-accent-400"
                 />
                 {error && <p className="text-xs text-live-500">{error}</p>}
-                <Button type="submit" loading={loading} size="lg" variant="accent" className="w-full" disabled={!backupCode}>
+                <Button type="submit" loading={loading} size="lg" variant="primary" className="w-full" disabled={!backupCode}>
                   Recuperar acceso
                 </Button>
                 <button

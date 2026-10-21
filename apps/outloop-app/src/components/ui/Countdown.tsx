@@ -35,11 +35,11 @@ export function Countdown({ expiresAt, onExpire, className, showIcon = true }: C
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 text-xs font-medium rounded-full px-2 py-0.5',
+        'num inline-flex items-center gap-1 text-xs font-bold rounded-full px-2 py-0.5',
         {
           'bg-live-500/15 text-live-500': urgency === 'critical',
-          'bg-amber-400/15 text-amber-400': urgency === 'warning',
-          'bg-ink-800 text-mist-300': urgency === 'normal',
+          'bg-ember-500/15 text-ember-500': urgency === 'warning',
+          'bg-white/10 text-mist-300': urgency === 'normal',
         },
         className
       )}

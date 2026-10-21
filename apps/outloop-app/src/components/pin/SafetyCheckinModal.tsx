@@ -36,10 +36,10 @@ export function SafetyCheckinModal({ pinId, pinTitle, myUserId, onClose }: Safet
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60" onClick={onClose}>
       <div
-        className="bg-ink-900 rounded-3xl w-full max-w-sm max-h-[80vh] flex flex-col animate-slide-up"
+        className="glass-strong rounded-3xl w-full max-w-sm max-h-[80vh] flex flex-col animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-5 border-b border-ink-700">
+        <div className="flex items-center justify-between p-5 border-b border-white/10">
           <div>
             <h2 className="text-base font-semibold text-mist-050 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-brand-400" /> Avisar a un amigo
@@ -56,12 +56,12 @@ export function SafetyCheckinModal({ pinId, pinTitle, myUserId, onClose }: Safet
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {isLoading && (
             <div className="flex justify-center py-8">
-              <div className="w-6 h-6 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+              <div className="w-6 h-6 border-2 border-accent-400 border-t-transparent rounded-full animate-spin" />
             </div>
           )}
           {!isLoading && friends.length === 0 && (
             <div className="text-center py-8">
-              <p className="text-2xl mb-2">🛡️</p>
+              <div className="w-14 h-14 mx-auto mb-3 rounded-full glass flex items-center justify-center text-accent-400"><ShieldCheck className="w-6 h-6" /></div>
               <p className="text-sm font-medium text-mist-300">Necesitás al menos un amigo aceptado para avisarle</p>
             </div>
           )}
@@ -69,7 +69,7 @@ export function SafetyCheckinModal({ pinId, pinTitle, myUserId, onClose }: Safet
           {friends.map((friend) => {
             const isNotified = notified.has(friend.id)
             return (
-              <div key={friend.id} className="flex items-center gap-3 p-3 rounded-2xl hover:bg-ink-950">
+              <div key={friend.id} className="flex items-center gap-3 p-3 rounded-2xl hover:bg-white/5">
                 <Avatar profile={friend} size="sm" showLocalBadge />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-mist-050 truncate">{friend.display_name}</p>

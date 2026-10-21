@@ -60,6 +60,24 @@
      (alguien compartiendo ubicación en vivo, o dentro de un pin en curso) */
   --color-glow-start: #b9f0d7;
   --color-glow-end: #8686ff;
+
+  /* Ember — calidez para lo que se acaba pronto (cuentas regresivas,
+     patrocinados, "ya llegué"). Nunca para peligro: eso es live-500. */
+  --color-ember-400: #ffc299;
+  --color-ember-500: #ffb27a;
+  --color-ember-600: #ff8a5c;
+
+  /* Momento de conexión (pantalla clara invertida) */
+  --color-plum-950: #4b1450;
+  --color-plum-600: #9b34ad;
+  --color-plum-100: #f6e3f6;
+  --color-plum-200: #e6c4ea;
+}
+
+/* Tipografías cargadas con next/font en layout.tsx */
+@theme inline {
+  --font-sans: var(--font-manrope), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: var(--font-outfit), var(--font-manrope), system-ui, sans-serif;
 }
 
 * {
@@ -75,8 +93,11 @@ html, body {
 body {
   background: var(--color-ink-950);
   color: var(--color-mist-050);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+
+h1, h2, h3 { font-family: var(--font-display); }
 
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
@@ -130,4 +151,61 @@ body {
   0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-cyan-500) 55%, transparent); }
   70%  { box-shadow: 0 0 0 8px color-mix(in srgb, var(--color-cyan-500) 0%, transparent); }
   100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-cyan-500) 0%, transparent); }
+}
+
+
+/* ═══ Nueva experiencia: vidrio + presencia + tiempo ═══ */
+
+/* Superficie de vidrio — paneles, chips y barras flotantes. */
+.glass {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.glass-strong {
+  background: rgba(20, 20, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+/* Acción principal: degradado menta → lila, texto oscuro (contraste ≥ 6). */
+.bg-grad {
+  background: linear-gradient(90deg, var(--color-glow-start), var(--color-glow-end));
+  color: var(--color-ink-950);
+}
+.text-grad {
+  background: linear-gradient(90deg, var(--color-glow-start), var(--color-accent-400));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Resplandor ambiental de las pantallas (lila arriba, ember a la izquierda). */
+.aurora {
+  background:
+    radial-gradient(90% 34% at 90% 0%, rgba(134, 134, 255, 0.38), transparent 70%),
+    radial-gradient(70% 26% at 0% 18%, rgba(255, 154, 82, 0.12), transparent 70%),
+    var(--color-ink-950);
+}
+
+.num { font-variant-numeric: tabular-nums; }
+
+/* Punto ember pulsante: tiempo que se agota. */
+.ember-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--color-ember-500);
+  animation: ember-pulse 1.8s ease-out infinite;
+}
+@keyframes ember-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(255, 178, 122, 0.55); }
+  70%  { box-shadow: 0 0 0 8px rgba(255, 178, 122, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 178, 122, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot, .ember-dot, .animate-slide-up { animation: none; }
 }

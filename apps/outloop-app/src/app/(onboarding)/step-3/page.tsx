@@ -10,41 +10,41 @@ const INTEREST_GROUPS = [
   {
     group: 'Tecnología & Trabajo',
     items: [
-      { label: 'Tecnología', emoji: '💻' },
-      { label: 'Startups', emoji: '🚀' },
-      { label: 'Diseño', emoji: '🎨' },
-      { label: 'Marketing', emoji: '📊' },
-      { label: 'Finanzas', emoji: '💰' },
+      { label: 'Tecnología' },
+      { label: 'Startups' },
+      { label: 'Diseño' },
+      { label: 'Marketing' },
+      { label: 'Finanzas' },
     ],
   },
   {
     group: 'Arte & Cultura',
     items: [
-      { label: 'Arte', emoji: '🖼️' },
-      { label: 'Música', emoji: '🎵' },
-      { label: 'Fotografía', emoji: '📸' },
-      { label: 'Cine', emoji: '🎬' },
-      { label: 'Literatura', emoji: '📚' },
+      { label: 'Arte' },
+      { label: 'Música' },
+      { label: 'Fotografía' },
+      { label: 'Cine' },
+      { label: 'Literatura' },
     ],
   },
   {
     group: 'Estilo de vida',
     items: [
-      { label: 'Gastronomía', emoji: '🍕' },
-      { label: 'Café', emoji: '☕' },
-      { label: 'Viajes', emoji: '✈️' },
-      { label: 'Deportes', emoji: '⚽' },
-      { label: 'Yoga', emoji: '🧘' },
+      { label: 'Gastronomía' },
+      { label: 'Café' },
+      { label: 'Viajes' },
+      { label: 'Deportes' },
+      { label: 'Yoga' },
     ],
   },
   {
     group: 'Naturaleza & Social',
     items: [
-      { label: 'Naturaleza', emoji: '🌿' },
-      { label: 'Senderismo', emoji: '🥾' },
-      { label: 'Voluntariado', emoji: '🤲' },
-      { label: 'Idiomas', emoji: '🗣️' },
-      { label: 'Gaming', emoji: '🎮' },
+      { label: 'Naturaleza' },
+      { label: 'Senderismo' },
+      { label: 'Voluntariado' },
+      { label: 'Idiomas' },
+      { label: 'Gaming' },
     ],
   },
 ]
@@ -95,19 +95,18 @@ export default function Step3() {
               {group}
             </p>
             <div className="flex flex-wrap gap-2">
-              {items.map(({ label, emoji }) => {
+              {items.map(({ label }) => {
                 const selected = interests.includes(label)
                 return (
                   <button
                     key={label}
                     onClick={() => toggle(label)}
-                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-sm font-medium transition-all ${
+                    className={`flex items-center gap-1.5 px-4 min-h-[44px] rounded-full border text-sm font-semibold transition-all ${
                       selected
-                        ? 'bg-brand-500 border-brand-500 text-white shadow-sm'
-                        : 'bg-ink-900 border-ink-700 text-mist-300 hover:border-brand-400'
+                        ? 'bg-grad border-transparent text-ink-950'
+                        : 'glass text-mist-300 hover:border-accent-400/60'
                     }`}
                   >
-                    <span>{emoji}</span>
                     {label}
                   </button>
                 )
@@ -129,7 +128,7 @@ export default function Step3() {
         </Button>
         <Button
           onClick={handleNext}
-          size="lg" variant="accent" fullWidth className="gap-2"
+          size="lg" variant="primary" fullWidth className="gap-2"
           disabled={interests.length < 2}
         >
           Continuar <ArrowRight className="w-4 h-4" />

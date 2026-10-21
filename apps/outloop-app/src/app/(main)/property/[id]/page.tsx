@@ -4,8 +4,7 @@ import { use, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, MapPin, BedDouble, Bath, Ruler, Phone, MessageCircle, Star,
-  ShieldCheck, Trash2, MoreVertical,
-} from 'lucide-react'
+  ShieldCheck, Trash2, MoreVertical, Home } from 'lucide-react'
 import { useProperty, useDeleteProperty, useUpdatePropertyStatus } from '@/lib/hooks/useProperties'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import { Avatar } from '@/components/ui/Avatar'
@@ -39,7 +38,7 @@ export default function PropertyPage({ params }: PageProps) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-ink-950">
+      <div className="flex items-center justify-center h-screen aurora">
         <div className="w-6 h-6 border-2 border-[#e8b44a] border-t-transparent rounded-full animate-spin" />
       </div>
     )
@@ -47,7 +46,7 @@ export default function PropertyPage({ params }: PageProps) {
 
   if (!property) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-ink-950 px-6 text-center gap-3">
+      <div className="flex flex-col items-center justify-center h-screen aurora px-6 text-center gap-3">
         <p className="text-sm text-mist-500">Este inmueble ya no está disponible.</p>
         <Button variant="secondary" onClick={() => router.push('/properties')}>Volver al listado</Button>
       </div>
@@ -64,7 +63,7 @@ export default function PropertyPage({ params }: PageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-ink-950 pb-10">
+    <div className="min-h-screen aurora pb-10">
       {/* Galería */}
       <div className="relative h-72 bg-ink-900">
         {photos.length ? (
@@ -72,7 +71,7 @@ export default function PropertyPage({ params }: PageProps) {
           <img src={photos[photoIndex]} alt={property.title} className="w-full h-full object-cover" />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#e8b44a]/20 to-ink-900">
-            <span className="text-6xl opacity-30" aria-hidden>🏠</span>
+            <Home className="w-16 h-16 opacity-30 text-mist-050" aria-hidden="true" />
           </div>
         )}
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-transparent" />
@@ -87,7 +86,7 @@ export default function PropertyPage({ params }: PageProps) {
                 <MoreVertical className="w-5 h-5 text-white" />
               </button>
               {showActions && (
-                <div className="absolute right-0 mt-2 w-48 bg-ink-900 border border-ink-700 rounded-xl shadow-xl overflow-hidden z-10">
+                <div className="absolute right-0 mt-2 w-48 glass rounded-xl shadow-xl overflow-hidden z-10">
                   {(['active', 'sold', 'rented', 'inactive'] as PropertyStatus[])
                     .filter((s) => s !== property.status)
                     .map((s) => (
@@ -137,7 +136,7 @@ export default function PropertyPage({ params }: PageProps) {
 
       <div className="p-5 space-y-5">
         {property.status !== 'active' && (
-          <div className="bg-ink-900 border border-ink-800 rounded-xl px-4 py-2.5">
+          <div className="glass rounded-xl px-4 py-2.5">
             <p className="text-xs font-semibold text-mist-300">Estado: {STATUS_LABEL[property.status]}</p>
           </div>
         )}
@@ -179,7 +178,7 @@ export default function PropertyPage({ params }: PageProps) {
 
         {/* Publicado por */}
         {property.owner && (
-          <div className="flex items-center gap-3 bg-ink-900 border border-ink-800 rounded-2xl p-3.5">
+          <div className="flex items-center gap-3 glass rounded-2xl p-3.5">
             <Avatar profile={property.owner} size="md" />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5">

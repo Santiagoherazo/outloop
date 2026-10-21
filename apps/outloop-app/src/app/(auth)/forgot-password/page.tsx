@@ -6,10 +6,11 @@ import { Button } from '@/components/ui/Button'
 import { AppLogo } from '@/components/ui/AppLogo'
 import Link from 'next/link'
 import { ModuleGate } from '@/shared/components/ModuleGate'
+import { MailCheck } from 'lucide-react'
 
 export default function ForgotPasswordPage() {
   return (
-    <div className="min-h-screen bg-ink-950 flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen aurora flex flex-col items-center justify-center p-4">
       <ModuleGate moduleKey="login" alwaysShowNotice>
         <ForgotPasswordForm />
       </ModuleGate>
@@ -50,7 +51,7 @@ function ForgotPasswordForm() {
   if (sent) {
     return (
       <div className="w-full max-w-sm text-center">
-        <div className="text-5xl mb-4">📬</div>
+        <div className="w-16 h-16 mx-auto mb-4 rounded-full glass flex items-center justify-center text-accent-400"><MailCheck className="w-7 h-7" /></div>
         <h2 className="text-xl font-bold text-mist-050 mb-2">Revisa tu email</h2>
         <p className="text-sm text-mist-500 mb-6">
           Si <span className="font-medium text-mist-300">{email}</span> tiene una cuenta en Outloop,
@@ -77,7 +78,7 @@ function ForgotPasswordForm() {
             className="w-full px-4 py-3 rounded-2xl bg-ink-800 border border-ink-700 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500"
           />
           {error && <p className="text-xs text-live-500">{error}</p>}
-          <Button type="submit" loading={loading} size="lg" variant="accent" className="w-full">Enviar link</Button>
+          <Button type="submit" loading={loading} size="lg" variant="primary" className="w-full">Enviar link</Button>
         </form>
 
         <p className="text-center text-xs text-mist-500 mt-4">

@@ -42,12 +42,12 @@ export default function ResetPasswordPage() {
       setError('No se pudo actualizar la contraseña. Pide un nuevo link e intenta de nuevo.')
       return
     }
-    router.replace('/map')
+    router.replace('/home')
   }
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-ink-950 flex items-center justify-center">
+      <div className="min-h-screen aurora flex items-center justify-center">
         <div className="w-7 h-7 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
       </div>
     )
@@ -55,7 +55,7 @@ export default function ResetPasswordPage() {
 
   if (!userId) {
     return (
-      <div className="min-h-screen bg-ink-950 flex flex-col items-center justify-center p-4 text-center gap-3">
+      <div className="min-h-screen aurora flex flex-col items-center justify-center p-4 text-center gap-3">
         <p className="text-sm text-mist-300">Este link ya no es válido o expiró.</p>
         <Button onClick={() => router.push('/forgot-password')}>Pedir uno nuevo</Button>
       </div>
@@ -63,7 +63,7 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-ink-950 flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen aurora flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="mb-8">
           <AppLogo />
@@ -84,7 +84,7 @@ export default function ResetPasswordPage() {
               className="w-full px-4 py-3 rounded-2xl bg-ink-800 border border-ink-700 text-mist-050 placeholder:text-mist-500 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500"
             />
             {error && <p className="text-xs text-live-500">{error}</p>}
-            <Button type="submit" loading={busy} size="lg" variant="accent" className="w-full">Guardar contraseña</Button>
+            <Button type="submit" loading={busy} size="lg" variant="primary" className="w-full">Guardar contraseña</Button>
           </form>
         </div>
       </div>

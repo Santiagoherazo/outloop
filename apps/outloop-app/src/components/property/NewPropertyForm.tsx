@@ -123,10 +123,10 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4">
-      <div className="bg-ink-900 rounded-3xl w-full max-w-md max-h-[92vh] overflow-y-auto animate-slide-up">
+      <div className="glass-strong rounded-3xl w-full max-w-md max-h-[92vh] overflow-y-auto animate-slide-up">
 
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-ink-700 sticky top-0 bg-ink-900 rounded-t-3xl z-10">
+        <div className="flex items-center justify-between p-5 border-b border-white/10 sticky top-0 bg-ink-900 rounded-t-3xl z-10">
           <div>
             <h2 className="text-lg font-semibold text-mist-050">Publicar inmueble</h2>
             <p className="text-xs text-mist-500 mt-0.5 flex items-center gap-1">
@@ -349,7 +349,7 @@ export function NewPropertyForm({ onClose }: NewPropertyFormProps) {
             loading={createProperty.isPending}
             className="w-full bg-[#e8b44a] text-white hover:bg-[#d4a038]"
           >
-            {createProperty.isPending ? 'Publicando...' : '🏠 Publicar inmueble'}
+            {createProperty.isPending ? 'Publicando...' : 'Publicar inmueble'}
           </Button>
         </form>
       </div>

@@ -3,15 +3,15 @@ import type { NextConfig } from 'next'
 const isCapacitor = process.env.BUILD_MODE === 'capacitor'
 
 // Ver comentario equivalente en apps/outloop-admin/next.config.ts. Se agregan
-// además los dominios del mapa (tiles de CARTO y glyphs de openmaptiles) que
+// además los dominios del mapa (OpenFreeMap: estilo, tiles vectoriales, glyphs y sprites) que
 // usa MapView.tsx.
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com https://a.basemaps.cartocdn.com https://b.basemaps.cartocdn.com https://c.basemaps.cartocdn.com",
-  "font-src 'self' data: https://fonts.openmaptiles.org",
-  "connect-src 'self' https://*.supabase.co https://a.basemaps.cartocdn.com https://b.basemaps.cartocdn.com https://c.basemaps.cartocdn.com https://fonts.openmaptiles.org",
+  "img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com https://tiles.openfreemap.org",
+  "font-src 'self' data:",
+  "connect-src 'self' https://*.supabase.co https://tiles.openfreemap.org",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

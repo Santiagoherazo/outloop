@@ -6,7 +6,7 @@ import { Profile } from '@/types'
 import { Avatar } from '@/components/ui/Avatar'
 import { FriendButton } from '@/components/friends/FriendButton'
 import { ReportModal } from '@/components/moderation/ReportModal'
-import { ArrowLeft, Flag } from 'lucide-react'
+import { ArrowLeft, Flag, UserX } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useModules } from '@/lib/hooks/useModules'
 import { MaintenanceNotice } from '@/shared/components/ModuleGate'
@@ -38,7 +38,7 @@ export default function PublicProfilePage({ params }: PageProps) {
 
   if (!isEnabled('users')) {
     return (
-      <div className="flex flex-col h-screen bg-ink-950">
+      <div className="flex flex-col h-screen aurora">
         <MaintenanceNotice reason={getModule('users')?.disabledReason ?? undefined} />
       </div>
     )
@@ -46,8 +46,8 @@ export default function PublicProfilePage({ params }: PageProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-ink-950">
-        <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+      <div className="flex items-center justify-center h-screen aurora">
+        <div className="w-8 h-8 border-2 border-accent-400 border-t-transparent rounded-full animate-spin" />
       </div>
     )
   }
@@ -55,7 +55,7 @@ export default function PublicProfilePage({ params }: PageProps) {
   if (!profile) {
     return (
       <div className="flex flex-col items-center justify-center h-screen gap-3 bg-ink-950">
-        <p className="text-2xl">😕</p>
+        <UserX className="w-8 h-8 text-mist-500" />
         <p className="text-sm text-mist-500">Perfil no encontrado</p>
         <button onClick={() => router.back()} className="text-cyan-400 text-sm font-medium">Volver</button>
       </div>
@@ -65,8 +65,8 @@ export default function PublicProfilePage({ params }: PageProps) {
   const isOwnProfile = myUserId === profile.id
 
   return (
-    <div className="min-h-screen bg-ink-950">
-      <div className="bg-ink-900 border-b border-ink-700 sticky top-0 z-10">
+    <div className="min-h-screen aurora">
+      <div className="bg-ink-900 border-b border-white/10 sticky top-0 z-10">
         <div className="flex items-center gap-3 px-4 py-3">
           <button onClick={() => router.back()} className="p-2 rounded-xl hover:bg-ink-800">
             <ArrowLeft className="w-5 h-5 text-mist-300" />
@@ -86,13 +86,13 @@ export default function PublicProfilePage({ params }: PageProps) {
 
       <div className="p-4 max-w-md mx-auto space-y-4">
         {/* Card principal */}
-        <div className="bg-ink-900 border border-ink-800 rounded-3xl p-5 flex flex-col items-center text-center">
+        <div className="glass rounded-3xl p-5 flex flex-col items-center text-center">
           <Avatar profile={profile} size="lg" showLocalBadge className="mb-3" />
           <h2 className="text-xl font-bold text-mist-050">{profile.display_name}</h2>
           <span className={`mt-1 text-xs font-medium px-2.5 py-1 rounded-full ${
             profile.is_local ? 'bg-cyan-500/15 text-cyan-400' : 'bg-orange-400/15 text-orange-400'
           }`}>
-            {profile.is_local ? '🏠 Local de Medellín' : `✈️ ${profile.home_country ?? 'Visitante'}`}
+            {profile.is_local ? 'Local de Medellín' : (profile.home_country ?? 'Visitante')}
           </span>
 
           {profile.bio && (
@@ -117,7 +117,7 @@ export default function PublicProfilePage({ params }: PageProps) {
 
         {/* Idiomas */}
         {profile.languages?.length > 0 && (
-          <div className="bg-ink-900 border border-ink-800 rounded-3xl p-4">
+          <div className="glass rounded-3xl p-4">
             <h3 className="text-sm font-semibold text-mist-050 mb-3">Idiomas</h3>
             <div className="flex flex-wrap gap-2">
               {profile.languages.map(lang => (
@@ -131,7 +131,7 @@ export default function PublicProfilePage({ params }: PageProps) {
 
         {/* Intereses */}
         {profile.interests?.length > 0 && (
-          <div className="bg-ink-900 border border-ink-800 rounded-3xl p-4">
+          <div className="glass rounded-3xl p-4">
             <h3 className="text-sm font-semibold text-mist-050 mb-3">Intereses</h3>
             <div className="flex flex-wrap gap-2">
               {profile.interests.map(item => (

@@ -136,11 +136,11 @@ export function NotificationBell() {
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="Notificaciones"
-        className="relative w-10 h-10 flex items-center justify-center rounded-full bg-ink-900/95 backdrop-blur-md border border-ink-800 text-mist-200 shadow-lg shadow-black/40"
+        className="relative w-11 h-11 flex items-center justify-center rounded-full glass-strong text-mist-050 shadow-lg shadow-black/40"
       >
         <Bell className="w-[18px] h-[18px]" strokeWidth={2} />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 bg-live-500 text-mist-050 text-[9px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center border-2 border-ink-900">
+          <span className="absolute -top-0.5 -right-0.5 bg-live-500 text-ink-950 text-[9px] font-extrabold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center border-2 border-ink-900">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -149,8 +149,8 @@ export function NotificationBell() {
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 mt-2 w-[min(360px,90vw)] max-h-[70vh] overflow-y-auto bg-ink-900 border border-ink-800 rounded-2xl shadow-xl shadow-black/50 z-40">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-ink-800 sticky top-0 bg-ink-900">
+          <div className="absolute right-0 mt-2 w-[min(360px,90vw)] max-h-[70vh] overflow-y-auto glass-strong rounded-3xl shadow-2xl shadow-black/60 z-40">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-ink-800 sticky top-0 bg-ink-900/95 backdrop-blur-md">
               <span className="text-sm font-semibold text-mist-100">Notificaciones</span>
               <div className="flex items-center gap-3">
                 {unreadCount > 0 && (

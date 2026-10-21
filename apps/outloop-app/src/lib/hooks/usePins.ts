@@ -417,3 +417,23 @@ export function useFeaturePin() {
     },
   })
 }
+
+/** "Ya llegué": marca la asistencia propia en el outloop. La policy de
+ * update de pin_members solo deja modificar la fila propia. */
+export function useConfirmArrival() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (pinId: string) => {
+      const supabase = createClient()
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) throw new Error('No autenticado')
+      const { error } = await supabase
+        .from('pin_members')
+        .update({ confirmed_attendance: true })
+        .eq('pin_id', pinId)
+        .eq('user_id', user.id)
+      if (error) throw new Error(error.message)
+    },
+    onSuccess: (_d, pinId) => qc.invalidateQueries({ queryKey: ['pin', pinId] }),
+  })
+}

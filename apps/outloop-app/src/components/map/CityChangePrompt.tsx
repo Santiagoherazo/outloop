@@ -20,7 +20,7 @@ export function CityChangePrompt() {
 
   return (
     <div className="fixed inset-x-0 bottom-28 z-50 px-4 flex justify-center pointer-events-none">
-      <div className="pointer-events-auto max-w-sm w-full bg-ink-900 border border-ink-700 rounded-3xl shadow-xl p-4 flex gap-3">
+      <div className="pointer-events-auto max-w-sm w-full glass rounded-3xl shadow-xl p-4 flex gap-3">
         <div className="w-9 h-9 rounded-full bg-cyan-500/15 flex items-center justify-center shrink-0">
           <MapPin className="w-4.5 h-4.5 text-cyan-400" />
         </div>

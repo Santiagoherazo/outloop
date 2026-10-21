@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Plus, Home as HomeIcon } from 'lucide-react'
+import { ArrowLeft, Plus, Home as HomeIcon, Home } from 'lucide-react'
 import { useCurrentUser } from '@/lib/hooks/useAuth'
 import { useModules } from '@/lib/hooks/useModules'
 import { useProperties } from '@/lib/hooks/useProperties'
@@ -57,19 +57,19 @@ export default function PropertiesPage() {
 
   if (!modulesLoading && !isEnabled('real_estate')) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-ink-950 px-6 text-center gap-3">
+      <div className="flex flex-col items-center justify-center h-screen aurora px-6 text-center gap-3">
         <HomeIcon className="w-8 h-8 text-mist-500" />
         <p className="text-sm text-mist-500">La promoción de inmuebles no está disponible por ahora.</p>
-        <Button variant="secondary" onClick={() => router.push('/map')}>Volver al mapa</Button>
+        <Button variant="secondary" onClick={() => router.push('/home')}>Volver</Button>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-ink-950 pb-28">
-      <div className="sticky top-0 z-10 bg-ink-950/95 backdrop-blur-md border-b border-ink-800 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
+    <div className="min-h-screen aurora pb-28">
+      <div className="sticky top-0 z-10 glass-strong border-b border-white/10 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
         <div className="flex items-center justify-between mb-3">
-          <button onClick={() => router.push('/map')} className="p-1.5 -ml-1.5 rounded-xl hover:bg-ink-800 transition-colors">
+          <button onClick={() => router.push('/home')} className="p-1.5 -ml-1.5 rounded-xl hover:bg-ink-800 transition-colors">
             <ArrowLeft className="w-5 h-5 text-mist-300" />
           </button>
           <h1 className="text-base font-semibold text-mist-050">Inmuebles</h1>
@@ -88,8 +88,8 @@ export default function PropertiesPage() {
               key={key}
               onClick={() => setListingFilter(key)}
               className={cn(
-                'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors',
-                listingFilter === key ? 'bg-mist-050 text-ink-950' : 'bg-ink-900 text-mist-500 border border-ink-700'
+                'px-3.5 min-h-[40px] rounded-full text-xs font-semibold transition-colors',
+                listingFilter === key ? 'bg-grad text-ink-950' : 'glass text-mist-500'
               )}
             >
               {label}
@@ -117,7 +117,7 @@ export default function PropertiesPage() {
 
       <div className="p-4">
         {!canPublish && (
-          <div className="bg-ink-900 border border-ink-800 rounded-2xl px-4 py-3 mb-4 flex items-start gap-2.5">
+          <div className="glass rounded-2xl px-4 py-3 mb-4 flex items-start gap-2.5">
             <HomeIcon className="w-4 h-4 text-mist-500 flex-shrink-0 mt-0.5" />
             <p className="text-xs text-mist-500">
               ¿Eres agente inmobiliario? Escríbenos por soporte para verificar tu cuenta y publicar.
@@ -133,7 +133,7 @@ export default function PropertiesPage() {
           <QueryError what="los inmuebles" onRetry={refetch} />
         ) : !properties.length ? (
           <div className="text-center py-16 px-6">
-            <p className="text-3xl mb-2">🏠</p>
+            <div className="w-14 h-14 mx-auto mb-3 rounded-full glass flex items-center justify-center text-accent-400"><Home className="w-6 h-6" /></div>
             <p className="text-sm text-mist-500">Todavía no hay inmuebles publicados con estos filtros.</p>
           </div>
         ) : (

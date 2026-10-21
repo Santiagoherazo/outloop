@@ -14,7 +14,7 @@ export default function ChatPage({ params }: { params: Promise<{ friendId: strin
 
   if (!userId || !friend) {
     return (
-      <div className="flex items-center justify-center h-screen bg-ink-950">
+      <div className="flex items-center justify-center h-screen aurora">
         <div className="w-7 h-7 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
       </div>
     )

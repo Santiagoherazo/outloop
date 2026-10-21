@@ -9,7 +9,7 @@ import { useCurrentUser } from '@/lib/hooks/useAuth'
 import { useModules } from '@/lib/hooks/useModules'
 import { useAdCampaigns, interleaveSponsored } from '@/lib/hooks/useAdCampaigns'
 import { cn } from '@/lib/utils'
-import { ChevronUp, X } from 'lucide-react'
+import { ChevronUp, MapPin, X } from 'lucide-react'
 
 interface BottomSheetProps {
   pins: Pin[]
@@ -38,63 +38,64 @@ export function BottomSheet({ pins, loading }: BottomSheetProps) {
 
   return (
     <div className={cn(
-      'absolute bottom-[84px] left-2 right-2 bg-ink-900/95 backdrop-blur-md border border-ink-700 rounded-3xl shadow-2xl shadow-black/50 transition-all duration-300 z-20 overflow-hidden',
-      expanded ? 'max-h-[65vh]' : selectedPin ? 'max-h-72' : 'max-h-40'
+      'absolute bottom-[100px] left-3 right-3 glass-strong rounded-[28px] shadow-2xl shadow-black/50 transition-all duration-300 z-20 overflow-hidden',
+      expanded ? 'max-h-[62vh]' : selectedPin ? 'max-h-72' : 'max-h-[88px]'
     )}>
-      {/* Handle */}
-      <div
-        className="flex flex-col items-center pt-3 pb-2 cursor-pointer"
+      <button
+        type="button"
+        className="flex flex-col items-center pt-2.5 pb-2 w-full"
         onClick={() => setExpanded(!expanded)}
+        aria-expanded={expanded}
+        aria-label={expanded ? 'Contraer lista de planes' : 'Ver lista de planes'}
       >
-        <div className="w-10 h-1 rounded-full bg-ink-700" />
-        <div className="flex items-center justify-between w-full px-4 mt-2">
-          <span className="text-sm font-semibold text-mist-050">
-            {loading ? 'Cargando...' : `Discover · ${pins.length} outloop${pins.length !== 1 ? 's' : ''} cerca`}
+        <span className="w-10 h-1 rounded-full bg-white/25" />
+        <span className="flex items-center justify-between w-full px-5 mt-2.5">
+          <span className="font-display text-base font-semibold text-mist-050">
+            {loading ? 'Cargando…' : `Cerca de ti · ${pins.length} outloop${pins.length !== 1 ? 's' : ''}`}
           </span>
-          <ChevronUp className={cn('w-4 h-4 text-mist-500 transition-transform', expanded && 'rotate-180')} />
-        </div>
-      </div>
+          <ChevronUp className={cn('w-4 h-4 text-mist-300 transition-transform', expanded && 'rotate-180')} />
+        </span>
+      </button>
 
-      {/* Selected pin preview */}
       {selectedPin && !expanded && (
         <div className="px-4 pb-4">
           <div className="relative">
             <button
               onClick={() => setSelectedPinId(null)}
-              className="absolute top-2 right-2 z-10 p-1 rounded-full bg-ink-800 hover:bg-ink-700"
+              aria-label="Cerrar vista previa"
+              className="absolute top-2 right-2 z-10 w-9 h-9 rounded-full glass flex items-center justify-center"
             >
-              <X className="w-3.5 h-3.5 text-mist-300" />
+              <X className="w-4 h-4 text-mist-300" />
             </button>
-            <PinCard pin={selectedPin} compact />
+            <PinCard pin={selectedPin} variant="compact" />
           </div>
         </div>
       )}
 
-      {/* Full list */}
       {expanded && (
-        <div className="overflow-y-auto max-h-[calc(65vh-60px)] px-4 pb-6 space-y-3">
+        <div className="overflow-y-auto max-h-[calc(62vh-64px)] px-4 pb-6 space-y-2.5">
           {!adModuleOn && adDisabledReason && (
-            <p className="text-[11px] text-mist-500 bg-ink-800/60 rounded-xl px-3 py-2">
-              📢 Publicidad: {adDisabledReason}
+            <p className="text-[11.5px] text-mist-300 bg-white/5 rounded-xl px-3 py-2">
+              Publicidad: {adDisabledReason}
             </p>
           )}
           {loading && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {[1, 2, 3].map(i => (
-                <div key={i} className="h-52 bg-ink-800 rounded-3xl animate-pulse" />
+                <div key={i} className="h-[88px] bg-white/5 rounded-3xl animate-pulse" />
               ))}
             </div>
           )}
           {!loading && pins.length === 0 && (
             <div className="text-center py-8">
-              <p className="text-2xl mb-2">📍</p>
-              <p className="text-sm font-medium text-mist-300">No hay outloops activos ahora</p>
-              <p className="text-xs text-mist-500 mt-1">¡Crea el primero tocando el mapa!</p>
+              <MapPin className="w-7 h-7 text-mist-500 mx-auto mb-2" />
+              <p className="text-sm font-semibold text-mist-300">No hay outloops activos ahora</p>
+              <p className="text-xs text-mist-300/80 mt-1">Crea el primero con el botón +</p>
             </div>
           )}
           {!loading && feedItems.map(item =>
             item.kind === 'pin'
-              ? <PinCard key={item.data.id} pin={item.data} />
+              ? <PinCard key={item.data.id} pin={item.data} variant="row" />
               : <SponsoredCard key={`ad-${item.data.id}`} campaign={item.data} />
           )}
         </div>

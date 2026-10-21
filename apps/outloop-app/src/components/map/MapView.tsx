@@ -8,6 +8,8 @@ import { useCategories } from '@/lib/hooks/useCategories'
 import { useMapStore } from '@/lib/stores'
 import { MEDELLIN_CENTER, formatPrice } from '@/lib/utils'
 import { Crosshair } from 'lucide-react'
+import { loadNocturnaStyle } from '@/lib/map/nocturnaStyle'
+import { categoryIconSvg } from '@/lib/map/categoryIcons'
 import { trackVenueEvent } from '@/lib/utils/trackVenueEvent'
 
 /**
@@ -26,24 +28,6 @@ function escapeHtml(value: string | null | undefined): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
-}
-
-const MAP_STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  glyphs: 'https://fonts.openmaptiles.org/{fontstack}/{range}.pbf',
-  sources: {
-    carto: {
-      type: 'raster',
-      tiles: [
-        'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-        'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-        'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-      ],
-      tileSize: 256,
-      attribution: '© <a href="https://openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/attributions">CARTO</a>',
-    },
-  },
-  layers: [{ id: 'carto', type: 'raster', source: 'carto' }],
 }
 
 interface MapViewProps {
@@ -65,6 +49,7 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
   const isProgrammaticFly = useRef(false)
 
   const [isOffCenter, setIsOffCenter] = useState(false)
+  const [mapReady, setMapReady] = useState(false)
 
   const {
     userLocation,
@@ -89,42 +74,63 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
 
   useEffect(() => {
     if (map.current || !mapContainer.current) return
+    const controller = new AbortController()
+    let cancelled = false
 
-    map.current = new maplibregl.Map({
-      container: mapContainer.current,
-      style: MAP_STYLE,
-      center: MEDELLIN_CENTER,
-      zoom: 12,
-      fadeDuration: 0,
-      attributionControl: false,
+    loadNocturnaStyle(controller.signal).then((style) => {
+      if (cancelled || map.current || !mapContainer.current) return
+
+      const instance = new maplibregl.Map({
+        container: mapContainer.current,
+        style,
+        center: MEDELLIN_CENTER,
+        zoom: 12,
+        fadeDuration: 0,
+        attributionControl: false,
+      })
+      map.current = instance
+
+      instance.addControl(
+        new maplibregl.AttributionControl({ compact: true }),
+        'bottom-left'
+      )
+
+      instance.on('dragstart', () => {
+        if (!isProgrammaticFly.current) setIsOffCenter(true)
+      })
+
+      instance.on('zoomstart', () => {
+        if (!isProgrammaticFly.current) setIsOffCenter(true)
+      })
+
+      instance.on('moveend', () => {
+        isProgrammaticFly.current = false
+      })
+
+      instance.on('click', (e) => {
+        const coords: [number, number] = [e.lngLat.lng, e.lngLat.lat]
+        setNewPinCoords(coords)
+        setShowNewPinModal(true)
+      })
+
+      instance.on('load', () => setMapReady(true))
     })
 
-    map.current.addControl(
-      new maplibregl.AttributionControl({ compact: true }),
-      'bottom-left'
-    )
-
-    map.current.on('dragstart', () => {
-      if (!isProgrammaticFly.current) setIsOffCenter(true)
-    })
-
-    map.current.on('zoomstart', () => {
-      if (!isProgrammaticFly.current) setIsOffCenter(true)
-    })
-
-    map.current.on('moveend', () => {
-      isProgrammaticFly.current = false
-    })
-
-    map.current.on('click', (e) => {
-      const coords: [number, number] = [e.lngLat.lng, e.lngLat.lat]
-      setNewPinCoords(coords)
-      setShowNewPinModal(true)
-    })
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!map.current || !userLocation) return
+    return () => {
+      map.current?.remove()
+      map.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!mapReady || !map.current || !userLocation) return
     const [lng, lat] = userLocation
 
     if (!centeredOnUser.current) {
@@ -159,7 +165,7 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
     } else {
       userMarker.current.setLngLat([lng, lat])
     }
-  }, [userLocation])
+  }, [userLocation, mapReady])
 
   const updateMarkers = useCallback(() => {
     if (!map.current) return
@@ -187,12 +193,17 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
 
       const pinDiv = document.createElement('div')
       pinDiv.className = 'pmarker__pin'
-      const emojiSpan = document.createElement('span')
-      emojiSpan.className = 'pmarker__emoji'
-      // meta.emoji viene de config interna (no de input de usuario), pero
-      // igual usamos textContent por defecto.
-      emojiSpan.textContent = meta.emoji
-      pinDiv.appendChild(emojiSpan)
+      const pinIcon = categoryIconSvg(pin.category, 21)
+      if (pinIcon) {
+        // SVG estático definido en lib/map/categoryIcons (no input de usuario).
+        pinDiv.innerHTML = pinIcon
+      } else {
+        const emojiSpan = document.createElement('span')
+        emojiSpan.className = 'pmarker__emoji'
+        // Categoría nueva creada desde el admin: cae al emoji de la BD.
+        emojiSpan.textContent = meta.emoji
+        pinDiv.appendChild(emojiSpan)
+      }
 
       const labelSpan = document.createElement('span')
       labelSpan.className = 'pmarker__label'
@@ -218,15 +229,11 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
   }, [pins, setSelectedPinId, getPinCategoryMeta])
 
   useEffect(() => {
-    if (map.current?.isStyleLoaded()) {
-      updateMarkers()
-    } else {
-      map.current?.on('load', updateMarkers)
-    }
-  }, [updateMarkers])
+    if (mapReady) updateMarkers()
+  }, [mapReady, updateMarkers])
 
   useEffect(() => {
-    if (!selectedPinId || !map.current) return
+    if (!mapReady || !selectedPinId || !map.current) return
     const pin = pins.find(p => p.id === selectedPinId)
     if (pin) {
       isProgrammaticFly.current = true
@@ -237,7 +244,7 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
         offset: [0, -120],
       })
     }
-  }, [selectedPinId, pins])
+  }, [selectedPinId, pins, mapReady])
 
   const updateVenueMarkers = useCallback(() => {
     if (!map.current) return
@@ -265,10 +272,15 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
 
       const badge = document.createElement('div')
       badge.className = 'vmarker__badge'
-      const vEmoji = document.createElement('span')
-      vEmoji.className = 'vmarker__emoji'
-      vEmoji.textContent = meta.emoji
-      badge.appendChild(vEmoji)
+      const venueIcon = categoryIconSvg(venue.category, isPremium ? 20 : 17)
+      if (venueIcon) {
+        badge.innerHTML = venueIcon
+      } else {
+        const vEmoji = document.createElement('span')
+        vEmoji.className = 'vmarker__emoji'
+        vEmoji.textContent = meta.emoji
+        badge.appendChild(vEmoji)
+      }
       vWrapper.appendChild(badge)
 
       if (venue.discount_pct > 0) {
@@ -304,15 +316,15 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
             ${venue.photo_urls?.[0] ? `<img class="vpopup__photo" src="${safePhoto}" alt="${safeName}" />` : ''}
             <p class="vpopup__name">${safeName}</p>
             <p class="vpopup__meta">${escapeHtml(meta.label)}${venue.neighborhood ? ` · ${escapeHtml(venue.neighborhood)}` : ''}</p>
-            ${venue.address ? `<p class="vpopup__row">📍 ${safeAddress}</p>` : ''}
-            ${venue.hours ? `<p class="vpopup__row">🕒 ${safeHours}</p>` : ''}
+            ${venue.address ? `<p class="vpopup__row">${safeAddress}</p>` : ''}
+            ${venue.hours ? `<p class="vpopup__row">${safeHours}</p>` : ''}
             ${venue.description ? `<p class="vpopup__desc">${safeDescription}</p>` : ''}
-            ${venue.discount_pct > 0 ? `<p class="vpopup__discount">🎟️ ${venue.discount_pct}% de descuento para la comunidad Outloop</p>` : ''}
+            ${venue.discount_pct > 0 ? `<p class="vpopup__discount">${venue.discount_pct}% de descuento para la comunidad Outloop</p>` : ''}
             <div class="vpopup__actions">
               <a class="vpopup__action" data-venue-track="click_directions"
                  href="https://www.google.com/maps/dir/?api=1&destination=${venue.lat},${venue.lng}"
-                 target="_blank" rel="noopener noreferrer">📍 Cómo llegar</a>
-              ${venue.phone ? `<a class="vpopup__action" data-venue-track="click_call" href="tel:${escapeHtml(venue.phone)}">📞 Llamar</a>` : ''}
+                 target="_blank" rel="noopener noreferrer">Cómo llegar</a>
+              ${venue.phone ? `<a class="vpopup__action" data-venue-track="click_call" href="tel:${escapeHtml(venue.phone)}">Llamar</a>` : ''}
             </div>
           </div>`)
 
@@ -351,12 +363,8 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
   }, [venues, getVenueCategoryMeta])
 
   useEffect(() => {
-    if (map.current?.isStyleLoaded()) {
-      updateVenueMarkers()
-    } else {
-      map.current?.on('load', updateVenueMarkers)
-    }
-  }, [updateVenueMarkers])
+    if (mapReady) updateVenueMarkers()
+  }, [mapReady, updateVenueMarkers])
 
   const updatePropertyMarkers = useCallback(() => {
     if (!map.current) return
@@ -381,10 +389,7 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
 
       const badge = document.createElement('div')
       badge.className = 'remarker__badge'
-      const emoji = document.createElement('span')
-      emoji.className = 'remarker__emoji'
-      emoji.textContent = '🏠'
-      badge.appendChild(emoji)
+      badge.innerHTML = categoryIconSvg('home', 18)
       wrapper.appendChild(badge)
 
       const label = document.createElement('span')
@@ -428,26 +433,17 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
   }, [properties])
 
   useEffect(() => {
-    if (map.current?.isStyleLoaded()) {
-      updatePropertyMarkers()
-    } else {
-      map.current?.on('load', updatePropertyMarkers)
-    }
-  }, [updatePropertyMarkers])
+    if (mapReady) updatePropertyMarkers()
+  }, [mapReady, updatePropertyMarkers])
 
   return (
     <>
       <style>{`
-        /* ── Atribución del mapa ──
-           OJO: la atribución de OSM/CARTO NO se puede eliminar — la
-           licencia ODbL de OpenStreetMap y los términos de CARTO la
-           exigen, y CARTO puede cortar el acceso a los tiles si no
-           aparece. Lo que sí se puede es integrarla al tema oscuro
-           para que no se vea como una marca de agua pegada encima.
-           Si se quiere un mapa totalmente sin atribución visible hace
-           falta contratar un proveedor con plan white-label. */
+        /* ── Atribución ──
+           Debe seguir visible (ODbL de OpenStreetMap + OpenMapTiles).
+           Solo la integramos al tema: píldora de vidrio discreta. */
         .maplibregl-ctrl-attrib {
-          background: rgba(10, 10, 11, 0.55) !important;
+          background: rgba(22, 22, 42, 0.7) !important;
           backdrop-filter: blur(8px);
           border-radius: 999px !important;
           font-size: 10px !important;
@@ -455,229 +451,116 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
           padding: 2px 8px !important;
           margin: 0 0 6px 6px !important;
         }
-        .maplibregl-ctrl-attrib a,
-        .maplibregl-ctrl-attrib {
-          color: rgba(244, 245, 247, 0.45) !important;
+        .maplibregl-ctrl-attrib,
+        .maplibregl-ctrl-attrib a {
+          color: rgba(185, 182, 255, 0.75) !important;
           text-decoration: none !important;
         }
-        .maplibregl-ctrl-attrib a:hover { color: rgba(244, 245, 247, 0.8) !important; }
-        /* Botón "i" del modo compacto — mismo tratamiento discreto */
+        .maplibregl-ctrl-attrib a:hover { color: #edebff !important; }
         .maplibregl-ctrl-attrib-button {
-          background-color: rgba(10, 10, 11, 0.55) !important;
+          background-color: rgba(22, 22, 42, 0.7) !important;
           border-radius: 50% !important;
-          opacity: 0.5;
+          opacity: 0.7;
         }
         .maplibregl-ctrl-attrib-button:hover { opacity: 1; }
         .maplibregl-ctrl-bottom-left { z-index: 1 !important; }
 
-        /* ── Punto azul del usuario ── */
-        .user-dot {
-          position: relative;
-          width: 24px;
-          height: 24px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        .user-dot__halo {
-          position: absolute;
-          width: 52px;
-          height: 52px;
-          background: rgba(63, 212, 230, 0.15);
-          border-radius: 50%;
-          animation: halo-pulse 2.5s ease-out infinite;
-        }
-        .user-dot__ring {
-          position: absolute;
-          width: 28px;
-          height: 28px;
-          background: rgba(63, 212, 230, 0.3);
-          border-radius: 50%;
-          animation: halo-pulse 2.5s ease-out infinite 0.4s;
-        }
-        .user-dot__core {
-          width: 16px;
-          height: 16px;
-          background: var(--color-cyan-500);
-          border: 2.5px solid var(--color-ink-950);
-          border-radius: 50%;
-          box-shadow: 0 2px 8px rgba(63, 212, 230, 0.55);
-          position: relative;
-          z-index: 2;
-        }
-        @keyframes halo-pulse {
-          0%   { transform: scale(0.5); opacity: 1; }
-          100% { transform: scale(1.4); opacity: 0; }
-        }
+        /* ── Mi ubicación ── */
+        .user-dot { position: relative; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
+        .user-dot__halo { position: absolute; width: 52px; height: 52px; background: rgba(185, 240, 215, 0.16); border-radius: 50%; animation: halo-pulse 2.5s ease-out infinite; }
+        .user-dot__ring { position: absolute; width: 28px; height: 28px; background: rgba(185, 240, 215, 0.3); border-radius: 50%; animation: halo-pulse 2.5s ease-out infinite 0.4s; }
+        .user-dot__core { width: 16px; height: 16px; background: var(--color-glow-start); border: 3px solid var(--color-ink-950); border-radius: 50%; box-shadow: 0 2px 8px rgba(185, 240, 215, 0.55); position: relative; z-index: 2; box-sizing: border-box; }
+        @keyframes halo-pulse { 0% { transform: scale(0.5); opacity: 1; } 100% { transform: scale(1.4); opacity: 0; } }
 
-        /* ── Markers de pines — circulares con etiqueta, como el mockup ── */
+        /* ── Planes: burbuja oscura con borde y ícono del color de la categoría ── */
         .pmarker { cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; }
         .pmarker__pin {
-          width: 46px;
-          height: 46px;
-          border-radius: 50%;
-          background: var(--mc);
-          border: 3px solid var(--color-ink-950);
-          box-shadow: 0 0 0 2px var(--mc), 0 4px 14px rgba(0,0,0,0.45);
-          display: flex;
-          align-items: center;
-          justify-content: center;
+          width: 46px; height: 46px; border-radius: 50%;
+          background: var(--color-ink-900);
+          border: 2px solid var(--mc);
+          color: var(--mc);
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+          display: flex; align-items: center; justify-content: center;
+          box-sizing: border-box;
           transition: transform .15s, box-shadow .15s;
           will-change: transform;
         }
         .pmarker:hover .pmarker__pin,
-        .pmarker--selected .pmarker__pin {
-          transform: scale(1.15);
-          box-shadow: 0 0 0 3px var(--mc), 0 6px 20px rgba(0,0,0,0.55);
-        }
-        .pmarker--full .pmarker__pin { opacity: 0.55; }
-        .pmarker__emoji {
-          font-size: 19px;
-          line-height: 1;
-          display: block;
-        }
+        .pmarker--selected .pmarker__pin { transform: scale(1.14); box-shadow: 0 0 0 5px color-mix(in srgb, var(--mc) 25%, transparent), 0 8px 22px rgba(0, 0, 0, 0.55); }
+        .pmarker--full .pmarker__pin { opacity: 0.5; }
+        .pmarker__emoji { font-size: 19px; line-height: 1; display: block; }
         .pmarker__label {
-          font-size: 10px;
-          font-weight: 600;
-          color: var(--color-mist-050);
-          background: rgba(7, 12, 18, 0.82);
-          padding: 2px 8px;
-          border-radius: 999px;
-          white-space: nowrap;
-          max-width: 96px;
-          overflow: hidden;
-          text-overflow: ellipsis;
+          font-size: 10.5px; font-weight: 700; color: var(--color-mist-050);
+          background: rgba(12, 12, 22, 0.86);
+          padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+          max-width: 104px; overflow: hidden; text-overflow: ellipsis;
         }
-        .maplibregl-ctrl-attrib { font-size: 10px !important; }
 
-        /* ── Markers de venues (negocios aliados) ── */
+        /* ── Aliados ── */
         .vmarker { cursor: pointer; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
         .vmarker__badge {
-          width: 34px;
-          height: 34px;
-          border-radius: 50%;
-          background: var(--vc);
-          border: 2.5px solid rgba(7, 12, 18, 0.9);
-          box-shadow: 0 3px 10px rgba(0,0,0,0.3);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          transition: transform .15s;
+          width: 36px; height: 36px; border-radius: 12px;
+          background: color-mix(in srgb, var(--vc) 18%, var(--color-ink-900));
+          border: 2px solid var(--vc); color: var(--vc);
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+          display: flex; align-items: center; justify-content: center;
+          box-sizing: border-box; transition: transform .15s;
         }
-        .vmarker:hover .vmarker__badge { transform: scale(1.15); }
-        .vmarker--premium .vmarker__badge {
-          width: 42px;
-          height: 42px;
-          box-shadow: 0 0 0 2px var(--color-accent-500), 0 3px 12px rgba(134, 134, 255, 0.5);
-        }
-        .vmarker--premium .vmarker__emoji { font-size: 18px; }
+        .vmarker:hover .vmarker__badge { transform: scale(1.12); }
+        .vmarker--premium .vmarker__badge { width: 42px; height: 42px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--vc) 28%, transparent), 0 4px 14px rgba(0, 0, 0, 0.45); }
         .vmarker__emoji { font-size: 15px; line-height: 1; }
         .vmarker__discount {
-          margin-top: 2px;
-          background: var(--color-live-500);
-          color: #fff;
-          font-size: 9px;
-          font-weight: 800;
-          padding: 1px 5px;
-          border-radius: 999px;
-          white-space: nowrap;
+          background: rgba(12, 12, 22, 0.88); color: #ffc299;
+          font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; white-space: nowrap;
         }
         .vmarker__label {
-          font-size: 10px;
-          font-weight: 700;
-          color: var(--color-ink-950);
-          background: var(--color-accent-500);
-          padding: 2px 8px;
-          border-radius: 999px;
-          white-space: nowrap;
-          max-width: 110px;
-          overflow: hidden;
-          text-overflow: ellipsis;
+          font-size: 10.5px; font-weight: 700; color: var(--color-ink-950);
+          background: var(--color-ember-400); padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+          max-width: 112px; overflow: hidden; text-overflow: ellipsis;
         }
-        .vpopup .maplibregl-popup-content {
-          background: var(--color-ink-900);
-          border: 1px solid var(--color-ink-700);
-          border-radius: 20px;
-          padding: 10px 14px;
-          box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+        .vpopup .maplibregl-popup-content,
+        .repopup .maplibregl-popup-content {
+          background: rgba(22, 22, 42, 0.94);
+          backdrop-filter: blur(16px);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          border-radius: 22px; padding: 12px 14px;
+          box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
         }
-        .vpopup .maplibregl-popup-tip { border-top-color: var(--color-ink-900); }
-        .vpopup .maplibregl-popup-close-button { color: var(--color-mist-500); font-size: 16px; padding: 2px 6px; }
-        .vpopup .maplibregl-popup-close-button:hover { background: transparent; color: var(--color-mist-050); }
-        .vpopup__photo {
-          width: 100%;
-          height: 96px;
-          object-fit: cover;
-          border-radius: 10px;
-          margin: -2px 0 8px;
-          display: block;
+        .vpopup .maplibregl-popup-tip, .repopup .maplibregl-popup-tip { border-top-color: rgba(22, 22, 42, 0.94); }
+        .vpopup .maplibregl-popup-close-button,
+        .repopup .maplibregl-popup-close-button { color: var(--color-mist-300); font-size: 18px; padding: 4px 8px; }
+        .vpopup .maplibregl-popup-close-button:hover,
+        .repopup .maplibregl-popup-close-button:hover { background: transparent; color: var(--color-mist-050); }
+        .vpopup__photo, .repopup__photo { width: 100%; height: 96px; object-fit: cover; border-radius: 14px; margin: -2px 0 8px; display: block; }
+        .vpopup__name { font-size: 14px; font-weight: 700; color: var(--color-mist-050); margin: 0; }
+        .vpopup__meta { font-size: 12px; color: var(--color-mist-300); margin: 2px 0 0; }
+        .vpopup__row, .vpopup__desc { font-size: 12px; color: var(--color-mist-300); margin: 6px 0 0; line-height: 1.4; }
+        .vpopup__discount { font-size: 12px; color: #ffc299; font-weight: 700; margin: 6px 0 0; }
+        .vpopup__actions { display: flex; gap: 8px; margin-top: 10px; }
+        .vpopup__action {
+          flex: 1; text-align: center; font-size: 12px; font-weight: 800; text-decoration: none;
+          color: var(--color-ink-950); background: linear-gradient(90deg, var(--color-glow-start), var(--color-glow-end));
+          padding: 9px 10px; border-radius: 999px;
         }
-        .vpopup__name { font-size: 13px; font-weight: 700; color: var(--color-mist-050); margin: 0; }
-        .vpopup__meta { font-size: 11px; color: var(--color-mist-500); margin: 2px 0 0; }
-        .vpopup__row { font-size: 11px; color: var(--color-mist-300); margin: 6px 0 0; line-height: 1.4; }
-        .vpopup__desc { font-size: 11px; color: var(--color-mist-300); margin: 6px 0 0; line-height: 1.4; }
-        .vpopup__discount { font-size: 11px; color: var(--color-cyan-500); font-weight: 600; margin: 6px 0 0; }
 
-        /* ── Markers de inmuebles (módulo Promoción de Inmuebles) ── */
+        /* ── Inmuebles ── */
         .remarker { cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; }
         .remarker__badge {
-          width: 38px;
-          height: 38px;
-          border-radius: 12px;
-          background: #e8b44a;
-          border: 2.5px solid var(--color-ink-950);
-          box-shadow: 0 3px 10px rgba(124, 92, 255, 0.4);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          transition: transform .15s;
+          width: 38px; height: 38px; border-radius: 12px;
+          background: #10202e; border: 2px solid #5B9BEF; color: #8db8f5;
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+          display: flex; align-items: center; justify-content: center; box-sizing: border-box; transition: transform .15s;
         }
         .remarker:hover .remarker__badge { transform: scale(1.12); }
-        .remarker--featured .remarker__badge {
-          box-shadow: 0 0 0 2px var(--color-accent-500), 0 3px 12px rgba(134, 134, 255, 0.5);
-        }
-        .remarker__emoji { font-size: 17px; line-height: 1; }
+        .remarker--featured .remarker__badge { box-shadow: 0 0 0 3px rgba(91, 155, 239, 0.3), 0 4px 14px rgba(0, 0, 0, 0.45); }
         .remarker__label {
-          font-size: 10px;
-          font-weight: 700;
-          color: var(--color-mist-050);
-          background: rgba(124, 92, 255, 0.92);
-          padding: 2px 8px;
-          border-radius: 999px;
-          white-space: nowrap;
-          max-width: 120px;
-          overflow: hidden;
-          text-overflow: ellipsis;
+          font-size: 10.5px; font-weight: 700; color: #cfe2fb; background: rgba(12, 12, 22, 0.88);
+          padding: 2px 9px; border-radius: 999px; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis;
         }
-        .repopup .maplibregl-popup-content {
-          background: var(--color-ink-900);
-          border: 1px solid var(--color-ink-700);
-          border-radius: 20px;
-          padding: 10px 14px;
-          box-shadow: 0 12px 28px rgba(0,0,0,0.45);
-        }
-        .repopup .maplibregl-popup-tip { border-top-color: var(--color-ink-900); }
-        .repopup .maplibregl-popup-close-button { color: var(--color-mist-500); font-size: 16px; padding: 2px 6px; }
-        .repopup .maplibregl-popup-close-button:hover { background: transparent; color: var(--color-mist-050); }
-        .repopup__photo {
-          width: 100%;
-          height: 96px;
-          object-fit: cover;
-          border-radius: 10px;
-          margin: -2px 0 8px;
-          display: block;
-        }
-        .repopup__price { font-size: 15px; font-weight: 800; color: #e8b44a; margin: 0; }
-        .repopup__name { font-size: 12px; font-weight: 600; color: var(--color-mist-050); margin: 4px 0 0; }
-        .repopup__meta { font-size: 11px; color: var(--color-mist-500); margin: 2px 0 0; }
-        .repopup__cta {
-          display: block;
-          margin-top: 8px;
-          font-size: 11px;
-          font-weight: 700;
-          color: var(--color-cyan-500);
-          text-decoration: none;
-        }
+        .repopup__price { font-size: 16px; font-weight: 800; color: #8db8f5; margin: 0; }
+        .repopup__name { font-size: 13px; font-weight: 600; color: var(--color-mist-050); margin: 4px 0 0; }
+        .repopup__meta { font-size: 12px; color: var(--color-mist-300); margin: 2px 0 0; }
+        .repopup__cta { display: block; margin-top: 8px; font-size: 12px; font-weight: 800; color: var(--color-glow-start); text-decoration: none; }
       `}</style>
 
       <div ref={mapContainer} className="w-full h-full" />
@@ -687,11 +570,10 @@ export function MapView({ pins, venues = [], properties = [] }: MapViewProps) {
         <button
           onClick={flyToUser}
           className="
-            absolute bottom-52 left-4 z-20
-            bg-ink-900 rounded-2xl p-3 shadow-lg
-            text-cyan-500 hover:text-cyan-400
-            hover:shadow-xl active:scale-95
-            transition-all duration-150
+            absolute bottom-[300px] right-5 z-20
+            glass w-12 h-12 rounded-full flex items-center justify-center
+            text-brand-400 hover:text-mist-050
+            active:scale-95 transition-all duration-150
             animate-slide-up
           "
           aria-label="Volver a mi ubicación"

@@ -9,6 +9,13 @@ acá se registra el contenido de cada entrega.
 
 ## [Unreleased]
 
+### Rediseño "Nocturna" y mapa gratuito — 2026-10-21
+
+- **Mapa sin API key:** MapLibre + OpenFreeMap con estilo oscuro recoloreado en runtime; CSP actualizada.
+- **Nuevo sistema visual** en `outloop-app` (vidrio, gradiente menta→lila, ember para urgencia, fuentes Outfit/Manrope, íconos en vez de emojis) aplicado a todas las pantallas.
+- **Nuevas pantallas:** `/home` ("Ahora"), `pin/[id]/live` ("En vivo" con "Ya llegué") y `pin/[id]/connect/[userId]` (compatibilidad).
+- **Tests:** recolor del estilo de mapa y cálculo de compatibilidad.
+
 ### Esta entrega — 2026-09-21
 
 Actualización mayor centrada en **seguridad, identidad, cumplimiento legal y

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useOnboardingStore } from '@/modules/onboarding/ui/store'
 import { Button } from '@/components/ui/Button'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Home, Plane, MapPin } from 'lucide-react'
 
 const COUNTRIES = [
   'Colombia', 'Argentina', 'México', 'España', 'Estados Unidos',
@@ -49,7 +49,7 @@ export default function Step1() {
     <div className="flex-1 flex flex-col justify-center p-6 max-w-md mx-auto w-full">
       {/* Header */}
       <div className="text-center mb-8">
-        <div className="text-5xl mb-3">📍</div>
+        <div className="w-16 h-16 mx-auto mb-4 rounded-full glass flex items-center justify-center text-accent-400"><MapPin className="w-7 h-7" /></div>
         <h1 className="text-2xl font-bold text-mist-050">Bienvenido a Outloop</h1>
         <p className="text-sm text-mist-500 mt-1">Cuéntanos quién eres — solo toma 2 minutos</p>
       </div>
@@ -92,8 +92,8 @@ export default function Step1() {
           <label className="block text-sm font-semibold text-mist-300 mb-2">¿Eres local o visitante en Medellín?</label>
           <div className="grid grid-cols-2 gap-3">
             {[
-              { value: true, emoji: '🏠', label: 'Local', desc: 'Vivo aquí' },
-              { value: false, emoji: '✈️', label: 'Visitante', desc: 'Nómada / turista' },
+              { value: true, Icon: Home, label: 'Local', desc: 'Vivo aquí' },
+              { value: false, Icon: Plane, label: 'Visitante', desc: 'Nómada / turista' },
             ].map((opt) => (
               <button
                 key={String(opt.value)}
@@ -104,7 +104,7 @@ export default function Step1() {
                     : 'border-ink-700 hover:border-mist-500 bg-ink-900'
                 }`}
               >
-                <div className="text-2xl mb-1">{opt.emoji}</div>
+                <opt.Icon className="w-6 h-6 mb-1.5 text-accent-400" />
                 <div className="text-sm font-semibold text-mist-050">{opt.label}</div>
                 <div className="text-xs text-mist-500">{opt.desc}</div>
               </button>
@@ -128,7 +128,7 @@ export default function Step1() {
 
         {error && <p className="text-xs text-live-500">{error}</p>}
 
-        <Button onClick={handleNext} size="lg" variant="accent" fullWidth className="gap-2 mt-2">
+        <Button onClick={handleNext} size="lg" variant="primary" fullWidth className="gap-2 mt-2">
           Continuar <ArrowRight className="w-4 h-4" />
         </Button>
       </div>

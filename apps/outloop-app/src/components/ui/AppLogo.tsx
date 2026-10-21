@@ -2,6 +2,7 @@
 
 import { useSiteSettings } from '@/lib/hooks/useSiteSettings'
 import { cn } from '@/lib/utils'
+import { MapPin } from 'lucide-react'
 
 interface AppLogoProps {
   className?: string
@@ -29,7 +30,7 @@ export function AppLogo({ className, showTagline = true }: AppLogoProps) {
           className="w-16 h-16 mx-auto mb-3 rounded-2xl object-contain"
         />
       ) : (
-        <div className="text-5xl mb-3">📍</div>
+        <div className="w-14 h-14 mb-3 rounded-2xl bg-grad flex items-center justify-center text-ink-950"><MapPin className="w-7 h-7" /></div>
       )}
       <h1 className="text-3xl font-bold text-mist-050 tracking-tight">{siteName}</h1>
       {showTagline && tagline && (

@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 
-const PROTECTED = ['/map', '/pin', '/profile', '/friends', '/admin']
+const PROTECTED = ['/home', '/map', '/pin', '/profile', '/friends', '/admin']
 const AUTH_ROUTES = ['/login', '/signup']
 const ONBOARDING_ROUTES = ['/step-1', '/step-2', '/step-3', '/step-4']
 
@@ -50,7 +50,7 @@ export async function proxy(request: NextRequest) {
     }
 
     if (user && isAuthRoute) {
-      return NextResponse.redirect(new URL('/map', request.url))
+      return NextResponse.redirect(new URL('/home', request.url))
     }
 
     if (user && isProtected) {
@@ -65,7 +65,7 @@ export async function proxy(request: NextRequest) {
       }
 
       if (isRoot) {
-        return NextResponse.redirect(new URL('/map', request.url))
+        return NextResponse.redirect(new URL('/home', request.url))
       }
     }
 
@@ -77,7 +77,7 @@ export async function proxy(request: NextRequest) {
         .single()
 
       if (profile?.onboarding_completed) {
-        return NextResponse.redirect(new URL('/map', request.url))
+        return NextResponse.redirect(new URL('/home', request.url))
       }
     }
 

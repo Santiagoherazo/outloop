@@ -22,7 +22,7 @@ function sanitizeNext(next: string | null, fallback: string): string {
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = sanitizeNext(searchParams.get('next'), '/map')
+  const next = sanitizeNext(searchParams.get('next'), '/home')
 
   if (!code) {
     return NextResponse.redirect(`${origin}/login?error=no_code`)

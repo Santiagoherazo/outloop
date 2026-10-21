@@ -84,10 +84,10 @@ export default function TwoFactorPage() {
   }
 
   return (
-    <div className="relative min-h-screen bg-ink-950 overflow-hidden">
+    <div className="relative min-h-screen aurora overflow-hidden">
       <div className="pointer-events-none absolute -z-10 -top-24 left-1/2 -translate-x-1/2 w-[32rem] h-[32rem] rounded-full bg-cyan-500/10 blur-[110px]" />
 
-      <div className="bg-ink-900/90 backdrop-blur-md border-b border-ink-700 sticky top-0 z-10">
+      <div className="bg-ink-900/90 backdrop-blur-md border-b border-white/10 sticky top-0 z-10">
         <div className="flex items-center gap-3 px-4 py-3">
           <button onClick={() => router.back()} className="p-2 -ml-2 rounded-xl hover:bg-ink-800">
             <ArrowLeft className="w-5 h-5 text-mist-300" />
@@ -102,7 +102,7 @@ export default function TwoFactorPage() {
       <div className="p-4 space-y-4 max-w-md mx-auto pb-16">
         {loading ? (
           <div className="flex justify-center py-16">
-            <div className="w-7 h-7 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-7 h-7 border-2 border-accent-400 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : error ? (
           <div className="bg-live-500/10 border border-live-500/20 rounded-[1.5rem] p-4">
@@ -230,7 +230,7 @@ export default function TwoFactorPage() {
 
       {backupCodes && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-sm bg-ink-900 rounded-2xl border border-ink-700 p-5 space-y-4">
+          <div className="w-full max-w-sm glass rounded-2xl p-5 space-y-4">
             <div>
               <h2 className="text-sm font-semibold text-mist-050">Guarda tus códigos de respaldo</h2>
               <p className="text-sm text-mist-400 mt-1.5 leading-relaxed">
@@ -316,7 +316,7 @@ function IdentityVerificationCard() {
 
       {isLoading ? (
         <div className="flex justify-center py-4">
-          <div className="w-5 h-5 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+          <div className="w-5 h-5 border-2 border-accent-400 border-t-transparent rounded-full animate-spin" />
         </div>
       ) : isError ? (
         <QueryError what="tu verificación" onRetry={refetch} compact />

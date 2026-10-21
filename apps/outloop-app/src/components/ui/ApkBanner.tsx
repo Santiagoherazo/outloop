@@ -33,7 +33,7 @@ export function ApkBanner() {
 
   return (
     <div className="fixed bottom-24 left-0 right-0 z-40 px-3 animate-slide-up">
-      <div className="max-w-md mx-auto bg-ink-900 border border-ink-700 text-mist-050 rounded-3xl shadow-xl flex items-center gap-3 px-4 py-3">
+      <div className="max-w-md mx-auto glass text-mist-050 rounded-3xl shadow-xl flex items-center gap-3 px-4 py-3">
         {/* Ícono */}
         <div className="bg-accent-500 rounded-2xl p-2 shrink-0">
           <Smartphone className="w-5 h-5 text-ink-950" />

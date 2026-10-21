@@ -38,44 +38,37 @@ export function SponsoredCard({ campaign, compact = false, className }: Sponsore
   return (
     <button
       onClick={go}
+      aria-label={`Patrocinado: ${campaign.headline}`}
       className={cn(
-        'hero-surface relative w-full text-left overflow-hidden rounded-3xl border border-amber-400/30',
-        'hover:border-amber-400/60 transition-all active:scale-[0.98]',
-        compact ? 'h-40' : 'h-52',
+        'relative w-full text-left flex items-center gap-3.5 p-2.5 pr-3.5 rounded-3xl overflow-hidden',
+        'bg-gradient-to-r from-ember-500/15 to-white/5 border border-ember-500/40',
+        'hover:border-ember-500/70 transition-all active:scale-[0.98]',
         className
       )}
     >
-      {campaign.image_url && (
-        <img
-          src={campaign.image_url}
-          alt=""
-          aria-hidden
-          className="absolute inset-0 w-full h-full object-cover opacity-40"
-        />
-      )}
-
-      {/* Etiqueta "Patrocinado" — nunca se oculta, es la regla de confianza */}
-      <div className="absolute top-0 left-0 right-0 flex items-start justify-between p-3.5">
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 text-amber-300 text-[11px] font-medium px-2.5 py-1">
+      <span className="w-[68px] h-[68px] rounded-[20px] flex-shrink-0 overflow-hidden bg-gradient-to-br from-[#4a2a14] to-ink-950 flex items-center justify-center text-ember-400">
+        {campaign.image_url ? (
+          <img src={campaign.image_url} alt="" aria-hidden className="w-full h-full object-cover" />
+        ) : (
+          <Megaphone className="w-6 h-6" />
+        )}
+      </span>
+      <span className="flex-1 min-w-0">
+        {/* Etiqueta "Patrocinado" — nunca se oculta, es la regla de confianza */}
+        <span className="inline-flex items-center gap-1.5 h-[22px] px-2.5 rounded-full bg-ember-500/20 text-ember-400 text-[11px] font-extrabold tracking-wide">
           <Megaphone className="w-3 h-3" />
-          Patrocinado
+          PATROCINADO
         </span>
-      </div>
-
-      <div className="absolute bottom-0 left-0 right-0 p-4 pt-10 bg-gradient-to-t from-black/75 via-black/25 to-transparent">
-        <h3 className={cn('font-bold text-mist-050 leading-snug', compact ? 'text-base' : 'text-lg')}>
+        <span className="block font-display font-semibold text-base text-mist-050 mt-1 leading-snug line-clamp-2">
           {campaign.headline}
-        </h3>
-        {campaign.subheadline && !compact && (
-          <p className="text-xs text-mist-300 mt-1 line-clamp-2">{campaign.subheadline}</p>
+        </span>
+        {(campaign.subheadline || campaign.venue?.name) && (
+          <span className="flex items-center gap-1 text-[12.5px] text-mist-300 mt-0.5">
+            <MapPin className="w-3 h-3 flex-shrink-0" />
+            <span className="truncate">{campaign.venue?.name ?? campaign.subheadline}</span>
+          </span>
         )}
-        {campaign.venue?.name && (
-          <div className="flex items-center gap-1 text-xs text-mist-300 mt-2.5">
-            <MapPin className="w-3 h-3" />
-            <span className="truncate max-w-[160px]">{campaign.venue.name}</span>
-          </div>
-        )}
-      </div>
+      </span>
     </button>
   )
 }

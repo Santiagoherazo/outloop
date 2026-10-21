@@ -9,8 +9,8 @@ export default function PrivacyPage() {
   const { policy, isLoading } = usePolicy('privacy')
 
   return (
-    <div className="min-h-screen bg-ink-950">
-      <div className="bg-ink-900/90 backdrop-blur-md border-b border-ink-700 sticky top-0 z-10">
+    <div className="min-h-screen aurora">
+      <div className="bg-ink-900/90 backdrop-blur-md border-b border-white/10 sticky top-0 z-10">
         <div className="flex items-center gap-3 px-4 py-3">
           <button onClick={() => router.back()} className="p-2 -ml-2 rounded-xl hover:bg-ink-800">
             <ArrowLeft className="w-5 h-5 text-mist-300" />
@@ -25,7 +25,7 @@ export default function PrivacyPage() {
       <div className="p-4 space-y-4 max-w-md mx-auto pb-16">
         {isLoading ? (
           <div className="py-16 flex justify-center">
-            <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-8 h-8 border-2 border-accent-400 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : !policy ? (
           <div className="bg-ink-900/80 backdrop-blur-sm border border-ink-700 rounded-[1.5rem] p-5 text-center">
@@ -37,7 +37,7 @@ export default function PrivacyPage() {
           <>
             {policy.disclaimer && (
               <div className="bg-amber-400/10 border border-amber-400/25 rounded-[1.5rem] p-4">
-                <p className="text-xs text-amber-300 leading-relaxed">⚠️ {policy.disclaimer}</p>
+                <p className="text-xs text-amber-300 leading-relaxed">{policy.disclaimer}</p>
               </div>
             )}
 

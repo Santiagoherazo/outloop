@@ -34,7 +34,7 @@ export function FriendButton({ otherUserId, myUserId }: FriendButtonProps) {
       <Button
         onClick={() => sendRequest.mutate(otherUserId)}
         loading={sendRequest.isPending}
-        variant="accent"
+        variant="primary"
         size="sm"
         className="gap-1.5"
       >
@@ -59,7 +59,7 @@ export function FriendButton({ otherUserId, myUserId }: FriendButtonProps) {
         <Button
           onClick={() => acceptRequest.mutate(otherUserId)}
           loading={acceptRequest.isPending}
-          variant="accent"
+          variant="primary"
           size="sm"
           className="gap-1.5"
         >
@@ -87,7 +87,7 @@ export function FriendButton({ otherUserId, myUserId }: FriendButtonProps) {
         size="sm"
         className="gap-1.5 text-mist-300"
       >
-        <UserCheck className="w-3.5 h-3.5 text-cyan-500" />
+        <UserCheck className="w-3.5 h-3.5 text-accent-400" />
         Amigos
       </Button>
     )

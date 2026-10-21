@@ -7,10 +7,11 @@ import { AppLogo } from '@/components/ui/AppLogo'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ModuleGate } from '@/shared/components/ModuleGate'
+import { MailCheck } from 'lucide-react'
 
 export default function SignupPage() {
   return (
-    <div className="min-h-screen bg-ink-950 flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen aurora flex flex-col items-center justify-center p-4">
       <ModuleGate moduleKey="register" alwaysShowNotice>
         <SignupForm />
       </ModuleGate>
@@ -60,7 +61,7 @@ function SignupForm() {
   if (emailSent) {
     return (
       <div className="w-full max-w-sm text-center">
-        <div className="text-5xl mb-4">📬</div>
+        <div className="w-16 h-16 mx-auto mb-4 rounded-full glass flex items-center justify-center text-accent-400"><MailCheck className="w-7 h-7" /></div>
         <h2 className="text-xl font-bold text-mist-050 mb-2">Revisa tu email</h2>
         <p className="text-sm text-mist-500 mb-6">
           Te enviamos un link de confirmación a <span className="font-medium text-mist-300">{email}</span>.
@@ -77,7 +78,7 @@ function SignupForm() {
         <AppLogo />
       </div>
 
-        <div className="bg-ink-900 rounded-3xl border border-ink-700 p-6">
+        <div className="glass rounded-3xl p-6">
           <h2 className="text-lg font-semibold text-mist-050 mb-5">Crear cuenta gratis</h2>
 
           <form onSubmit={handleSubmit} className="space-y-3">
@@ -95,8 +96,8 @@ function SignupForm() {
               <p className="text-xs font-medium text-mist-300 mb-2">¿Eres local o visitante en Medellín?</p>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  { value: true, label: '🏠 Soy local', desc: 'Vivo en Medellín' },
-                  { value: false, label: '✈️ Soy visitante', desc: 'Nómada / turista' },
+                  { value: true, label: 'Soy local', desc: 'Vivo en Medellín' },
+                  { value: false, label: 'Soy visitante', desc: 'Nómada / turista' },
                 ].map(opt => (
                   <button key={String(opt.value)} type="button" onClick={() => setIsLocal(opt.value)}
                     className={`p-3 rounded-2xl border-2 text-left transition-all ${isLocal === opt.value ? 'border-brand-500 bg-brand-500/10' : 'border-ink-700 bg-ink-800 hover:border-mist-500'}`}>
@@ -108,7 +109,7 @@ function SignupForm() {
             </div>
 
             {error && <p className="text-xs text-live-500">{error}</p>}
-            <Button type="submit" loading={loading} size="lg" variant="accent" className="w-full">Crear mi cuenta</Button>
+            <Button type="submit" loading={loading} size="lg" variant="primary" className="w-full">Crear mi cuenta</Button>
           </form>
 
           <p className="text-center text-xs text-mist-500 mt-4">

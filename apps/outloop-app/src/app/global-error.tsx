@@ -22,7 +22,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
         justifyContent: 'center', textAlign: 'center', padding: '2rem',
         fontFamily: 'system-ui, sans-serif',
       }}>
-        <p style={{ fontSize: '2rem', marginBottom: '0.75rem' }}>😕</p>
+        <p style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '0.75rem' }}>!</p>
         <p style={{ fontSize: '0.9rem', fontWeight: 600 }}>Algo salió mal</p>
         <p style={{ fontSize: '0.75rem', color: '#9ca3af', marginTop: '0.5rem', maxWidth: '20rem' }}>
           Intentá recargar la app.

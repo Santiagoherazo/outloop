@@ -33,10 +33,10 @@ export default function CommunitiesPage() {
 
   if (!modulesLoading && !isEnabled('communities')) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-ink-950 px-6 text-center gap-3">
+      <div className="flex flex-col items-center justify-center h-screen aurora px-6 text-center gap-3">
         <Sparkles className="w-8 h-8 text-mist-500" />
         <p className="text-sm text-mist-500">Las comunidades no están disponibles por ahora.</p>
-        <Button variant="secondary" onClick={() => router.push('/map')}>Volver al mapa</Button>
+        <Button variant="secondary" onClick={() => router.push('/home')}>Volver</Button>
       </div>
     )
   }
@@ -44,10 +44,10 @@ export default function CommunitiesPage() {
   const list = tab === 'discover' ? communities : mine
 
   return (
-    <div className="min-h-screen bg-ink-950 pb-28">
-      <div className="sticky top-0 z-10 bg-ink-950/95 backdrop-blur-md border-b border-ink-800 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
+    <div className="min-h-screen aurora pb-28">
+      <div className="sticky top-0 z-10 glass-strong border-b border-white/10 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
         <div className="flex items-center justify-between mb-3">
-          <button onClick={() => router.push('/map')} className="p-1.5 -ml-1.5 rounded-xl hover:bg-ink-800 transition-colors">
+          <button onClick={() => router.push('/home')} className="p-1.5 -ml-1.5 rounded-xl hover:bg-ink-800 transition-colors">
             <ArrowLeft className="w-5 h-5 text-mist-300" />
           </button>
           <h1 className="text-base font-semibold text-mist-050">Comunidades</h1>
@@ -65,7 +65,7 @@ export default function CommunitiesPage() {
               onClick={() => setTab(key)}
               className={cn(
                 'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors',
-                tab === key ? 'bg-mist-050 text-ink-950' : 'bg-ink-900 text-mist-500 border border-ink-700'
+                tab === key ? 'bg-grad text-ink-950' : 'glass text-mist-500'
               )}
             >
               {label}
@@ -81,7 +81,7 @@ export default function CommunitiesPage() {
           </div>
         ) : !list.length ? (
           <div className="text-center py-16 px-6">
-            <p className="text-3xl mb-2">✨</p>
+            <div className="w-14 h-14 mx-auto mb-3 rounded-full glass flex items-center justify-center text-accent-400"><Sparkles className="w-6 h-6" /></div>
             <p className="text-sm text-mist-500">
               {tab === 'discover'
                 ? 'Todavía no hay comunidades activas en tu ciudad. ¡Propón la primera!'
@@ -123,7 +123,7 @@ function CommunityCard({
   const isOwner = community.creator_id === userId
 
   return (
-    <div className="bg-ink-900 rounded-2xl border border-ink-800 p-4">
+    <div className="glass rounded-2xl p-4">
       <div className="flex items-start gap-3">
         <div className="w-11 h-11 rounded-2xl bg-brand-500/15 flex items-center justify-center text-xl flex-shrink-0">
           {community.emoji}
@@ -214,8 +214,8 @@ function ProposeCommunityModal({
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4">
-      <div className="bg-ink-900 rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto animate-slide-up">
-        <div className="flex items-center justify-between p-5 border-b border-ink-700 sticky top-0 bg-ink-900 rounded-t-3xl z-10">
+      <div className="glass-strong rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto animate-slide-up">
+        <div className="flex items-center justify-between p-5 border-b border-white/10 sticky top-0 bg-ink-900 rounded-t-3xl z-10">
           <div>
             <h2 className="text-lg font-semibold text-mist-050">Proponer comunidad</h2>
             <p className="text-xs text-mist-500 mt-0.5">Un admin la revisa antes de publicarla</p>
@@ -233,7 +233,7 @@ function ProposeCommunityModal({
               onChange={(e) => setName(e.target.value)}
               placeholder="Club de lectura los jueves"
               maxLength={60}
-              className="w-full text-sm rounded-xl border border-ink-700 p-2.5 bg-ink-950 text-mist-050 placeholder:text-mist-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full text-sm rounded-xl border border-white/15 p-2.5 bg-ink-950/60 text-mist-050 placeholder:text-mist-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
 
@@ -245,7 +245,7 @@ function ProposeCommunityModal({
               rows={3}
               maxLength={280}
               placeholder="De qué se trata, con qué frecuencia se reúnen, qué esperar…"
-              className="w-full text-sm rounded-xl border border-ink-700 p-2.5 bg-ink-950 text-mist-050 placeholder:text-mist-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full text-sm rounded-xl border border-white/15 p-2.5 bg-ink-950/60 text-mist-050 placeholder:text-mist-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
 
@@ -256,7 +256,7 @@ function ProposeCommunityModal({
                 value={emoji}
                 onChange={(e) => setEmoji(e.target.value)}
                 maxLength={4}
-                className="w-full text-sm rounded-xl border border-ink-700 p-2.5 bg-ink-950 text-mist-050 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="w-full text-sm rounded-xl border border-white/15 p-2.5 bg-ink-950/60 text-mist-050 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
             <div>
@@ -267,7 +267,7 @@ function ProposeCommunityModal({
                 value={capacity}
                 onChange={(e) => setCapacity(e.target.value)}
                 placeholder="Sin límite"
-                className="w-full text-sm rounded-xl border border-ink-700 p-2.5 bg-ink-950 text-mist-050 placeholder:text-mist-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="w-full text-sm rounded-xl border border-white/15 p-2.5 bg-ink-950/60 text-mist-050 placeholder:text-mist-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
           </div>

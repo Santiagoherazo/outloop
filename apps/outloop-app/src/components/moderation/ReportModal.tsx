@@ -35,7 +35,7 @@ export function ReportModal({ targetId, targetName, pinId, onClose }: ReportModa
   if (createReport.isSuccess) {
     return (
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4">
-        <div className="bg-ink-900 rounded-3xl w-full max-w-sm p-6 flex flex-col items-center text-center animate-slide-up">
+        <div className="glass-strong rounded-3xl w-full max-w-sm p-6 flex flex-col items-center text-center animate-slide-up">
           <CheckCircle2 className="w-10 h-10 text-brand-400 mb-3" />
           <h2 className="text-base font-semibold text-mist-050">Reporte enviado</h2>
           <p className="text-sm text-mist-500 mt-1.5">
@@ -51,8 +51,8 @@ export function ReportModal({ targetId, targetName, pinId, onClose }: ReportModa
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4">
-      <div className="bg-ink-900 rounded-3xl w-full max-w-sm max-h-[85vh] flex flex-col animate-slide-up">
-        <div className="flex items-center justify-between p-5 border-b border-ink-700">
+      <div className="glass-strong rounded-3xl w-full max-w-sm max-h-[85vh] flex flex-col animate-slide-up">
+        <div className="flex items-center justify-between p-5 border-b border-white/10">
           <div className="flex items-center gap-2">
             <Flag className="w-4 h-4 text-live-500" />
             <div>
@@ -113,7 +113,7 @@ export function ReportModal({ targetId, targetName, pinId, onClose }: ReportModa
           )}
         </div>
 
-        <div className="p-4 border-t border-ink-700 space-y-2">
+        <div className="p-4 border-t border-white/10 space-y-2">
           <Button
             variant="danger"
             size="md"

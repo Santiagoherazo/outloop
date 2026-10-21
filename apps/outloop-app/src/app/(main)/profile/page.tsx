@@ -8,7 +8,7 @@ import { Avatar } from '@/components/ui/Avatar'
 import {
   ArrowLeft, LogOut, Edit3, Check, Camera,
   Star, Shield, Settings, Plus, Sparkles,
-  LifeBuoy, ShieldCheck, ChevronRight,
+  LifeBuoy, ShieldCheck, ChevronRight, Briefcase, Handshake, Compass, Heart, Home, Plane,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -38,11 +38,11 @@ const LANGUAGES = [
   { code: '中文', flag: '🇨🇳' },
 ]
 
-const GOALS: { value: UserGoal; emoji: string; label: string }[] = [
-  { value: 'networking', emoji: '💼', label: 'Networking' },
-  { value: 'friends', emoji: '🤝', label: 'Amigos' },
-  { value: 'experiences', emoji: '🌟', label: 'Experiencias' },
-  { value: 'romantic', emoji: '💫', label: 'Conexión' },
+const GOALS: { value: UserGoal; Icon: typeof Briefcase; label: string }[] = [
+  { value: 'networking', Icon: Briefcase, label: 'Networking' },
+  { value: 'friends', Icon: Handshake, label: 'Amigos' },
+  { value: 'experiences', Icon: Compass, label: 'Experiencias' },
+  { value: 'romantic', Icon: Heart, label: 'Conexión' },
 ]
 
 export default function ProfilePage() {
@@ -186,7 +186,7 @@ export default function ProfilePage() {
 
   if (!isEnabled('users')) {
     return (
-      <div className="flex flex-col h-screen bg-ink-950">
+      <div className="flex flex-col h-screen aurora">
         <MaintenanceNotice reason={getModule('users')?.disabledReason ?? undefined} />
       </div>
     )
@@ -194,7 +194,7 @@ export default function ProfilePage() {
 
   if (profileError) {
     return (
-      <div className="flex flex-col h-screen bg-ink-950">
+      <div className="flex flex-col h-screen aurora">
         <QueryError what="tu perfil" onRetry={loadProfile} />
       </div>
     )
@@ -203,22 +203,23 @@ export default function ProfilePage() {
   if (!profile) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-accent-400 border-t-transparent rounded-full animate-spin" />
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-ink-950">
+    <div className="min-h-screen aurora">
       {/* Header flotante — buscar (izq) + mini avatar con anillo (der), sin barra sólida */}
       <div className="flex items-center justify-between px-4 pt-4 pb-1">
-        <button onClick={() => router.back()} className="w-9 h-9 rounded-full bg-ink-900 border border-ink-800 flex items-center justify-center">
+        <button onClick={() => router.back()} aria-label="Volver" className="w-11 h-11 rounded-full glass flex items-center justify-center">
           <ArrowLeft className="w-4 h-4 text-mist-500" />
         </button>
         <button
           onClick={editing ? handleSave : () => setEditing(true)}
           disabled={saving}
-          className="w-9 h-9 rounded-full p-[2px] disabled:opacity-50"
+          aria-label={editing ? 'Guardar' : 'Editar perfil'}
+          className="w-11 h-11 rounded-full p-[2px] disabled:opacity-50"
           style={{ background: 'conic-gradient(var(--color-glow-end), var(--color-glow-start), var(--color-glow-end))' }}
         >
           <span className="w-full h-full rounded-full bg-ink-900 flex items-center justify-center">
@@ -231,7 +232,7 @@ export default function ProfilePage() {
       </div>
 
       <div className="px-4 pt-2">
-        <h1 className="text-xl font-semibold text-mist-050 tracking-tight">Tus historias</h1>
+        <h1 className="font-display text-3xl font-bold text-mist-050 tracking-tight">Tu perfil</h1>
       </div>
 
       {/* Grilla asimétrica — misma composición que el mockup: tile grande + 2x2 */}
@@ -240,7 +241,7 @@ export default function ProfilePage() {
         <button
           onClick={() => storyFileRef.current?.click()}
           disabled={postingStory}
-          className="row-span-2 rounded-2xl bg-ink-900 border border-ink-800 relative overflow-hidden text-left disabled:opacity-60"
+          className="row-span-2 rounded-2xl glass relative overflow-hidden text-left disabled:opacity-60"
         >
           {myStories[0] ? (
             <img src={myStories[0].media_url} alt="" className="absolute inset-0 w-full h-full object-cover" />
@@ -257,7 +258,7 @@ export default function ProfilePage() {
         </button>
 
         {myStories.slice(1, 4).map((s: Story) => (
-          <div key={s.id} className="rounded-2xl bg-ink-900 border border-ink-800 relative overflow-hidden">
+          <div key={s.id} className="rounded-2xl glass relative overflow-hidden">
             <img src={s.media_url} alt="" className="absolute inset-0 w-full h-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-ink-950/80 via-transparent to-transparent" />
             {s.caption && (
@@ -275,7 +276,7 @@ export default function ProfilePage() {
       <div className="p-4 space-y-4 max-w-md mx-auto pb-28">
 
         {/* Tarjeta de identidad compacta */}
-        <div className="bg-ink-900 border border-ink-800 rounded-2xl p-3 flex items-center gap-3">
+        <div className="glass rounded-2xl p-3 flex items-center gap-3">
           <div className="relative flex-shrink-0">
             <Avatar profile={profile} size="md" showLocalBadge />
             {editing && (
@@ -294,15 +295,17 @@ export default function ProfilePage() {
           </div>
 
           <div className="flex-1 min-w-0">
-            <h2 className="text-[15px] font-medium text-mist-050 truncate">{profile.display_name}</h2>
+            <h2 className="font-display text-lg font-semibold text-mist-050 truncate">{profile.display_name}</h2>
             {profile.username && <p className="text-xs text-mist-500">@{profile.username}</p>}
           </div>
 
           <span className={cn(
             'text-[10px] font-medium px-2.5 py-1 rounded-full flex-shrink-0',
-            profile.is_local ? 'bg-cyan-500/15 text-cyan-400' : 'bg-orange-400/15 text-orange-400'
+            profile.is_local ? 'bg-accent-500/15 text-accent-400' : 'bg-ember-500/15 text-ember-500'
           )}>
-            {profile.is_local ? '🏠 Local' : `✈️ ${profile.home_country ?? 'Visitante'}`}
+            {profile.is_local
+              ? <span className="inline-flex items-center gap-1"><Home className="w-3 h-3" />Local</span>
+              : <span className="inline-flex items-center gap-1"><Plane className="w-3 h-3" />{profile.home_country ?? 'Visitante'}</span>}
           </span>
         </div>
 
@@ -336,10 +339,10 @@ export default function ProfilePage() {
         ) : null}
 
         {/* Goals */}
-        <div className="bg-ink-900 rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-mist-050 mb-3">¿Qué busco en Outloop?</h3>
+        <div className="glass rounded-3xl p-4">
+          <h3 className="font-display text-base font-semibold text-mist-050 mb-3">¿Qué busco en Outloop?</h3>
           <div className="grid grid-cols-2 gap-2">
-            {GOALS.map(({ value, emoji, label }) => {
+            {GOALS.map(({ value, Icon, label }) => {
               const active = goals.includes(value)
               return (
                 <button
@@ -347,13 +350,13 @@ export default function ProfilePage() {
                   onClick={() => editing && toggle(goals, setGoals, value)}
                   disabled={!editing}
                   className={cn(
-                    'flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium border-2 transition-all text-left',
-                    active ? 'border-brand-500 bg-brand-500/10 text-mist-050' : 'border-ink-700 bg-ink-950 text-mist-500',
+                    'flex items-center gap-2 px-3 min-h-[48px] rounded-2xl text-sm font-semibold border transition-all text-left',
+                    active ? 'border-accent-400/70 bg-accent-500/15 text-mist-050' : 'border-white/10 bg-ink-950/50 text-mist-500',
                     editing && !active && 'hover:border-mist-500',
                     !editing && !active && 'opacity-40'
                   )}
                 >
-                  <span>{emoji}</span>
+                  <Icon className="w-4 h-4 shrink-0" />
                   <span>{label}</span>
                 </button>
               )
@@ -362,8 +365,8 @@ export default function ProfilePage() {
         </div>
 
         {/* Languages */}
-        <div className="bg-ink-900 rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-mist-050 mb-3">Idiomas</h3>
+        <div className="glass rounded-3xl p-4">
+          <h3 className="font-display text-base font-semibold text-mist-050 mb-3">Idiomas</h3>
           <div className="flex flex-wrap gap-2">
             {LANGUAGES.map(({ code, flag }) => {
               const active = languages.includes(code)
@@ -374,7 +377,7 @@ export default function ProfilePage() {
                   disabled={!editing}
                   className={cn(
                     'flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-medium transition-all border',
-                    active ? 'bg-brand-500 text-white border-brand-500' : 'bg-ink-800 text-mist-500 border-transparent',
+                    active ? 'bg-grad text-ink-950 border-brand-500' : 'bg-ink-800 text-mist-500 border-transparent',
                     editing && !active && 'hover:border-mist-500',
                     !editing && !active && 'opacity-30'
                   )}
@@ -388,8 +391,8 @@ export default function ProfilePage() {
         </div>
 
         {/* Interests */}
-        <div className="bg-ink-900 rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-mist-050 mb-3">Intereses</h3>
+        <div className="glass rounded-3xl p-4">
+          <h3 className="font-display text-base font-semibold text-mist-050 mb-3">Intereses</h3>
           <div className="flex flex-wrap gap-2">
             {INTERESTS.map(item => {
               const active = interests.includes(item)
@@ -399,8 +402,8 @@ export default function ProfilePage() {
                   onClick={() => editing && toggle(interests, setInterests, item)}
                   disabled={!editing}
                   className={cn(
-                    'text-xs px-3 py-1.5 rounded-full font-medium transition-all',
-                    active ? 'bg-brand-500 text-white' : 'bg-ink-800 text-mist-500',
+                    'text-xs px-3.5 min-h-[36px] rounded-full font-semibold transition-all',
+                    active ? 'bg-grad text-ink-950' : 'bg-ink-800 text-mist-500',
                     editing && !active && 'hover:bg-ink-700',
                     !editing && !active && 'opacity-30'
                   )}
@@ -433,22 +436,22 @@ export default function ProfilePage() {
           <>
             <ModulePreferences />
 
-            <div className="bg-ink-900 rounded-2xl overflow-hidden divide-y divide-ink-800">
-              <Link href="/security" className="flex items-center justify-between px-4 py-3.5 hover:bg-ink-800 transition-colors">
+            <div className="glass rounded-3xl overflow-hidden divide-y divide-white/10">
+              <Link href="/security" className="flex items-center justify-between px-4 py-3.5 hover:bg-white/5 transition-colors min-h-[48px]">
                 <span className="flex items-center gap-2.5 text-sm font-medium text-mist-050">
                   <ShieldCheck className="w-4 h-4 text-mist-500" /> Verificación en dos pasos
                 </span>
                 <ChevronRight className="w-4 h-4 text-mist-500" />
               </Link>
               {isEnabled('support') && (
-                <Link href="/support" className="flex items-center justify-between px-4 py-3.5 hover:bg-ink-800 transition-colors">
+                <Link href="/support" className="flex items-center justify-between px-4 py-3.5 hover:bg-white/5 transition-colors min-h-[48px]">
                   <span className="flex items-center gap-2.5 text-sm font-medium text-mist-050">
                     <LifeBuoy className="w-4 h-4 text-mist-500" /> Soporte y sugerencias
                   </span>
                   <ChevronRight className="w-4 h-4 text-mist-500" />
                 </Link>
               )}
-              <Link href="/privacy" className="flex items-center justify-between px-4 py-3.5 hover:bg-ink-800 transition-colors">
+              <Link href="/privacy" className="flex items-center justify-between px-4 py-3.5 hover:bg-white/5 transition-colors min-h-[48px]">
                 <span className="flex items-center gap-2.5 text-sm font-medium text-mist-050">
                   <Shield className="w-4 h-4 text-mist-500" /> Privacidad y datos
                 </span>
