@@ -1,5 +1,14 @@
 # Outloop Monorepo
 
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
+![Turborepo](https://img.shields.io/badge/Turborepo-monorepo-ef4444?logo=turborepo&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%C2%B7%20RLS-3ecf8e?logo=supabase&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+![Outloop — pantalla de inicio](docs/screenshot.png)
+
 Turborepo · Hexagonal Architecture · 3 Next.js apps
 
 ## Apps
